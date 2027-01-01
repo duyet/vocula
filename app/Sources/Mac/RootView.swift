@@ -120,7 +120,7 @@ struct RootView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             Spacer()
-            Text("Teach me your voice").font(Theme.serif(32))
+            Text("Clone your voice locally").font(Theme.serif(32))
             Text("Name it, then read a few lines aloud. One clean line is enough to try it.")
                 .foregroundStyle(Theme.muted)
             Button("New voice") { model.beginNewVoice() }.buttonStyle(.borderedProminent).controlSize(.large)
