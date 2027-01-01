@@ -3,11 +3,16 @@ import SwiftUI
 struct PhoneRootView: View {
     @Bindable var model: AppModel
     @Environment(\.scenePhase) private var phase
+    /// "iPhone" or "iPad", for sentences about the device in hand.
+    private let device = UIDevice.current.model
 
     var body: some View {
         Group {
             if model.pairing == nil { ConnectView(model: model) } else { paired }
         }
+        // A column on an iPad; no iPhone is this wide.
+        .frame(maxWidth: 728)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
         .background(Theme.background.ignoresSafeArea())
@@ -87,7 +92,7 @@ struct PhoneRootView: View {
 
     @ViewBuilder private var banners: some View {
         if model.unpaired {
-            Banner(text: "This iPhone is no longer paired.", action: "Pair again", run: model.unpair)
+            Banner(text: "This \(device) is no longer paired.", action: "Pair again", run: model.unpair)
         } else if model.unreachable {
             Banner(
                 text: "Can't reach your Mac. Keep it awake with Vocula running, on the same Wi-Fi, and allow Local Network.",

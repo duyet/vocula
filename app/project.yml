@@ -11,7 +11,7 @@ settings:
     MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
-    TARGETED_DEVICE_FAMILY: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
 
 targets:
@@ -21,6 +21,7 @@ targets:
     sources:
       - path: Sources/Shared
       - path: Sources/iOS
+      - path: Resources
     info:
       path: build/ios/Info.plist
       properties:
@@ -29,6 +30,14 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # iPad multitasking needs all four, and the App Store refuses the upload without them.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Only the system's own TLS and a certificate hash, which are exempt from export rules.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: net.duyet.vocula
             CFBundleURLSchemes: [vocula]
@@ -36,7 +45,23 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSMicrophoneUsageDescription: Vocula records the lines you read and sends them to your Mac so it can speak in your voice.
-        NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this iPhone.
+        NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this device.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets: [VoculaUITests]
+
+  # Drives the app on a simulator against a real engine; see .github/workflows/devices.yml.
+  VoculaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Vocula
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.ios.uitests
+        GENERATE_INFOPLIST_FILE: YES
