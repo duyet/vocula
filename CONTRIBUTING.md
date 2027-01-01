@@ -2,7 +2,7 @@
 
 ## Build and check
 
-You need an Apple Silicon Mac with macOS 14 or later, the command line tools and [uv](https://docs.astral.sh/uv/). The iPhone app also needs Xcode; `build-ios.sh` installs XcodeGen with Homebrew if it is missing.
+You need an Apple Silicon Mac with macOS 14.4 or later, the command line tools and [uv](https://docs.astral.sh/uv/). The iPhone app also needs Xcode; `build-ios.sh` installs XcodeGen with Homebrew if it is missing.
 
 ```bash
 (cd engine && uv sync --locked && uv run python -m unittest discover -s tests)

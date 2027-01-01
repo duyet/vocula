@@ -15,7 +15,7 @@ As of 2027-01-01.
 
 | Platform | State |
 |---|---|
-| Mac (Apple Silicon, macOS 14 or later) | Main app. Not notarized. |
+| Mac (Apple Silicon, macOS 14.4 or later) | Main app. Not notarized. |
 | Mac, sandboxed for TestFlight | Needs the engine installed and started by hand; see [TestFlight](testflight.md#the-mac-app). Not uploaded yet. |
 | iPhone (iOS 17 or later) | Client of a Mac on the same network. Releases are set up to carry an unsigned `.ipa`. Not run on a physical device. |
 | iPad | In progress. |

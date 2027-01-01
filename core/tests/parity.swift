@@ -1,4 +1,5 @@
 // The Blood core against the Swift it stands in for. Run with core/tests/parity.sh.
+import CVoculaCore
 import Foundation
 
 var failures = 0
@@ -34,6 +35,15 @@ enum Parity {
                 cases += 1
             }
         }
+        // Text crosses as UTF-8 bytes: Vietnamese, there and back.
+        let text = Array("Chào buổi sáng. Bạn khỏe không?".utf8)
+        var chunks = [UInt8](repeating: 0, count: text.count + 1)
+        let length = vc_split_text(text, text.count, 220, true, &chunks, chunks.count)
+        expect(String(decoding: chunks[0..<max(0, Int(length))], as: UTF8.self) == "Chào buổi sáng.\nBạn khỏe không?",
+               "Vietnamese chunks, length \(length)")
+        var code = [UInt8](repeating: 0, count: 2)
+        expect(vc_detect_language(text, text.count, &code, 2) && code == Array("vi".utf8), "Vietnamese is vi")
+
         print(failures == 0 ? "ok: \(cases) clips match" : "\(failures) differences")
         exit(failures == 0 ? 0 : 1)
     }

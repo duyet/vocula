@@ -10,7 +10,7 @@ Read a line while holding the microphone. Vocula keeps your cleanest takes as th
 
 ## Requirements
 
-- Apple Silicon Mac, 16 GB of memory, macOS 14 or later
+- Apple Silicon Mac, 16 GB of memory, macOS 14.4 or later
 - Command line tools (`xcode-select --install`). Xcode is not needed.
 - [uv](https://docs.astral.sh/uv/)
 - About 5 GB of disk for the default model and Python packages, plus 1.6 GB if you add the speech model
