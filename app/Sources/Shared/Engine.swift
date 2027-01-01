@@ -1,7 +1,8 @@
 import Foundation
 
 struct Quality: Decodable { let seconds: Double; let score: Int; let issue: String? }
-struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality }
+/// `source` names the file an uploaded take was cut from.
+struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; let source: String? }
 struct Voice: Decodable, Identifiable {
     let id: String
     let name: String
@@ -9,6 +10,10 @@ struct Voice: Decodable, Identifiable {
     let cleanSeconds: Double
     let ready: Bool
     let reference: [String: [String]]
+    /// Under `min` the voice sounds much less like itself; past `best` the model uses no more.
+    /// Absent from an engine older than the app.
+    let minSeconds: Double?
+    let bestSeconds: Double?
 }
 struct Model: Decodable, Identifiable {
     let id: String
@@ -23,6 +28,13 @@ struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?;
 struct Health: Decodable { let loaded: String?; let busy: Int; let progress: Progress? }
 /// What the engine heard. `busy` means it is generating speech and cannot listen yet.
 struct Transcript: Decodable { let text: String; let language: String?; let busy: Bool }
+/// What became of an uploaded file. `words` is false when there was no speech model to write them down.
+struct Upload: Decodable {
+    struct LeftOut: Decodable { let reason: String; let count: Int }
+    let added: Int
+    let leftOut: [LeftOut]
+    let words: Bool
+}
 /// The speech-to-text model on the Mac: "ready", "missing", "downloading" or "failed".
 struct SpeechModel: Decodable { let state: String; let gb: Double; let error: String? }
 /// Whether an iPhone may connect, and the link that pairs one.
@@ -175,6 +187,12 @@ struct Engine {
             "POST", "/voices/\(voice)/takes", query: ["transcript": transcript, "language": language], body: wav)
     }
 
+    /// A long file is cut into takes by the engine, which writes their words down if it can.
+    func upload(voice: String, wav: Data, language: String, name: String) async throws -> Upload {
+        try await send(
+            "POST", "/voices/\(voice)/uploads", query: ["language": language, "name": name], body: wav, timeout: 600)
+    }
+
     func speechModel() async throws -> SpeechModel { try await send("GET", "/stt") }
     func downloadSpeechModel() async throws -> SpeechModel { try await send("POST", "/stt") }
 
@@ -183,6 +201,10 @@ struct Engine {
         var query = ["model": model]
         query["language"] = language
         return try await send("POST", "/transcribe", query: query, body: wav, timeout: 120)
+    }
+
+    func setWords(voice: String, take: String, words: String) async throws -> Voice {
+        try await send("POST", "/voices/\(voice)/takes/\(take)", query: ["transcript": words])
     }
 
     func deleteTake(voice: String, take: String) async throws -> Voice {

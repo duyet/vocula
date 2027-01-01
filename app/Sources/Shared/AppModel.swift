@@ -30,6 +30,9 @@ struct Turn: Identifiable {
 /// A free-speech take, waiting for its words to be checked before it is saved.
 struct Pending { let voice: String; let wav: Data; var text: String; var language: String }
 
+/// What came of the last upload to a voice, and the takes it added.
+struct UploadNote { let voice: String; let text: String; let takes: [String] }
+
 /// What a recording is for.
 enum Use { case take, dictation }
 
@@ -47,6 +50,17 @@ final class AppModel {
     var newName = ""
     var consent = false
     var deleting: String?
+    var pickingFiles = false
+    /// The voice whose recorder is open in place of the drop area.
+    var recorderFor: String?
+    /// Set while uploaded files are read and checked, and afterwards what came of them.
+    var uploading: String?
+    var uploadNote: UploadNote?
+    var dropTargeted = false
+    /// The take whose words are being corrected.
+    var editing: (take: String, words: String)?
+    /// Seconds of the recording in progress, for the meter.
+    var recorded = 0.0
 
     /// The language picked in the drop-down, or "auto"; empty until someone picks one.
     private var choice = UserDefaults.standard.string(forKey: "language") ?? ""
@@ -292,6 +306,7 @@ final class AppModel {
                     MainActor.assumeIsolated {
                         guard let self, self.take == current else { return }
                         self.levels = Array((self.levels + new).suffix(64))
+                        self.recorded = self.recorder.seconds
                     }
                 },
                 onWords: { [weak self] words in
@@ -305,7 +320,9 @@ final class AppModel {
             return
         }
         recording = true
+        recorded = 0
         recordingVoice = selection
+        if use == .take { recorderFor = selection }  // The hot key can start one from the drop area.
         // A long take would swamp the reference clip, so free speech stops by itself.
         let limit: Double = use == .dictation ? 60 : lines.isEmpty ? 18 : 30
         secondsLeft = Int(limit)
@@ -456,6 +473,78 @@ final class AppModel {
         }
     }
 
+    var recorderOpen: Bool {
+        recorderFor == selection || recording || transcribing || pending?.voice == selection
+    }
+
+    /// Takes from audio files, checked like recorded ones.
+    func addFiles(_ urls: [URL]) async {
+        guard let id = selection, uploading == nil, !urls.isEmpty else { return }
+        uploadNote = nil
+        recorderFor = nil
+        defer { uploading = nil }
+        let before = Set(voice?.takes.map(\.id) ?? [])
+        var added = 0
+        var leftOut: [String: Int] = [:]
+        var problems: [String] = []
+        var words = true
+        for (number, url) in urls.enumerated() {
+            let name = url.lastPathComponent
+            uploading = "Checking \(name)…" + (urls.count > 1 ? " (\(number + 1) of \(urls.count))" : "")
+            let audio: (wav: Data, cut: Bool)
+            do {
+                audio = try await Task.detached { try uploadWAV(url) }.value
+            } catch {
+                problems.append("Vocula cannot read the audio in \(name).")
+                continue
+            }
+            var sent = false
+            await run {
+                // "" lets the speech model find the language; without it the engine needs to be told.
+                let detect = language == Language.auto
+                let code = detect ? (speechReady ? "" : Language.device(among: languages)) : language
+                let result = try await engine.upload(voice: id, wav: audio.wav, language: code, name: name)
+                sent = true
+                added += result.added
+                for part in result.leftOut { leftOut[part.reason, default: 0] += part.count }
+                words = words && result.words
+                voices = try await engine.voices()
+            }
+            if !sent { break }  // The reason is already on screen.
+            if audio.cut { problems.append("Only the first 5 minutes of \(name) were used.") }
+        }
+        var summary = [added == 1 ? "Added 1 take." : "Added \(added) takes."]
+        for (reason, count) in leftOut.sorted(by: { $0.key < $1.key }) {
+            let short = reason.split(separator: ".").first.map(String.init) ?? reason
+            summary.append("Left out \(count): \(short.lowercased()).")
+        }
+        if added > 0 {
+            summary.append(
+                words ? "Check their words: a wrong one is copied into the voice."
+                    : "Their words were not written down; that needs the speech model on the Mac.")
+        }
+        let new = voices.first { $0.id == id }?.takes.map(\.id).filter { !before.contains($0) } ?? []
+        uploadNote = UploadNote(voice: id, text: (summary + problems).joined(separator: " "), takes: new)
+    }
+
+    func removeUploaded() async {
+        guard let note = uploadNote else { return }
+        await run {
+            for take in note.takes { _ = try await engine.deleteTake(voice: note.voice, take: take) }
+            uploadNote = nil
+        }
+        await run { voices = try await engine.voices() }
+    }
+
+    func saveWords() async {
+        guard let id = selection, let editing else { return }
+        await run {
+            _ = try await engine.setWords(voice: id, take: editing.take, words: editing.words)
+            self.editing = nil
+            voices = try await engine.voices()
+        }
+    }
+
     /// Load a take's line again; the old take is removed once a clean new one arrives.
     func redo(_ take: Take) {
         guard let selection else { return }
@@ -469,6 +558,7 @@ final class AppModel {
             return
         }
         replacing = (selection, take.id)
+        recorderFor = selection
         heard = ""
         note = lines.isEmpty ? "Record it again to replace that take." : "Read the line again to replace that take."
     }

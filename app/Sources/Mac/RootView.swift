@@ -88,7 +88,9 @@ struct RootView: View {
                 Banner(text: "Your last take was not saved.", action: "Try again", run: { Task { await model.sendTake() } })
             }
             if let voice = model.voice {
-                tabs.padding(.top, 14)
+                tabs.frame(maxWidth: .infinity)
+                    .overlay(alignment: .trailing) { VoiceCount(count: model.voices.count).padding(.trailing, 20) }
+                    .padding(.top, 14)
                 if model.tab == .teach {
                     TeachView(model: model, voice: voice)
                 } else {

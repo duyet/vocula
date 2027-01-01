@@ -80,6 +80,7 @@ struct PhoneRootView: View {
                 }
             }
             Spacer()
+            VoiceCount(count: model.voices.count)
             Menu {
                 Button("Unpair from \(model.pairing?.host ?? "Mac")", role: .destructive) { model.unpair() }
             } label: {

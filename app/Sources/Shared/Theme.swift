@@ -9,7 +9,7 @@ enum Theme {
     static let line = color(0xE3E0D5, 0x43423E)
     static let ink = color(0x1F1E1D, 0xF5F4EF)
     static let muted = color(0x73726C, 0xA6A49C)
-    static let accent = color(0xC15F3C, 0xD97757)
+    static let accent = color(0xB4532F, 0xD97757)  // Light: white text on it reads at 4.5:1 or better.
 
     static func serif(_ size: CGFloat) -> Font { .system(size: size, design: .serif) }
 
@@ -63,10 +63,25 @@ extension View {
         #if os(macOS)
         buttonStyle(.link)
         #else
-        buttonStyle(.borderless)
+        buttonStyle(TouchLink())
         #endif
     }
 }
+
+#if os(iOS)
+/// A link tall enough to tap.
+private struct TouchLink: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(enabled ? Theme.accent : Theme.muted)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+#endif
 
 struct IconButton: View {
     let symbol: String
@@ -75,7 +90,11 @@ struct IconButton: View {
 
     var body: some View {
         Button(action: action) {
+            #if os(macOS)
             Image(systemName: symbol).frame(width: 26, height: 26).contentShape(Rectangle())
+            #else
+            Image(systemName: symbol).frame(width: 40, height: 44).contentShape(Rectangle())
+            #endif
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.muted)

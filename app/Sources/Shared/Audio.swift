@@ -101,17 +101,7 @@ final class Recorder {
         lock.lock()
         let pcm = samples.map { Int16(max(-1, min(1, $0)) * 32767) }
         lock.unlock()
-        var wav = Data()
-        func text(_ value: String) { wav.append(contentsOf: value.utf8) }
-        func number<T: FixedWidthInteger>(_ value: T) {
-            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
-        }
-        text("RIFF"); number(UInt32(36 + pcm.count * 2)); text("WAVE")
-        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
-        number(UInt32(rate)); number(UInt32(rate) * 2); number(UInt16(2)); number(UInt16(16))
-        text("data"); number(UInt32(pcm.count * 2))
-        pcm.withUnsafeBytes { wav.append(contentsOf: $0) }
-        return wav
+        return wavData(pcm, rate: rate)
     }
 
     func stop() -> URL? {
