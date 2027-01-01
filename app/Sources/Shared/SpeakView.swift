@@ -239,7 +239,10 @@ private struct TurnView: View {
 
     private var status: String {
         switch model.progress?.stage {
-        case "downloading": return String(format: "Downloading the model (%.1f GB). This happens once.", model.progress?.gb ?? 0)
+        case "downloading":
+            let size = model.progress?.gb ?? 0
+            guard let done = model.progress?.doneGb else { return String(format: "Downloading the model (%.1f GB). This happens once.", size) }
+            return String(format: "Downloading the model: %.1f of %.1f GB. This happens once.", min(done, size), size)
         case "loading": return "Loading the model…"
         case "speaking": return "Speaking sentence \((model.progress?.done ?? 0) + 1) of \(model.progress?.total ?? 1)…"
         default: return "Waiting for the engine…"

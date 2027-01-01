@@ -19,7 +19,7 @@ struct Model: Decodable, Identifiable {
     let tested: Bool
     let styles: Bool
 }
-struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double? }
+struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double?; let doneGb: Double? }
 struct Health: Decodable { let loaded: String?; let busy: Int; let progress: Progress? }
 /// What the engine heard. `busy` means it is generating speech and cannot listen yet.
 struct Transcript: Decodable { let text: String; let language: String?; let busy: Bool }
@@ -230,7 +230,7 @@ struct Engine {
             let (bytes, response) = try await session.bytes(for: request)
             try check(response, Data())
             accepted = true
-            for try await line in bytes.lines {
+            for try await line in bytes.lines where !line.isEmpty {
                 let event = try JSONDecoder().decode(SpeechEvent.self, from: Data(line.utf8))
                 try await onEvent(event)
                 delivered += 1
