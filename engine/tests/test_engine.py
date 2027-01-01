@@ -20,6 +20,7 @@ import soundfile as sf
 from vocula import share, service
 from vocula.audio import speech_input
 from vocula.models import SPECS, Engine, drop_stale_partials, split_text
+from vocula.refcache import MAX_ENTRIES, cache_reference_encoding
 from vocula.voices import Library, VoiceError, detect_language
 
 
@@ -229,6 +230,92 @@ class StreamingTest(unittest.TestCase):
     def test_first_sentence_is_sent_alone_so_sound_starts_early(self):
         chunks = split_text("Hello. This comes second. And third.", lead=True)
         self.assertEqual(chunks, ["Hello.", "This comes second. And third."])
+
+
+class FakeVoxModel:
+    """Stands in for VoxCPM2: "encoding" a clip returns its bytes and counts the work."""
+
+    def __init__(self):
+        self.encoded = 0
+        self.during_encode = lambda: None
+
+    def _encode_wav(self, audio_input, padding_mode="right", trim_silence_vad=False):
+        self.encoded += 1
+        features = (Path(audio_input).read_bytes(), padding_mode)
+        self.during_encode()
+        return features
+
+
+class ReferenceCacheTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.clip = Path(tmp.name) / "reference.wav"
+        self.clip.write_bytes(b"first takes")
+        self.model = FakeVoxModel()
+        self.cache = cache_reference_encoding(self.model)
+
+    def encode(self, padding="right"):
+        return self.model._encode_wav(str(self.clip), padding_mode=padding)
+
+    def test_a_clip_is_encoded_once_per_padding(self):
+        for _ in range(3):
+            self.assertEqual(self.encode(), (b"first takes", "right"))
+            self.assertEqual(self.encode("left"), (b"first takes", "left"))
+        self.assertEqual(self.model.encoded, 2)
+
+    def test_new_takes_at_the_same_path_are_never_served_the_old_voice(self):
+        self.encode()
+        self.clip.write_bytes(b"other takes")  # Same path and same size.
+        self.assertEqual(self.encode()[0], b"other takes")
+
+    def test_a_clip_rewritten_while_being_read_is_not_kept(self):
+        self.model.during_encode = lambda: self.clip.write_bytes(b"other takes")
+        self.encode()
+        self.assertEqual(len(self.cache), 0)
+
+    def test_the_cache_is_bounded(self):
+        for number in range(MAX_ENTRIES + 3):
+            self.clip.write_bytes(b"%d" % number)
+            self.encode()
+        self.assertEqual(len(self.cache), MAX_ENTRIES)
+
+    def test_a_changed_library_method_is_left_alone(self):
+        class Changed:
+            def _encode_wav(self, audio_input, padding_mode="right"):
+                return None
+
+        changed = Changed()
+        self.assertIsNone(cache_reference_encoding(changed))
+        self.assertNotIn("_encode_wav", vars(changed))
+        self.assertIsNone(cache_reference_encoding(object()))
+
+    def test_only_voxcpm2_is_cached_and_unloading_drops_it(self):
+        with mock.patch("huggingface_hub.snapshot_download", return_value="folder"), mock.patch(
+            "mlx_audio.tts.utils.load", side_effect=lambda _: FakeVoxModel()
+        ):
+            engine = Engine()
+            for spec in SPECS.values():
+                model = engine._load(spec)
+                self.assertEqual("_encode_wav" in vars(model), spec.id.startswith("voxcpm2"), spec.id)
+            model = engine._load(SPECS["voxcpm2-8bit"])
+            model._encode_wav(str(self.clip))
+            engine.forget_references()
+            model._encode_wav(str(self.clip))
+            self.assertEqual(model.encoded, 2)
+            engine.unload()
+            self.assertIsNone(engine._references)
+
+    def test_deleting_a_take_or_a_voice_drops_the_encodings(self):
+        with mock.patch.dict("os.environ", {"VOCULA_HOME": str(self.clip.parent)}):
+            state = service.State()
+            voice = state.library.create("Me", consent=True)["id"]
+            take = state.library.add_take(voice, wav(), "words")["takes"][0]["id"]
+            with mock.patch.object(state.engine, "forget_references") as forget:
+                service.route(state, "DELETE", f"/voices/{voice}/takes/{take}", {}, b"")
+                service.route(state, "DELETE", f"/voices/{voice}", {}, b"")
+                state.worker.shutdown()
+            self.assertEqual(forget.call_count, 2)
 
 
 class SharingTest(unittest.TestCase):
