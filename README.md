@@ -65,7 +65,7 @@ You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew inst
 cd app && xcodegen generate && open Vocula.xcodeproj
 ```
 
-The app runs on iPhone and iPad. To send it to testers, see [TestFlight](docs/testflight.md).
+The app runs on iPhone and iPad. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md).
 
 Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 

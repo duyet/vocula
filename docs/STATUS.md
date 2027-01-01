@@ -16,6 +16,7 @@ As of 2027-01-01.
 | Platform | State |
 |---|---|
 | Mac (Apple Silicon, macOS 14 or later) | Main app. Not notarized. |
+| Mac, sandboxed for TestFlight | Needs the engine installed and started by hand; see [TestFlight](testflight.md#the-mac-app). Not uploaded yet. |
 | iPhone (iOS 17 or later) | Client of a Mac on the same network. Releases are set up to carry an unsigned `.ipa`. Not run on a physical device. |
 | iPad | In progress. |
 | TestFlight workflow | In progress. |
@@ -33,6 +34,7 @@ On a Mac (M2, 16 GB):
 
 - Microphone, live words and dictation in the running app.
 - The global hot key.
+- Choosing the data folder in the open panel of the sandboxed Mac app.
 - Any physical iPhone or iPad.
 - Practice lines in other languages, by a native speaker.
 - Voice models other than the default `voxcpm2-8bit`.

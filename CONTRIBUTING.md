@@ -20,7 +20,7 @@ CI (`.github/workflows/ci.yml`) runs these on `macos-26` for pull requests and f
 | `engine/src/vocula/mcp_server.py`, `client.py` | MCP server for Claude Code, and the client it uses to reach the service |
 | `engine/tests/` | Engine tests |
 | `app/Sources/Shared/` | Screens, app model and engine client used by both apps |
-| `app/Sources/Mac/` | Mac-only code, built with `app/Package.swift` |
+| `app/Sources/Mac/` | Mac-only code, built with `app/Package.swift`, and from `app/project.yml` for TestFlight |
 | `app/Sources/iOS/` | iPhone-only code, built from `app/project.yml` |
 
 ## Standards
