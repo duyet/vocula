@@ -18,11 +18,14 @@ import soundfile as sf
 from . import __version__
 from .models import DEFAULT_MODEL, SPECS, Cancelled, Engine
 from .paths import HOST, PORT, data_dir, token
+from .share import Sharing
 from .voices import Library, VoiceError, detect_language
 
 MAX_BODY = 20 * 1024 * 1024
 MAX_TEXT = 8000
 IDLE_UNLOAD_SECONDS = 600
+STREAM_KEEP_SECONDS = 3600
+KEPT_JOBS = 8
 
 
 class State:
@@ -34,8 +37,28 @@ class State:
         self.busy = 0
         self.last_used = time.monotonic()
         self.lock = threading.Lock()
+        self.sharing = Sharing(lambda secret: make_handler(self, secret, remote=True), self.stop_remote_jobs)
+        # Recent named requests, so a phone that went to the background can collect the result.
+        self.jobs: dict[str, dict] = {}
 
-    def speak(self, body: dict, emit=None) -> dict:
+    def stop_remote_jobs(self) -> None:
+        with self.lock:
+            for job in self.jobs.values():
+                if job["remote"]:
+                    job["stop"].set()
+
+    def job(self, name, remote: bool = False) -> dict | None:
+        """Start tracking a streamed request under the name its caller chose."""
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,64}", name):
+            return None
+        job = {"events": [], "stop": threading.Event(), "remote": remote}
+        with self.lock:
+            self.jobs[name] = job
+            while len(self.jobs) > KEPT_JOBS:
+                del self.jobs[next(iter(self.jobs))]
+        return job
+
+    def speak(self, body: dict, emit=None, stop=None) -> dict:
         text = str(body.get("text", "")).strip()
         if not text:
             raise VoiceError("There is no text to speak.")
@@ -68,7 +91,7 @@ class State:
         try:
             started = time.monotonic()
             samples, rate, segments = self.worker.submit(
-                self.engine.speak, spec, text, str(ref), transcript, style, on_chunk
+                self.engine.speak, spec, text, str(ref), transcript, style, on_chunk, stop
             ).result()
         finally:
             with self.lock:
@@ -102,6 +125,10 @@ class State:
     def unload_when_idle(self) -> None:
         while True:
             time.sleep(30)
+            # Streamed sentences hold the voice; keep them only while a phone may still collect them.
+            for clip in (data_dir() / "stream").glob("*.wav"):
+                if time.time() - clip.stat().st_mtime > STREAM_KEEP_SECONDS:
+                    clip.unlink(missing_ok=True)
             with self.lock:
                 idle = not self.busy and time.monotonic() - self.last_used > IDLE_UNLOAD_SECONDS
             if idle and self.engine.loaded:
@@ -124,6 +151,11 @@ def models_view(state: State) -> list[dict]:
     ]
 
 
+def forget_reference(voice_id: str) -> None:
+    """Remove the joined clip, which would otherwise keep deleted audio."""
+    (data_dir() / f"reference-{voice_id}.wav").unlink(missing_ok=True)
+
+
 def route(state: State, method: str, path: str, query: dict, body: bytes):
     def data() -> dict:
         parsed = json.loads(body or b"{}")
@@ -141,8 +173,15 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
             "progress": state.engine.progress,
         }
     if method == "POST" and path == "/cancel":
-        state.engine.cancel.set()
+        if name := data().get("job"):
+            if job := state.jobs.get(str(name)):
+                job["stop"].set()
+        else:
+            state.engine.cancel.set()
         return {"ok": True}
+    if match := re.fullmatch(r"/jobs/([A-Za-z0-9-]+)", path):
+        if method == "GET" and (job := state.jobs.get(match[1])):
+            return {"events": list(job["events"])}
     if method == "GET" and path == "/models":
         return models_view(state)
     if method == "GET" and path == "/voices":
@@ -155,17 +194,28 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)", path):
         if method == "DELETE":
             library.delete(match[1])
+            forget_reference(match[1])
             return {"ok": True}
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes", path):
         if method == "POST":
             return library.add_take(match[1], body, query.get("transcript", [""])[0])
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes/([a-f0-9]{8})", path):
         if method == "DELETE":
-            return library.delete_take(match[1], match[2])
+            view = library.delete_take(match[1], match[2])
+            forget_reference(match[1])
+            return view
     return None
 
 
-def make_handler(state: State, secret: str, port: int):
+def audio_file(path: str) -> Path | None:
+    """Resolve a requested clip, only if it is a WAV that Timbre itself stores."""
+    wanted, root = Path(path).resolve(), data_dir().resolve()
+    stored = any(wanted.is_relative_to(root / folder) for folder in ("voices", "outputs", "stream"))
+    return wanted if stored and wanted.suffix == ".wav" and wanted.is_file() else None
+
+
+def make_handler(state: State, secret: str, port: int = PORT, remote: bool = False):
+    """Handler for this Mac, or with `remote` for a paired iPhone, which gets fewer rights."""
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Handler(BaseHTTPRequestHandler):
@@ -177,17 +227,34 @@ def make_handler(state: State, secret: str, port: int):
             self.end_headers()
             self.wfile.write(content)
 
+        def _audio(self, path: str) -> None:
+            file = audio_file(path)
+            if file is None:
+                return self._reply(404, {"error": "No such recording."})
+            content = file.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
         def _stream(self, body: dict) -> None:
             """Answer /speak with one JSON line per event while the audio is being made."""
             events: queue.Queue = queue.Queue()
+            job = state.job(body.get("job"), remote)
+
+            def emit(event):
+                if job:
+                    job["events"].append(event)
+                events.put(event)
 
             def work():
                 try:
-                    events.put({"event": "done", **state.speak(body, events.put)})
+                    emit({"event": "done", **state.speak(body, emit, job and job["stop"])})
                 except Exception as error:
                     if not isinstance(error, (VoiceError, Cancelled)):
                         traceback.print_exc()
-                    events.put({"event": "error", "error": str(error)})
+                    emit({"event": "error", "error": str(error)})
 
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
@@ -200,17 +267,23 @@ def make_handler(state: State, secret: str, port: int):
                     self.wfile.flush()
                     if event["event"] != "audio":
                         return
-            except (BrokenPipeError, ConnectionResetError):
-                state.engine.cancel.set()  # The listener left; stop working for nobody.
+            except OSError:
+                # A phone that went to the background collects the result later.
+                # A local listener that left wants nothing: stop working for nobody.
+                if not remote:
+                    (job["stop"] if job else state.engine.cancel).set()
 
         def _handle(self) -> None:
             # A web page must never be able to speak in your voice: refuse browser
             # requests (they carry Origin), DNS rebinding (wrong Host) and missing tokens.
-            if self.headers.get("Origin") or self.headers.get("Host") not in allowed_hosts:
+            # The iPhone connects by network name over pinned TLS, so only local calls check Host.
+            if self.headers.get("Origin") or not (remote or self.headers.get("Host") in allowed_hosts):
                 return self._reply(403, {"error": "Forbidden."})
             given = self.headers.get("Authorization", "").encode()
             if not secrets.compare_digest(given, f"Bearer {secret}".encode()):
                 return self._reply(401, {"error": "Missing or wrong token."})
+            if remote:
+                self.server.authenticated(self.connection)
             try:
                 length = int(self.headers.get("Content-Length") or 0)
                 if not 0 <= length <= MAX_BODY:
@@ -219,9 +292,26 @@ def make_handler(state: State, secret: str, port: int):
                 content = self.rfile.read(length)
                 if self.command == "POST" and url.path == "/speak":
                     request = json.loads(content or b"{}")
-                    if isinstance(request, dict) and request.get("stream"):
-                        return self._stream(request)
-                result = route(state, self.command, url.path, parse_qs(url.query), content)
+                    if isinstance(request, dict):
+                        if remote:  # A phone never chooses where files are written on the Mac.
+                            request.pop("out_path", None)
+                            request.pop("overwrite", None)
+                        if request.get("stream"):
+                            return self._stream(request)
+                        content = json.dumps(request).encode()
+                query = parse_qs(url.query)
+                if self.command == "GET" and url.path == "/audio":
+                    return self._audio(query.get("path", [""])[0])
+                if remote and url.path == "/cancel" and not json.loads(content or b"{}").get("job"):
+                    return self._reply(403, {"error": "A phone can only stop its own request."})
+                if url.path == "/share":
+                    if remote:
+                        return self._reply(403, {"error": "Only the Mac can change iPhone access."})
+                    if self.command == "POST":
+                        wanted = json.loads(content or b"{}").get("enabled") is True
+                        return self._reply(200, state.sharing.enable() if wanted else state.sharing.disable())
+                    return self._reply(200, state.sharing.status())
+                result = route(state, self.command, url.path, query, content)
                 if result is None:
                     return self._reply(404, {"error": "Unknown request."})
                 self._reply(200, result)
@@ -244,10 +334,14 @@ def main() -> None:
     try:
         server = ThreadingHTTPServer((HOST, PORT), make_handler(state, token(), PORT))
     except OSError:
-        return  # Another Vong service already owns the port.
+        return  # Another Timbre service already owns the port.
     # Streamed sentences are only needed while they play.
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()
+    try:
+        state.sharing.resume()
+    except Exception:  # iPhone access must never stop the Mac app from working.
+        traceback.print_exc()
     server.serve_forever()
 
 

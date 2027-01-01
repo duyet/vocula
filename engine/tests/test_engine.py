@@ -1,4 +1,8 @@
+import hashlib
 import io
+import json
+import socket
+import ssl
 import tempfile
 import threading
 import unittest
@@ -7,13 +11,14 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 import soundfile as sf
 
-from vong import service
-from vong.models import split_text
-from vong.voices import Library, VoiceError
+from timbre import share, service
+from timbre.models import split_text
+from timbre.voices import Library, VoiceError
 
 
 def wav(seconds=5.0, level=0.2, noise=0.0005, rate=48000) -> bytes:
@@ -80,7 +85,7 @@ class ServiceGuardTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        patcher = mock.patch.dict("os.environ", {"VONG_HOME": tmp.name})
+        patcher = mock.patch.dict("os.environ", {"TIMBRE_HOME": tmp.name})
         patcher.start()
         self.addCleanup(patcher.stop)
         server = ThreadingHTTPServer(("127.0.0.1", 0), None)
@@ -111,6 +116,122 @@ class StreamingTest(unittest.TestCase):
     def test_first_sentence_is_sent_alone_so_sound_starts_early(self):
         chunks = split_text("Hello. This comes second. And third.", lead=True)
         self.assertEqual(chunks, ["Hello.", "This comes second. And third."])
+
+
+class SharingTest(unittest.TestCase):
+    """What a paired iPhone can do, and what it must never do."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"TIMBRE_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.home = Path(tmp.name)
+        self.state = service.State()
+        self.state.sharing.port = 0
+        self.link = self.state.sharing.enable()["link"]
+        self.addCleanup(self.state.sharing.disable)
+        self.query = {k: v[0] for k, v in parse_qs(urlsplit(self.link).query).items()}
+
+    def request(self, path, token=None, body=None):
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        request = urllib.request.Request(
+            f"https://127.0.0.1:{self.query['port']}{path}",
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Authorization": f"Bearer {token or self.query['token']}"},
+        )
+        try:
+            with urllib.request.urlopen(request, context=context, timeout=10) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()
+
+    def test_link_pins_the_certificate_the_server_presents(self):
+        served = ssl.get_server_certificate(("127.0.0.1", int(self.query["port"])))
+        digest = hashlib.sha256(ssl.PEM_cert_to_DER_cert(served)).hexdigest()
+        self.assertEqual(self.query["cert"], digest)
+
+    def test_phone_needs_its_token_and_cannot_manage_access(self):
+        self.assertEqual(self.request("/voices")[0], 200)
+        self.assertEqual(self.request("/voices", token="guess")[0], 401)
+        self.assertEqual(self.request("/share", body={"enabled": True})[0], 403)
+
+    def test_phone_can_only_fetch_timbre_recordings(self):
+        (self.home / "outputs").mkdir()
+        (self.home / "outputs" / "a.wav").write_bytes(b"RIFF")
+        outside = self.home / "secret.wav"
+        outside.write_bytes(b"RIFF")
+        self.assertEqual(self.request(f"/audio?path={self.home}/outputs/a.wav"), (200, b"RIFF"))
+        for path in [outside, f"{self.home}/outputs/../secret.wav", self.home / "token", "/etc/hosts"]:
+            self.assertEqual(self.request(f"/audio?path={path}")[0], 404, path)
+
+    def test_phone_cannot_choose_where_audio_is_written(self):
+        with mock.patch.object(self.state, "speak", return_value={}) as speak:
+            self.request("/speak", body={"text": "hi", "out_path": "/tmp/x.wav", "overwrite": True})
+        self.assertEqual(speak.call_args.args[0], {"text": "hi"})
+
+    def test_phone_can_collect_a_job_after_losing_the_connection(self):
+        def speak(body, emit=None, stop=None):
+            emit({"event": "audio", "index": 0})
+            return {"path": "x.wav"}
+
+        with mock.patch.object(self.state, "speak", speak):
+            self.request("/speak", body={"text": "hi", "stream": True, "job": "job-1234abcd"})
+        status, content = self.request("/jobs/job-1234abcd")
+        self.assertEqual([e["event"] for e in json.loads(content)["events"]], ["audio", "done"])
+
+    def test_phone_stop_leaves_other_peoples_work_running(self):
+        mine = self.state.job("job-1234abcd")
+        self.request("/cancel", body={"job": "job-1234abcd"})
+        self.assertTrue(mine["stop"].is_set())
+        self.assertFalse(self.state.engine.cancel.is_set())
+
+    def test_strangers_cannot_hold_connections_open(self):
+        with mock.patch.object(share, "MAX_CONNECTIONS", 2), mock.patch.object(share, "AUTH_SECONDS", 0.5):
+            idle = [socket.create_connection(("127.0.0.1", int(self.query["port"])), timeout=5) for _ in range(3)]
+            self.addCleanup(lambda: [s.close() for s in idle])
+            self.assertEqual(idle[2].recv(1), b"")  # Over the cap: refused at once.
+            self.assertEqual(idle[0].recv(1), b"")  # Never signed in: dropped.
+        self.assertEqual(self.request("/voices")[0], 200)
+
+    def test_turning_access_off_cuts_requests_already_open(self):
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        with socket.create_connection(("127.0.0.1", int(self.query["port"])), timeout=5) as raw:
+            with context.wrap_socket(raw) as late:
+                late.sendall(b"GET /voices HTTP/1.1\r\n")
+                running = self.state.job("job-1234abcd", remote=True)
+                self.state.sharing.disable()
+                self.assertTrue(running["stop"].is_set())
+                try:
+                    late.sendall(f"Authorization: Bearer {self.query['token']}\r\n\r\n".encode())
+                    reply = late.recv(100)
+                except OSError:
+                    reply = b""
+                self.assertNotIn(b"200", reply)
+
+    def test_a_phone_cannot_stop_the_macs_own_work(self):
+        self.assertEqual(self.request("/cancel", body={})[0], 403)
+        self.assertFalse(self.state.engine.cancel.is_set())
+
+    def test_access_that_fails_to_restart_stays_off(self):
+        self.state.sharing.disable()
+        (self.home / "share.json").write_text('{"token": "old"}')
+        with mock.patch.object(share, "certificate", side_effect=OSError("port")):
+            with self.assertRaises(OSError):
+                self.state.sharing.resume()
+        self.assertFalse((self.home / "share.json").exists())
+
+    def test_turning_access_off_closes_the_port_and_revokes_the_token(self):
+        self.state.sharing.disable()
+        with self.assertRaises(urllib.error.URLError):
+            self.request("/voices")
+        self.state.sharing.port = 0
+        self.assertNotIn(self.query["token"], self.state.sharing.enable()["link"])
 
 
 if __name__ == "__main__":

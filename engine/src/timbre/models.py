@@ -1,4 +1,4 @@
-"""The models Vong can speak with. Adding one means adding a Spec to SPECS."""
+"""The models Timbre can speak with. Adding one means adding a Spec to SPECS."""
 
 import gc
 import re
@@ -120,20 +120,25 @@ class Engine:
         self._model, self.loaded = model, spec.id
         return model
 
-    def speak(self, spec: Spec, text: str, ref: str, transcript: str | None, style: str, on_chunk=None):
-        """Return (samples, sample_rate, segments) for the whole text."""
+    def speak(
+        self, spec: Spec, text: str, ref: str, transcript: str | None, style: str, on_chunk=None, stop=None
+    ):
+        """Return (samples, sample_rate, segments) for the whole text.
+
+        `cancel` stops whatever is running; `stop` is an event that stops only this request.
+        """
         self.cancel.clear()
         try:
-            return self._speak(spec, text, ref, transcript, style, on_chunk)
+            return self._speak(spec, text, ref, transcript, style, on_chunk, stop)
         finally:
             self.progress = None
 
-    def _speak(self, spec, text, ref, transcript, style, on_chunk):
+    def _speak(self, spec, text, ref, transcript, style, on_chunk, stop):
         model = self._load(spec)
         pieces, segments, cursor, rate = [], [], 0, None
         chunks = split_text(text, lead=on_chunk is not None)
         for number, chunk in enumerate(chunks, 1):
-            if self.cancel.is_set():
+            if self.cancel.is_set() or (stop and stop.is_set()):
                 raise Cancelled("Cancelled.")
             self.progress = {"stage": "speaking", "done": number - 1, "total": len(chunks)}
             results = list(model.generate(**spec.build(chunk, ref, transcript, style)))

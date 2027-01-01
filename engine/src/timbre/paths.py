@@ -1,16 +1,16 @@
-"""Where Vong keeps data on this Mac, and the token that guards the local service."""
+"""Where Timbre keeps data on this Mac, and the token that guards the local service."""
 
 import os
 import secrets
 from pathlib import Path
 
 HOST = "127.0.0.1"
-PORT = int(os.environ.get("VONG_PORT", "47821"))
+PORT = int(os.environ.get("TIMBRE_PORT", "47821"))
 
 
 def data_dir() -> Path:
-    default = Path.home() / "Library" / "Application Support" / "Vong"
-    path = Path(os.environ.get("VONG_HOME", default))
+    default = Path.home() / "Library" / "Application Support" / "Timbre"
+    path = Path(os.environ.get("TIMBRE_HOME", default))
     path.mkdir(parents=True, exist_ok=True)
     return path
 
