@@ -16,9 +16,9 @@ from urllib.parse import parse_qs, urlsplit
 import numpy as np
 import soundfile as sf
 
-from timbre import share, service
-from timbre.models import split_text
-from timbre.voices import Library, VoiceError
+from vocula import share, service
+from vocula.models import split_text
+from vocula.voices import Library, VoiceError
 
 
 def wav(seconds=5.0, level=0.2, noise=0.0005, rate=48000) -> bytes:
@@ -85,7 +85,7 @@ class ServiceGuardTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        patcher = mock.patch.dict("os.environ", {"TIMBRE_HOME": tmp.name})
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
         patcher.start()
         self.addCleanup(patcher.stop)
         server = ThreadingHTTPServer(("127.0.0.1", 0), None)
@@ -124,7 +124,7 @@ class SharingTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        patcher = mock.patch.dict("os.environ", {"TIMBRE_HOME": tmp.name})
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.home = Path(tmp.name)
@@ -159,7 +159,7 @@ class SharingTest(unittest.TestCase):
         self.assertEqual(self.request("/voices", token="guess")[0], 401)
         self.assertEqual(self.request("/share", body={"enabled": True})[0], 403)
 
-    def test_phone_can_only_fetch_timbre_recordings(self):
+    def test_phone_can_only_fetch_vocula_recordings(self):
         (self.home / "outputs").mkdir()
         (self.home / "outputs" / "a.wav").write_bytes(b"RIFF")
         outside = self.home / "secret.wav"

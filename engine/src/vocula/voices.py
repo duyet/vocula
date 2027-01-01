@@ -97,7 +97,7 @@ class Library:
             for voice in self.list():
                 if wanted in (voice["id"], voice["name"].lower()):
                     return voice
-            raise VoiceError(f"No voice called '{id_or_name}'. Record one in the Timbre app first.")
+            raise VoiceError(f"No voice called '{id_or_name}'. Record one in the Vocula app first.")
 
     def create(self, name: str, consent: bool) -> dict:
         name = name.strip()

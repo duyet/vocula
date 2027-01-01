@@ -1,4 +1,4 @@
-"""Talk to the Timbre service, starting it if it is not running."""
+"""Talk to the Vocula service, starting it if it is not running."""
 
 import json
 import subprocess
@@ -41,7 +41,7 @@ def ensure_running() -> None:
     log = data_dir() / "service.log"
     with open(log, "ab") as handle:
         subprocess.Popen(
-            [sys.executable, "-m", "timbre.service"],
+            [sys.executable, "-m", "vocula.service"],
             stdin=subprocess.DEVNULL,
             stdout=handle,
             stderr=handle,
@@ -54,7 +54,7 @@ def ensure_running() -> None:
             return
         except urllib.error.URLError:
             continue
-    raise ServiceError(f"The Timbre service did not start. See {log}.")
+    raise ServiceError(f"The Vocula service did not start. See {log}.")
 
 
 def call(method: str, path: str, payload: dict | None = None):

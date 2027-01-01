@@ -208,7 +208,7 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
 
 
 def audio_file(path: str) -> Path | None:
-    """Resolve a requested clip, only if it is a WAV that Timbre itself stores."""
+    """Resolve a requested clip, only if it is a WAV that Vocula itself stores."""
     wanted, root = Path(path).resolve(), data_dir().resolve()
     stored = any(wanted.is_relative_to(root / folder) for folder in ("voices", "outputs", "stream"))
     return wanted if stored and wanted.suffix == ".wav" and wanted.is_file() else None
@@ -334,7 +334,7 @@ def main() -> None:
     try:
         server = ThreadingHTTPServer((HOST, PORT), make_handler(state, token(), PORT))
     except OSError:
-        return  # Another Timbre service already owns the port.
+        return  # Another Vocula service already owns the port.
     # Streamed sentences are only needed while they play.
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()

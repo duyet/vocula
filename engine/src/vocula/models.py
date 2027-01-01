@@ -1,4 +1,4 @@
-"""The models Timbre can speak with. Adding one means adding a Spec to SPECS."""
+"""The models Vocula can speak with. Adding one means adding a Spec to SPECS."""
 
 import gc
 import re

@@ -1,4 +1,4 @@
-"""MCP tools so Claude Code can narrate videos in a voice recorded with Timbre."""
+"""MCP tools so Claude Code can narrate videos in a voice recorded with Vocula."""
 
 import json
 from functools import partial
@@ -9,7 +9,7 @@ from mcp.server.fastmcp import Context, FastMCP
 
 from . import client
 
-mcp = FastMCP("timbre")
+mcp = FastMCP("vocula")
 
 
 async def _call(method: str, path: str, payload: dict | None = None):
@@ -44,7 +44,7 @@ async def speak(
 ) -> dict:
     """Generate one WAV of `text` in a recorded voice.
 
-    out_path must be an absolute .wav path; leave empty to use Timbre's output folder.
+    out_path must be an absolute .wav path; leave empty to use Vocula's output folder.
     style is optional delivery direction such as "calm, slightly slower".
     Returns the file path, its duration in seconds and per-sentence timings.
     """

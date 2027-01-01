@@ -19,7 +19,7 @@ from urllib.parse import urlencode
 
 from .paths import data_dir
 
-SHARE_PORT = int(os.environ.get("TIMBRE_SHARE_PORT", "47822"))
+SHARE_PORT = int(os.environ.get("VOCULA_SHARE_PORT", "47822"))
 # Anyone on the network can open a socket, so strangers get few of them and little time.
 MAX_CONNECTIONS = 16
 AUTH_SECONDS = 10
@@ -41,7 +41,7 @@ def certificate(host: str) -> tuple[Path, Path, str]:
             # 825 days and serverAuth are what Apple's clients accept for a TLS certificate.
             subprocess.run(
                 ["/usr/bin/openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256",
-                 "-days", "825", "-subj", "/CN=Timbre", "-addext", f"subjectAltName=DNS:{host}",
+                 "-days", "825", "-subj", "/CN=Vocula", "-addext", f"subjectAltName=DNS:{host}",
                  "-addext", "extendedKeyUsage=serverAuth", "-keyout", str(key), "-out", str(cert)],
                 check=True,
                 capture_output=True,
@@ -151,7 +151,7 @@ class Sharing:
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 self._server = server
                 query = urlencode({"host": host, "port": self.port, "token": token, "cert": fingerprint})
-                self._link = f"timbre://pair?{query}"
+                self._link = f"vocula://pair?{query}"
             return self.status()
 
     def disable(self) -> dict:
