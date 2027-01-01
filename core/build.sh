@@ -16,9 +16,3 @@ mkdir -p build
 "$BLOOD" check
 "$BLOOD" build --emit staticlib --emit-header build/vocula_core.h -o build/libvocula_core.a
 "$BLOOD" build --emit cdylib -o build/libvocula_core.dylib
-
-header=../app/Sources/CVoculaCore/include/vocula_core.h
-if [[ -d "$(dirname "$header")" ]] && ! cmp -s build/vocula_core.h "$header"; then
-  cp build/vocula_core.h "$header"
-  echo "Updated $header: commit it."
-fi
