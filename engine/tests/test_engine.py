@@ -133,6 +133,12 @@ class UploadTest(unittest.TestCase):
         )
         self.assertEqual((self.takes()[0]["transcript"], self.takes()[0]["language"]), ("Xin chào.", "vi"))
 
+    def test_the_words_of_a_take_can_be_corrected(self):
+        self.library.add_upload(self.voice, recording(("rest", 1), ("say", 5), ("rest", 1)))
+        take = self.takes()[0]["id"]
+        self.library.set_transcript(self.voice, take, "  The right words. ")
+        self.assertEqual(self.takes()[0]["transcript"], "The right words.")
+
     def test_too_much_audio_is_refused(self):
         with self.assertRaisesRegex(VoiceError, "at most 5 minutes"):
             self.library.add_upload(self.voice, recording(("say", 301), rate=8000))

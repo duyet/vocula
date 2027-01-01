@@ -15,7 +15,9 @@ import soundfile as sf
 from . import audio
 from .paths import data_dir
 
-# VoxCPM2 clones best from 5 to 15 seconds of clean speech.
+# Measured with VoxCPM2 8-bit: under 5 s the voice sounds clearly less like the speaker, and past
+# about 12 s there is no gain, only slower speech. See docs/reference-length.md.
+REFERENCE_MIN_SECONDS = 5.0
 REFERENCE_TARGET_SECONDS = 12.0
 REFERENCE_MAX_SECONDS = 18.0
 MAX_TAKE_SECONDS = 60
@@ -100,7 +102,8 @@ class Library:
             "takes": takes,
             "clean_seconds": round(sum(t["quality"]["seconds"] for t in usable), 1),
             "ready": bool(usable),
-            # What the apps mark on their meter: more than the best is not given to the model.
+            # What the apps mark on their meter: advice, not the test for "ready".
+            "min_seconds": REFERENCE_MIN_SECONDS,
             "best_seconds": REFERENCE_TARGET_SECONDS,
             # "" is the choice for a language that has no take of its own.
             "reference": {
@@ -199,6 +202,17 @@ class Library:
                     **({"source": source[:80]} if source else {}),
                 }
             )
+            self._save(voice)
+            return self._view(voice)
+
+    def set_transcript(self, voice_id: str, take_id: str, transcript: str) -> dict:
+        """Correct what a take says: the model copies a wrong word into the voice."""
+        with self._lock:
+            voice = self._load(voice_id)
+            take = next((t for t in voice["takes"] if t["id"] == take_id), None)
+            if take is None:
+                raise VoiceError("That take is already gone.")
+            take["transcript"] = transcript.strip()
             self._save(voice)
             return self._view(voice)
 

@@ -293,6 +293,10 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
             transcript = query.get("transcript", [""])[0]
             return library.add_take(match[1], body, transcript, query.get("language", [""])[0])
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes/([a-f0-9]{8})", path):
+        if method == "POST" and "transcript" in query:
+            view = library.set_transcript(match[1], match[2], query["transcript"][0])
+            forget_reference(state, match[1])  # Encoded with the old words.
+            return view
         if method == "DELETE":
             view = library.delete_take(match[1], match[2])
             forget_reference(state, match[1])
