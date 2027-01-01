@@ -68,6 +68,16 @@ jobs:
       - name: Build the Blood core
         run: ./core/build.sh
 
+      # Nothing links these into the iPhone app yet: the step only shows whether the compiler can
+      # build for iOS, which needs Xcode. See docs/blood.md.
+      - name: Try the Blood core for iOS
+        continue-on-error: true
+        working-directory: core
+        run: |
+          for target in ios-arm64 ios-sim-arm64; do
+            BLOOD_TOOLCHAIN=local .toolchain/blood build --target "$target" --emit staticlib -o "build/$target.a"
+          done
+
       - name: Test the engine
         run: |
           uv sync --locked
