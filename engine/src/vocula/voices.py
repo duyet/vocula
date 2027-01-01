@@ -6,6 +6,7 @@ import secrets
 import shutil
 import threading
 import time
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 
@@ -21,13 +22,18 @@ REFERENCE_MAX_SECONDS = 18.0
 MAX_TAKE_SECONDS = 60
 
 _ID = re.compile(r"^[a-z0-9-]{1,64}$")
+# Letters that French and Portuguese do not use, so "â ê ô" and plain accents are left out.
 _VIETNAMESE = re.compile(
-    "[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE
+    "[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE
 )
+# Common words spelled only with the shared letters.
+_VIETNAMESE_WORDS = {"chào", "tôi", "không", "xin", "tên", "gì"}
 
 
 def detect_language(text: str) -> str:
-    return "vi" if _VIETNAMESE.search(text) else "en"
+    text = unicodedata.normalize("NFC", text).lower()
+    words = set(re.findall(r"\w+", text))
+    return "vi" if _VIETNAMESE.search(text) or words & _VIETNAMESE_WORDS else "en"
 
 
 class VoiceError(Exception):

@@ -27,12 +27,12 @@ struct TeachView: View {
                 Text("Line \(model.lineIndex + 1) of \(model.lines.count)").foregroundStyle(Theme.muted)
                 Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
                 Spacer()
-                Picker("Language", selection: $model.language) {
+                // Not .onChange: that would also fire for redo, and undo its choice of line.
+                Picker("Language", selection: Binding(get: { model.language }, set: { model.chooseLanguage($0) })) {
                     Text("English").tag("en")
                     Text("Tiếng Việt").tag("vi")
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(model.recording)
-                .onChange(of: model.language) { model.lineIndex = 0; model.heard = "" }
             }
             line
             Waveform(levels: model.levels)

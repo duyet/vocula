@@ -23,6 +23,8 @@ You need [uv](https://docs.astral.sh/uv/) for the engine:
 uv tool install --python 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"
 ```
 
+That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.0#subdirectory=engine`.
+
 Then download `Vocula-<version>-macos-arm64.zip` from [Releases](https://github.com/duyet/vocula/releases/latest), unzip it and move `Vocula.app` to Applications. The app is not notarized by Apple, so macOS blocks the first start: open *System Settings, Privacy & Security* and choose **Open Anyway**.
 
 ## Build from source

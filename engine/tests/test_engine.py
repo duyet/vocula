@@ -18,7 +18,7 @@ import soundfile as sf
 
 from vocula import share, service
 from vocula.models import split_text
-from vocula.voices import Library, VoiceError
+from vocula.voices import Library, VoiceError, detect_language
 
 
 def wav(seconds=5.0, level=0.2, noise=0.0005, rate=48000) -> bytes:
@@ -77,6 +77,64 @@ class TextTest(unittest.TestCase):
         chunks = split_text(text)
         self.assertTrue(all(len(c) <= 220 and c.endswith(".") for c in chunks))
         self.assertEqual(" ".join(chunks), text.strip())
+
+
+    def test_text_without_sentence_breaks_is_still_split(self):
+        for text in ["word " * 300, "x" * 900, "你好世界。" * 100]:
+            chunks = split_text(text)
+            self.assertTrue(all(0 < len(c) <= 220 for c in chunks))
+            self.assertEqual("".join(chunks).replace(" ", ""), text.replace(" ", ""))
+
+    def test_vietnamese_is_told_apart_from_french(self):
+        for text in ["Xin chào", "Chào buổi sáng", "Tôi là Nam"]:
+            self.assertEqual(detect_language(text), "vi", text)
+        for text in ["Our château has a crêpe stand.", "Voilà, à côté.", "Hello there"]:
+            self.assertEqual(detect_language(text), "en", text)
+
+
+class SharedStateTest(unittest.TestCase):
+    """The app, a phone and Claude Code can all ask at once."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = service.State()
+
+    def test_queued_requests_keep_their_own_reference(self):
+        voice = self.state.library.create("Me", consent=True)["id"]
+        self.state.library.add_take(voice, wav(), "hello there")
+        self.state.library.add_take(voice, wav(), "chào buổi sáng")
+        gate, heard = threading.Event(), {}
+
+        def speak(spec, text, ref, transcript, *rest):
+            gate.wait(5)
+            heard[text] = (transcript, sf.read(ref)[0].tobytes())
+            return np.zeros(100, "float32"), 48000, []
+
+        self.state.engine.speak = speak
+        threads = [
+            threading.Thread(target=self.state.speak, args=({"voice": voice, "text": text},))
+            for text in ("English.", "Tiếng Việt.")
+        ]
+        for thread in threads:
+            thread.start()
+        gate.set()
+        for thread in threads:
+            thread.join()
+        self.assertTrue(heard["English."][0].startswith("hello"))
+        self.assertTrue(heard["Tiếng Việt."][0].startswith("chào"))
+
+    def test_running_jobs_are_never_forgotten(self):
+        running = self.state.job("job-running0", remote=True)
+        for number in range(service.KEPT_JOBS * 2):
+            self.state.job(f"job-done-{number:03d}")["done"] = True
+        self.state.job("job-latest00")
+        self.assertLessEqual(len(self.state.jobs), service.KEPT_JOBS)
+        self.state.stop_remote_jobs()
+        self.assertTrue(running["stop"].is_set())
 
 
 class ServiceGuardTest(unittest.TestCase):
