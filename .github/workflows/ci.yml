@@ -64,11 +64,21 @@ jobs:
           xcrun simctl boot "${iphone%% *}"
 
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      # Downloads the pinned Blood compiler. The engine and the Mac app below run on its library.
+      - name: Build the Blood core
+        run: ./core/build.sh
+
       - name: Test the engine
         run: |
           uv sync --locked
           uv run python -m unittest discover -s tests
         working-directory: engine
+
+      - name: Compare the Blood core with the Python and Swift it stands in for
+        if: ${{ !cancelled() }}
+        run: |
+          (cd engine && uv run python -m unittest discover -s ../core/tests)
+          ./core/tests/parity.sh
 
       - name: Build the Mac app
         if: ${{ !cancelled() }}

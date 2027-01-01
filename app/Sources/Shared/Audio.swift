@@ -99,19 +99,9 @@ final class Recorder {
     /// What has been said so far, as a mono WAV.
     func snapshot() -> Data {
         lock.lock()
-        let pcm = samples.map { Int16(max(-1, min(1, $0)) * 32767) }
+        let heard = samples
         lock.unlock()
-        var wav = Data()
-        func text(_ value: String) { wav.append(contentsOf: value.utf8) }
-        func number<T: FixedWidthInteger>(_ value: T) {
-            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
-        }
-        text("RIFF"); number(UInt32(36 + pcm.count * 2)); text("WAVE")
-        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
-        number(UInt32(rate)); number(UInt32(rate) * 2); number(UInt16(2)); number(UInt16(16))
-        text("data"); number(UInt32(pcm.count * 2))
-        pcm.withUnsafeBytes { wav.append(contentsOf: $0) }
-        return wav
+        return Meter.wav(heard, rate: rate)
     }
 
     func stop() -> URL? {
@@ -129,14 +119,7 @@ final class Recorder {
 
     private static func levels(_ buffer: AVAudioPCMBuffer) -> [Float] {
         guard let data = buffer.floatChannelData?[0] else { return [] }
-        let count = Int(buffer.frameLength)
-        return stride(from: 0, to: count, by: 1600).map { start in
-            let end = min(start + 1600, count)
-            var sum: Float = 0
-            for index in start..<end { sum += data[index] * data[index] }
-            let decibels = 10 * log10(max(sum / Float(end - start), 1e-10))
-            return max(0, min(1, (decibels + 55) / 45))
-        }
+        return Meter.levels(UnsafeBufferPointer(start: data, count: Int(buffer.frameLength)))
     }
 }
 
@@ -190,12 +173,7 @@ final class Player {
 
     /// Loudest sample in each of `count` equal slices, for drawing.
     static func peaks(_ buffer: AVAudioPCMBuffer, count: Int) -> [Float] {
-        guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0, count > 0 else { return [] }
-        let size = max(1, Int(buffer.frameLength) / count)
-        return (0..<count).map { slice in
-            let start = min(slice * size, Int(buffer.frameLength) - 1)
-            let end = min(start + size, Int(buffer.frameLength))
-            return min(1, (start..<end).reduce(0) { max($0, abs(data[$1])) })
-        }
+        guard let data = buffer.floatChannelData?[0] else { return [] }
+        return Meter.peaks(UnsafeBufferPointer(start: data, count: Int(buffer.frameLength)), count: count)
     }
 }

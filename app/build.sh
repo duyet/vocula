@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+../core/build.sh  # The Blood library the app links.
+
 # The default build system needs Xcode; "native" also works with only the command line tools.
 flags=(-c release --build-system native)
 swift build "${flags[@]}" -j "${JOBS:-4}"
@@ -28,7 +30,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Vocula</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION:-0.1.1}</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.4</string>
   <key>NSMicrophoneUsageDescription</key><string>Vocula records the lines you read so it can speak in your voice. Recordings stay on this Mac.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Vocula lights up words as you read them. Recognition runs on this Mac.</string>
   <key>NSHighResolutionCapable</key><true/>

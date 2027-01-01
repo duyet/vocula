@@ -1,0 +1,5 @@
+// The C header of the Blood core, written by core/build.sh.
+module CVoculaCore {
+    header "../../core/build/vocula_core.h"
+    export *
+}
