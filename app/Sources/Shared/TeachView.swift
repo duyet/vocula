@@ -35,7 +35,7 @@ struct TeachView: View {
                 .disabled(model.recording || model.transcribing)
             }
             SpeechModelNotice(model: model)
-            if model.pending != nil {
+            if let pending = model.pending, pending.voice == model.selection {
                 review
             } else if model.lines.isEmpty {
                 freeSpeech
@@ -213,7 +213,8 @@ extension View {
     /// Record for as long as the finger or mouse button stays down.
     func holdToRecord(start: @escaping () -> Void, stop: @escaping () -> Void) -> some View {
         #if os(macOS)
-        gesture(DragGesture(minimumDistance: 0).onChanged { _ in start() }.onEnded { _ in stop() })
+        // Only the press itself starts: a mouse that moves after the time limit must not record again.
+        gesture(DragGesture(minimumDistance: 0).onChanged { if $0.translation == .zero { start() } }.onEnded { _ in stop() })
         #else
         // Unlike a drag, this also reports the release when scrolling takes the touch over.
         onLongPressGesture(minimumDuration: .infinity, maximumDistance: .infinity, perform: {}) { pressing in

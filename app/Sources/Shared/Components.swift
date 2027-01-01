@@ -109,26 +109,29 @@ struct SpeechModelNotice: View {
 
     var body: some View {
         if model.needsSpeechModel, let speech = model.speechModel {
-            switch speech.state {
-            case "downloading":
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(String(format: "Downloading the speech model (%.1f GB)…", speech.gb))
-                }
-                .font(.callout).foregroundStyle(Theme.muted)
-            default:
-                VStack(spacing: 6) {
-                    Text(speech.error ?? "Live words for \(Language.name(model.language)) need the speech model.")
-                        .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                    #if os(macOS)
-                    Button(String(format: speech.state == "failed" ? "Try again (%.1f GB)" : "Download (%.1f GB)", speech.gb)) {
-                        Task { await model.downloadSpeechModel() }
+            Group {
+                switch speech.state {
+                case "downloading":
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(String(format: "Downloading the speech model (%.1f GB)…", speech.gb))
                     }
-                    #else
-                    Text("Download it in Vocula on your Mac.").font(.callout).foregroundStyle(Theme.muted)
-                    #endif
+                    .font(.callout).foregroundStyle(Theme.muted)
+                default:
+                    VStack(spacing: 6) {
+                        Text(speech.error ?? "Live words for \(Language.name(model.language)) need the speech model.")
+                            .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        #if os(macOS)
+                        Button(String(format: speech.state == "failed" ? "Try again (%.1f GB)" : "Download (%.1f GB)", speech.gb)) {
+                            Task { await model.downloadSpeechModel() }
+                        }
+                        #else
+                        Text("Download it in Vocula on your Mac.").font(.callout).foregroundStyle(Theme.muted)
+                        #endif
+                    }
                 }
             }
+            .task { await model.watchSpeechModel() }
         }
     }
 }

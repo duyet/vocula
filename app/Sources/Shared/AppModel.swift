@@ -221,7 +221,11 @@ final class AppModel {
 
     func downloadSpeechModel() async {
         await run { speechModel = try await engine.downloadSpeechModel() }
-        while speechModel?.state == "downloading" {
+    }
+
+    /// Follows the speech model while its notice is on screen: the download may be started elsewhere.
+    func watchSpeechModel() async {
+        while !Task.isCancelled, needsSpeechModel {
             try? await Task.sleep(for: .seconds(2))
             if let now = try? await engine.speechModel() { speechModel = now }
         }
@@ -340,6 +344,7 @@ final class AppModel {
             let wav = recorder.snapshot()
             if let url = recorder.stop() { try? FileManager.default.removeItem(at: url) }  // Nothing stays on disk.
             await finish(wav, seconds: seconds)
+            take += 1  // A late result from this recording must not refill what was just sent.
             liveStatus = nil
             finishing = false
         }
