@@ -24,7 +24,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Vocula</string>
-  <key>CFBundleIdentifier</key><string>net.duyet.vocula.ios</string>
+  <key>CFBundleIdentifier</key><string>net.duyet.vocula</string>
   <key>CFBundleExecutable</key><string>Vocula</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION:-0.2.0}</string>

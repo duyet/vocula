@@ -42,7 +42,7 @@ jobs:
           sleep 20
           pgrep -x Vocula || { echo "::error::The sandboxed app is not running"; exit 1; }
           # macOS makes this folder only for an app it runs in the sandbox.
-          test -d "$HOME/Library/Containers/net.duyet.vocula.ios" || { echo "::error::The app runs outside the sandbox"; exit 1; }
+          test -d "$HOME/Library/Containers/net.duyet.vocula" || { echo "::error::The app runs outside the sandbox"; exit 1; }
           screencapture -x mac-sandboxed.png || echo "::warning::no picture of the screen"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()

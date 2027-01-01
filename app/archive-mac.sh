@@ -16,7 +16,7 @@ xcodebuild archive -project Vocula.xcodeproj -scheme VoculaMac -configuration Re
 
 app="$archive/Products/Applications/Vocula.app"
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Contents/Info.plist"; }
-[[ "$(plist CFBundleIdentifier)" == net.duyet.vocula.ios ]]
+[[ "$(plist CFBundleIdentifier)" == net.duyet.vocula ]]
 [[ "$(plist CFBundleVersion)" == "$build" ]]
 [[ "$(plist ITSAppUsesNonExemptEncryption)" == false ]]
 [[ "$(plist LSMinimumSystemVersion)" == 14.0 ]]

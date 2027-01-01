@@ -124,7 +124,7 @@ jobs:
           test -f "$app/Contents/embedded.provisionprofile" || { echo "::error::The package has no provisioning profile"; exit 1; }
           codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/signed.plist"
           entitlement() { /usr/libexec/PlistBuddy -c "Print :$1" "$RUNNER_TEMP/signed.plist"; }
-          [[ "$(entitlement com.apple.application-identifier)" == *.net.duyet.vocula.ios ]] || { echo "::error::The package has no application identifier"; exit 1; }
+          [[ "$(entitlement com.apple.application-identifier)" == *.net.duyet.vocula ]] || { echo "::error::The package has no application identifier"; exit 1; }
           [[ "$(entitlement com.apple.security.app-sandbox)" == true ]] || { echo "::error::The package is not sandboxed"; exit 1; }
 
           plutil -replace destination -string upload "$options"

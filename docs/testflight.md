@@ -68,6 +68,8 @@ External testers need a description of the app. Paste this into **Test Informati
 
 ## The Mac app
 
+Bundle id: `net.duyet.vocula`, the same as the download from GitHub Releases.
+
 **The sandbox that TestFlight requires stops the Mac app from starting the Python engine and from opening your voices without permission, so this build works only when the engine is installed and already running.** The download from GitHub Releases is not sandboxed and still starts the engine itself.
 
 On first start the app shows two steps and moves on by itself when both are done:
@@ -89,7 +91,7 @@ On first start the app shows two steps and moves on by itself when both are done
 | **Copy Claude Code setup** | Gives the path of a release install; it cannot look for a source checkout |
 | Starting or restarting the engine | Does not work |
 
-Keep only one of the two Mac apps installed: they share a name and a bundle id.
+Keep only one of the two Mac apps installed: they share a name and that bundle id.
 
 **Testers:** internal testing is the realistic path. In our judgement external testing is likely to be refused: Beta App Review would have to install a Python engine from Terminal and download several gigabytes before the app does anything. The way out is to put the engine inside the app, which has not been done.
 
