@@ -43,6 +43,15 @@ struct SpeakView: View {
         }
     }
 
+    /// The demo's system voice takes no style direction.
+    private var hasStyles: Bool {
+        #if os(iOS)
+        !model.demo
+        #else
+        true
+        #endif
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Write what \(voice.name) should say…", text: $model.text, axis: .vertical)
@@ -71,13 +80,15 @@ struct SpeakView: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 #endif
-                Button(model.showStyle ? "Remove style" : "Add style") {
-                    model.showStyle.toggle()
-                    if !model.showStyle { model.style = "" }
+                if hasStyles {
+                    Button(model.showStyle ? "Remove style" : "Add style") {
+                        model.showStyle.toggle()
+                        if !model.showStyle { model.style = "" }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Theme.muted)
+                    .disabled(model.selectedModel?.styles == false)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(Theme.muted)
-                .disabled(model.selectedModel?.styles == false)
                 #if os(iOS)
                 if model.canSurprise {
                     Button("Surprise me", systemImage: "sparkles") { model.surprise() }
@@ -215,6 +226,9 @@ private struct TurnView: View {
     }
 
     private var status: String {
+        #if os(iOS)
+        if model.demo { return "Speaking…" }  // The system voice; there is no engine to wait for.
+        #endif
         switch model.progress?.stage {
         case "downloading": return String(format: "Downloading the model (%.1f GB). This happens once.", model.progress?.gb ?? 0)
         case "loading": return "Loading the model…"

@@ -78,8 +78,8 @@ struct RootView: View {
             if model.micDenied {
                 Banner(text: "Vocula cannot use the microphone.", action: "Open System Settings", run: model.openSettings)
             }
-            if model.unsent != nil {
-                Banner(text: "Your last take was not saved.", action: "Try again", run: { Task { await model.sendTake() } })
+            if !model.unsent.isEmpty && !model.sending {
+                Banner(text: "Your last take was not saved.", action: "Try again", run: model.sendTake)
             }
             if let voice = model.voice {
                 tabs.padding(.top, 14)

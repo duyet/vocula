@@ -8,6 +8,16 @@ import UIKit
 
 enum Tab: String, CaseIterable { case teach = "Teach", speak = "Speak" }
 
+/// A recorded take that has not reached the engine yet.
+struct PendingTake: Identifiable {
+    let id = UUID()
+    let voice: String
+    let wav: Data
+    let transcript: String
+    /// The take this one was recorded to replace.
+    let replaces: String?
+}
+
 /// One request in the Speak thread and the audio that answered it.
 struct Turn: Identifiable {
     let id = UUID()
@@ -31,7 +41,9 @@ struct Turn: Identifiable {
 final class AppModel {
     var voices: [Voice] = []
     var models: [Model] = []
-    var selection: String?
+    var selection: String? {
+        didSet { if selection != oldValue { replacing = nil } }
+    }
     var tab = Tab.teach
     var error: String?
     var note: String?
@@ -49,10 +61,14 @@ final class AppModel {
     var heard = ""
     var levels: [Float] = []
     var micDenied = Recorder.permission == .denied
-    /// A take that has not reached the engine, kept so it is not lost with the connection.
-    var unsent: (voice: String, wav: Data, transcript: String)?
+    /// Takes that have not reached the engine, kept so they are not lost with the connection.
+    var unsent: [PendingTake] = []
+    /// A take is on its way to the engine. Only one at a time, so none overwrites another.
+    var sending = false
     private var replacing: String?
     private var recordingVoice: String?
+    private var recordingLine = ""
+    private var recordingReplaces: String?
     private var take = 0
     private var finishing = false
 
@@ -71,6 +87,8 @@ final class AppModel {
     #else
     private var engine = Engine(pairing: Pairing.saved)
     var pairing = Pairing.saved
+    /// Running without a Mac.
+    var demo = false
     /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
     var offer: Pairing?
     var link = ""
@@ -81,6 +99,7 @@ final class AppModel {
     private var playRequest = 0
     #endif
     private var job: String?
+    private var generation: Task<Void, Never>?
     private let recorder = Recorder()
     private let player = Player()
 
@@ -110,7 +129,7 @@ final class AppModel {
 
     func load() async {
         #if os(iOS)
-        guard pairing != nil else { return }
+        guard pairing != nil || demo else { return }
         unreachable = false
         unpaired = false
         #endif
@@ -142,6 +161,7 @@ final class AppModel {
     func deleteVoice(_ id: String) async {
         await run {
             try await engine.deleteVoice(id)
+            unsent.removeAll { $0.voice == id }
             voices.first { $0.id == id }?.takes.forEach { Engine.forget($0.path) }
             voices = try await engine.voices()
             selection = voices.first?.id
@@ -157,6 +177,10 @@ final class AppModel {
 
     func startRecording() {
         guard !recording, !finishing, selection != nil else { return }
+        guard !sending else {
+            note = "Still saving the last take. Try again in a moment."
+            return
+        }
         switch Recorder.permission {
         case .notDetermined:
             // Ask now; the next press records.
@@ -198,6 +222,8 @@ final class AppModel {
         }
         recording = true
         recordingVoice = selection
+        recordingLine = line
+        recordingReplaces = replacing
     }
 
     func stopRecording() {
@@ -227,29 +253,64 @@ final class AppModel {
             error = "The recording could not be read."
             return
         }
-        unsent = (voiceID, wav, line)
-        Task { await sendTake() }
+        unsent.append(PendingTake(voice: voiceID, wav: wav, transcript: recordingLine, replaces: recordingReplaces))
+        sendTake()
     }
 
-    func sendTake() async {
-        guard let (voiceID, wav, transcript) = unsent else { return }
-        let replaced = replacing
+    func sendTake() {
+        guard !sending, !unsent.isEmpty else { return }
+        sending = true  // Set before returning, so no new take can start in between.
+        Task {
+            // One that fails stays, and does not hold up the others.
+            for pending in unsent { await upload(pending) }
+            sending = false
+        }
+    }
+
+    private func upload(_ pending: PendingTake) async {
+        guard unsent.contains(where: { $0.id == pending.id }) else { return }
+        let (voiceID, wav, transcript, replaced) = (pending.voice, pending.wav, pending.transcript, pending.replaces)
+        let mac = engine.pairing
         await run {
             var updated = try await engine.addTake(voice: voiceID, wav: wav, transcript: transcript)
-            unsent = nil
+            unsent.removeAll { $0.id == pending.id }
+            guard engine.pairing == mac else { return }  // Nothing more to do on a Mac since left.
             guard let added = updated.takes.last else { return }
             if let issue = added.quality.issue {
                 note = "Saved but not used. \(issue)"
             } else {
-                if let replaced { updated = try await engine.deleteTake(voice: voiceID, take: replaced) }
-                replacing = nil
+                var kept = false  // The old take, if removing it fails.
+                if let replaced, updated.takes.contains(where: { $0.id == replaced }) {
+                    do {
+                        updated = try await engine.deleteTake(voice: voiceID, take: replaced)
+                    } catch {
+                        kept = true
+                    }
+                }
+                if replacing == replaced { replacing = nil }
                 let used = updated.reference[added.language]?.contains(added.id) ?? false
                 note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
-                lineIndex = (lineIndex + 1) % lines.count
-                heard = ""
+                #if os(iOS)
+                if demo { note = "Saved on this device." }
+                #endif
+                if kept { note = "Saved. The old take could not be removed, so delete it in the list." }
+                if line == transcript && replacing == nil {  // Not if another line or redo was chosen meanwhile.
+                    lineIndex = (lineIndex + 1) % lines.count
+                    heard = ""
+                }
             }
             voices = try await engine.voices()
         }
+    }
+
+    /// A language picked by hand starts at its first line and drops any pending redo.
+    func chooseLanguage(_ new: String) {
+        guard new != language else { return }
+        language = new
+        lineIndex = 0
+        replacing = nil
+        heard = ""
+        note = nil
     }
 
     /// Load a take's line again; the old take is removed once a clean new one arrives.
@@ -263,6 +324,7 @@ final class AppModel {
 
     func delete(_ take: Take) async {
         guard let id = selection else { return }
+        if replacing == take.id { replacing = nil }
         await run {
             _ = try await engine.deleteTake(voice: id, take: take.id)
             Engine.forget(take.path)
@@ -313,8 +375,10 @@ final class AppModel {
 
     func hearTest() {
         tab = .speak
+        let draft = text
         text = Lines.test[language] ?? ""
         send()
+        text = draft
     }
 
     func send() {
@@ -327,7 +391,7 @@ final class AppModel {
         turn.playing = 0
         turns.append(turn)
         job = turn.id.uuidString
-        Task { await generate(turn.id, voice: voice.id, text: request) }
+        generation = Task { await generate(turn.id, voice: voice.id, text: request) }
     }
 
     private func generate(_ id: UUID, voice: String, text: String) async {
@@ -337,6 +401,7 @@ final class AppModel {
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
+        let mac = engine.pairing
         do {
             // The engine may have been stopped since launch.
             try await engine.start()
@@ -348,8 +413,10 @@ final class AppModel {
             try await engine.speak(voice: voice, text: text, model: chosen, style: style, job: id.uuidString) { event in
                 try await self.apply(event, to: id)
             }
+        } catch is CancellationError {
+            update(id) { $0.error = "Cancelled." }  // Asked for, so no banner.
         } catch {
-            report(error)
+            if engine.pairing == mac { report(error) }
             update(id) { $0.error = error.localizedDescription }
         }
         update(id) { turn in
@@ -442,20 +509,29 @@ final class AppModel {
         switchMac(nil)
     }
 
-    private func switchMac(_ new: Pairing?) {
+    func startDemo() {
+        switchMac(nil, demo: Demo())
+        demo = true
+        Task { await load() }
+    }
+
+    private func switchMac(_ new: Pairing?, demo stand: Demo? = nil) {
         stopPlaying()
+        generation?.cancel()  // Before closing: a closed connection must not be used again.
+        Demo.clear()
         Pairing.save(new)
         engine.close()
         Engine.clearCache()
         try? FileManager.default.removeItem(at: exportFolder)
-        engine = Engine(pairing: new)
+        engine = Engine(pairing: new, demo: stand)
+        demo = false
         pairing = new
         offer = nil
         voices = []
         models = []
         turns = []
         selection = nil
-        unsent = nil
+        unsent = []
         error = nil
         unreachable = false
         unpaired = false
@@ -520,6 +596,8 @@ final class AppModel {
     #endif
 
     private func run(_ work: () async throws -> Void) async {
+        // Switching Macs cancels requests to the old one; those errors say nothing about the new one.
+        let mac = engine.pairing
         do {
             error = nil
             try await work()
@@ -527,7 +605,7 @@ final class AppModel {
             unreachable = false
             #endif
         } catch {
-            report(error)
+            if engine.pairing == mac { report(error) }
         }
     }
 

@@ -12,7 +12,12 @@ struct TeachView: View {
         ScrollView {
             VStack(spacing: 26) {
                 reader
-                used
+                if isDemo {
+                    Text("Practice takes stay on this device. With a Mac, your best takes become your voice.")
+                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                } else {
+                    used
+                }
                 takes
             }
             .frame(maxWidth: 680)
@@ -21,18 +26,26 @@ struct TeachView: View {
         }
     }
 
+    private var isDemo: Bool {
+        #if os(iOS)
+        model.demo
+        #else
+        false
+        #endif
+    }
+
     private var reader: some View {
         VStack(spacing: 16) {
             HStack {
                 Text("Line \(model.lineIndex + 1) of \(model.lines.count)").foregroundStyle(Theme.muted)
                 Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
                 Spacer()
-                Picker("Language", selection: $model.language) {
+                // Not .onChange: that would also fire for redo, and undo its choice of line.
+                Picker("Language", selection: Binding(get: { model.language }, set: { model.chooseLanguage($0) })) {
                     Text("English").tag("en")
                     Text("Tiếng Việt").tag("vi")
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(model.recording)
-                .onChange(of: model.language) { model.lineIndex = 0; model.heard = "" }
             }
             line
             Waveform(levels: model.levels)
@@ -138,7 +151,9 @@ struct TeachView: View {
                     #if os(macOS)
                     if used { Text("in reference").font(.caption).foregroundStyle(Theme.muted) }
                     #endif
-                    Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
+                    if !isDemo {
+                        Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
+                    }
                     IconButton(symbol: "arrow.counterclockwise", label: "Record this line again") { model.redo(take) }
                     IconButton(symbol: "trash", label: "Delete take") { Task { await model.delete(take) } }
                 }

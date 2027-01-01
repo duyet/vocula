@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces its older run, so runs do not queue behind stale ones.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   engine:
     runs-on: macos-26
@@ -18,25 +23,37 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-      - run: uv sync --locked
+      # Downloads from package hosts fail now and then.
+      - run: for attempt in 1 2 3; do uv sync --locked && exit 0; sleep $((attempt * 20)); done; exit 1
         working-directory: engine
       - run: uv run python -m unittest discover -s tests
         working-directory: engine
 
   mac:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
       - run: ./app/build.sh
+      - run: swift test
+        working-directory: app
 
   ios:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: command -v xcodegen || for attempt in 1 2 3; do brew install xcodegen && exit 0; sleep 30; done
       - run: ./app/build-ios.sh
+        timeout-minutes: 20
+      - run: ./app/screenshots.sh
+        timeout-minutes: 50
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots
+          path: app/build/screenshots
