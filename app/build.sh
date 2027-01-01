@@ -35,7 +35,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Vocula</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
-  <key>CFBundleShortVersionString</key><string>${VERSION:-0.2.0}</string>
+  <key>CFBundleShortVersionString</key><string>${VERSION:-0.1.1}</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSMicrophoneUsageDescription</key><string>Vocula records the lines you read so it can speak in your voice. Recordings stay on this Mac.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Vocula lights up words as you read them. Recognition runs on this Mac.</string>
