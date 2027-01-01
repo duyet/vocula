@@ -9,6 +9,7 @@ import json
 import os
 import secrets
 import socket
+import socketserver
 import ssl
 import subprocess
 import sys
@@ -60,7 +61,14 @@ def _cut(connection) -> None:
         pass  # Already closed.
 
 
-class _TLSServer(ThreadingHTTPServer):
+class QuickServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer looks up this machine's name here, which can take half a minute. Nothing uses it.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+class _TLSServer(QuickServer):
     daemon_threads = True
 
     def __init__(self, address, handler, context: ssl.SSLContext):
