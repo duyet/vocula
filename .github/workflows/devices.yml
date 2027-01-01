@@ -1,0 +1,119 @@
+# Runs the real apps against a real engine: the Mac app on the runner, and the iPhone app
+# on an iPhone and an iPad simulator. No speech model is downloaded; nothing is generated.
+name: Devices
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devices-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # One job for both simulators: macOS runners are scarce.
+  devices:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      VOICE: Demo Voice
+      # Not one of the app's practice lines, so seeing it on screen means it came from the engine.
+      LINE: This demo take was recorded on the test machine.
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - run: uv sync --locked
+        working-directory: engine
+      - name: Prepare
+        run: |
+          mkdir -p shots
+          # A pairing link only carries a plain .local name.
+          sudo scutil --set LocalHostName vocula-ci
+
+      - name: Launch the Mac app, which starts the engine
+        run: |
+          ./app/build.sh
+          open app/build/Vocula.app
+          token="$HOME/Library/Application Support/Vocula/token"
+          for _ in $(seq 60); do
+            [ -s "$token" ] && curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health && break
+            sleep 2
+          done
+          curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health
+          sleep 20
+          pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
+
+      - name: Create a voice with one take, and turn iPhone access on
+        run: |
+          token=$(cat "$HOME/Library/Application Support/Vocula/token")
+          api() { curl -sS --fail-with-body -H "Authorization: Bearer $token" "$@"; }
+          say -o "$RUNNER_TEMP/take.wav" --data-format=LEI16@24000 "[[slnc 700]] $LINE [[slnc 700]]"
+          voice=$(api -d "{\"name\": \"$VOICE\", \"consent\": true}" http://127.0.0.1:47821/voices | jq -r .id)
+          query=$(jq -rn --arg line "$LINE" '"transcript=\($line | @uri)&language=en"')
+          api --data-binary "@$RUNNER_TEMP/take.wav" "http://127.0.0.1:47821/voices/$voice/takes?$query" |
+            tee "$RUNNER_TEMP/voice.json" | jq '{ready, quality: .takes[0].quality}'
+          jq -e .ready "$RUNNER_TEMP/voice.json" > /dev/null
+          link=$(api -d '{"enabled": true}' http://127.0.0.1:47821/share | jq -r .link)
+          echo "::add-mask::$link"
+          echo "TEST_RUNNER_VOCULA_LINK=$link" >> "$GITHUB_ENV"
+
+      - name: Picture of the Mac app showing the voice
+        run: |
+          pkill -x Vocula
+          sleep 2
+          open app/build/Vocula.app
+          sleep 15
+          pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
+          screencapture -x shots/mac.png || echo "::warning::no picture of the Mac screen"
+          pkill -x Vocula
+
+      - name: Build the iPhone app and its tests
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd app
+          xcodegen generate
+          xcodebuild build-for-testing -project Vocula.xcodeproj -scheme Vocula \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim -quiet
+
+      - name: Test on an iPhone and an iPad
+        run: |
+          # The newest runtime's first device of each kind.
+          pick() {
+            xcrun simctl list devices available -j | jq -r --arg kind "$1" '
+              [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+               | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
+                  device: (.value[] | select(.name | startswith($kind)))}]
+              | sort_by(.version) | last | .device | "\(.udid) \(.name)"'
+          }
+          export TEST_RUNNER_VOCULA_VOICE="$VOICE" TEST_RUNNER_VOCULA_LINE="$LINE"
+          failed=0
+          for kind in iPhone iPad; do
+            read -r udid name <<< "$(pick "$kind")"
+            echo "$kind: $name" | tee -a "$GITHUB_STEP_SUMMARY"
+            xcrun simctl boot "$udid"
+            xcrun simctl bootstatus "$udid" -b
+            xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
+              -destination "id=$udid" -derivedDataPath app/build/sim \
+              -resultBundlePath "app/build/$kind.xcresult" || failed=1
+            # Also after a failure: the pictures show where it stopped.
+            xcrun xcresulttool export attachments --path "app/build/$kind.xcresult" --output-path "shots/$kind"
+            xcrun simctl shutdown "$udid"
+          done
+          exit $failed
+
+      - name: Engine log
+        if: failure()
+        run: tail -50 "$HOME/Library/Application Support/Vocula/service.log" || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          if-no-files-found: warn
