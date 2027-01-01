@@ -73,7 +73,8 @@ final class AppModel {
     var micDenied = Recorder.permission == .denied
     /// A take that has not reached the engine, kept so it is not lost with the connection.
     var unsent: (voice: String, wav: Data, transcript: String, language: String)?
-    private var replacing: String?
+    private var replacing: (voice: String, take: String)?
+    private var warnedUnsent = false
     private var recordingVoice: String?
     private var take = 0
     private var finishing = false
@@ -259,10 +260,23 @@ final class AppModel {
         default:
             micDenied = false
         }
+        if use == .take {
+            // An unsaved take is the person's recording: never drop it without saying so.
+            if let pending, let owner = voices.first(where: { $0.id == pending.voice }) {
+                note = "Save or discard the take waiting on \(owner.name) first."
+                return
+            }
+            if unsent != nil, !warnedUnsent {
+                warnedUnsent = true
+                note = "Your last take is not saved. Hold again to record over it."
+                return
+            }
+            warnedUnsent = false
+            pending = nil  // Only left over from a voice that was deleted.
+        }
         stopPlaying()  // Also keeps sentences still being generated out of the microphone.
         self.use = use
         typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        pending = nil
         heard = ""
         heardLanguage = nil
         locked = nil
@@ -421,7 +435,7 @@ final class AppModel {
 
     func sendTake() async {
         guard let (voiceID, wav, transcript, language) = unsent else { return }
-        let replaced = replacing
+        let replaced = replacing.flatMap { $0.voice == voiceID ? $0.take : nil }
         await run {
             var updated = try await engine.addTake(voice: voiceID, wav: wav, transcript: transcript, language: language)
             unsent = nil
@@ -429,8 +443,10 @@ final class AppModel {
             if let issue = added.quality.issue {
                 note = "Saved but not used. \(issue)"
             } else {
-                if let replaced { updated = try await engine.deleteTake(voice: voiceID, take: replaced) }
-                replacing = nil
+                if let replaced {
+                    replacing = nil  // Before deleting: a take already gone must not be retried for ever.
+                    updated = try await engine.deleteTake(voice: voiceID, take: replaced)
+                }
                 let used = updated.reference[added.language]?.contains(added.id) ?? false
                 note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
                 if !lines.isEmpty { lineIndex = (lineIndex + 1) % lines.count }
@@ -442,9 +458,17 @@ final class AppModel {
 
     /// Load a take's line again; the old take is removed once a clean new one arrives.
     func redo(_ take: Take) {
+        guard let selection else { return }
         if languages.contains(take.language) { choose(language: take.language) }
-        if let index = lines.firstIndex(of: take.transcript) { lineIndex = index }
-        replacing = take.id
+        if let index = lines.firstIndex(of: take.transcript) {
+            lineIndex = index
+        } else if !lines.isEmpty {
+            // Reading a different line must not delete this one.
+            replacing = nil
+            note = "That take is not a practice line. Record a new one, then delete the old one."
+            return
+        }
+        replacing = (selection, take.id)
         heard = ""
         note = lines.isEmpty ? "Record it again to replace that take." : "Read the line again to replace that take."
     }
