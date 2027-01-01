@@ -21,13 +21,31 @@ REFERENCE_MAX_SECONDS = 18.0
 MAX_TAKE_SECONDS = 60
 
 _ID = re.compile(r"^[a-z0-9-]{1,64}$")
-_VIETNAMESE = re.compile(
-    "[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE
-)
+# Enough to pick reference takes when the caller names no language. Order matters: Japanese
+# mixes kana with Chinese characters. Vietnamese leaves out â, ê and ô, which French shares.
+_SCRIPTS = [
+    (code, re.compile(pattern, re.IGNORECASE))
+    for code, pattern in [
+        ("ja", "[\u3040-\u30ff]"),
+        ("zh", "[\u4e00-\u9fff]"),
+        ("ko", "[\uac00-\ud7a3]"),
+        ("th", "[\u0e00-\u0e7f]"),
+        ("lo", "[\u0e80-\u0eff]"),
+        ("km", "[\u1780-\u17ff]"),
+        ("my", "[\u1000-\u109f]"),
+        ("el", "[\u0370-\u03ff]"),
+        ("he", "[\u0590-\u05ff]"),
+        ("ar", "[\u0600-\u06ff]"),
+        ("hi", "[\u0900-\u097f]"),
+        ("ru", "[\u0400-\u04ff]"),
+        ("vi", "[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]"),
+    ]
+]
+_CODE = re.compile(r"^[a-z]{2,3}$")
 
 
 def detect_language(text: str) -> str:
-    return "vi" if _VIETNAMESE.search(text) else "en"
+    return next((code for code, pattern in _SCRIPTS if pattern.search(text)), "en")
 
 
 class VoiceError(Exception):
@@ -81,8 +99,10 @@ class Library:
             "takes": takes,
             "clean_seconds": round(sum(t["quality"]["seconds"] for t in usable), 1),
             "ready": bool(usable),
+            # "" is the choice for a language that has no take of its own.
             "reference": {
-                language: [t["id"] for t in pick_takes(takes, language)] for language in ("en", "vi")
+                language: [t["id"] for t in pick_takes(takes, language)]
+                for language in {"", "en", "vi", *(t["language"] for t in takes)}
             },
         }
 
@@ -124,7 +144,7 @@ class Library:
         with self._lock:
             shutil.rmtree(self._folder(voice_id))
 
-    def add_take(self, voice_id: str, wav: bytes, transcript: str = "") -> dict:
+    def add_take(self, voice_id: str, wav: bytes, transcript: str = "", language: str = "") -> dict:
         try:
             samples, rate = audio.read_wav(wav)
         except (RuntimeError, ValueError) as error:
@@ -143,7 +163,7 @@ class Library:
                     "file": file,
                     "created": int(time.time()),
                     "transcript": transcript.strip(),
-                    "language": detect_language(transcript),
+                    "language": language if _CODE.match(language) else detect_language(transcript),
                     "quality": asdict(quality),
                 }
             )

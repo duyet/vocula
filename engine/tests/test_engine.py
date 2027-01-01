@@ -18,7 +18,7 @@ import soundfile as sf
 
 from vocula import share, service
 from vocula.models import split_text
-from vocula.voices import Library, VoiceError
+from vocula.voices import Library, VoiceError, detect_language
 
 
 def wav(seconds=5.0, level=0.2, noise=0.0005, rate=48000) -> bytes:
@@ -110,6 +110,58 @@ class ServiceGuardTest(unittest.TestCase):
         self.assertEqual(self.status(**good, Origin="https://example.com"), 403)
         self.assertEqual(self.status(**good, Host="attacker.example"), 403)
 
+
+
+class LanguageTest(unittest.TestCase):
+    def test_french_is_not_mistaken_for_vietnamese(self):
+        self.assertEqual(detect_language("Nous sommes peut-être prêts."), "en")
+        self.assertEqual(detect_language("Chào buổi sáng"), "vi")
+        self.assertEqual(detect_language("今日はいい天気です"), "ja")
+        self.assertEqual(detect_language("今天天气很好"), "zh")
+
+    def test_a_take_keeps_the_language_it_was_recorded_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Library(Path(tmp))
+            voice = library.create("Me", consent=True)["id"]
+            view = library.add_take(voice, wav(), "Bonjour à tous", "fr")
+            self.assertEqual(view["takes"][0]["language"], "fr")
+            self.assertEqual(view["reference"]["fr"], [view["takes"][0]["id"]])
+            self.assertIn("", view["reference"])  # For languages with no take of their own.
+
+
+class TranscribeTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = service.State()
+
+    def transcribe(self, audio, status="ready", language=""):
+        with mock.patch.object(self.state, "stt_status", return_value={"state": status}):
+            return self.state.transcribe(audio, language, "")
+
+    def test_silence_never_reaches_the_model(self):
+        with mock.patch.object(self.state.engine, "transcribe") as heard:
+            self.assertEqual(self.transcribe(wav(level=0.0, noise=0.0001))["text"], "")
+        heard.assert_not_called()
+
+    def test_nothing_is_downloaded_without_being_asked(self):
+        with self.assertRaises(VoiceError):
+            self.transcribe(wav(), status="missing")
+
+    def test_live_words_do_not_queue_behind_a_narration(self):
+        self.state.busy = 1
+        self.assertTrue(self.transcribe(wav())["busy"])
+
+    def test_detection_is_limited_to_what_the_voice_can_speak(self):
+        with mock.patch.object(self.state.engine, "transcribe", return_value=("hola", "es")) as heard:
+            self.assertEqual(self.transcribe(wav())["language"], "es")
+        samples, language, allowed = heard.call_args.args
+        self.assertEqual((language, len(allowed)), (None, 30))
+        with self.assertRaises(VoiceError):
+            self.transcribe(wav(), language="xx")
 
 
 class StreamingTest(unittest.TestCase):
@@ -213,6 +265,11 @@ class SharingTest(unittest.TestCase):
                 except OSError:
                     reply = b""
                 self.assertNotIn(b"200", reply)
+
+    def test_phone_cannot_start_the_download(self):
+        with mock.patch.object(self.state, "download_stt") as download:
+            self.assertEqual(self.request("/stt", body={})[0], 403)
+        download.assert_not_called()
 
     def test_a_phone_cannot_stop_the_macs_own_work(self):
         self.assertEqual(self.request("/cancel", body={})[0], 403)

@@ -5,11 +5,21 @@ import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 
 MAX_CHUNK_CHARS = 220
 PAUSE_SECONDS = 0.25
+
+# The model that turns speech into text for the languages Apple cannot recognise on this Mac.
+STT_REPO = "mlx-community/whisper-large-v3-turbo-asr-fp16"
+STT_GB = 1.6
+
+VOXCPM2_CODES = tuple(
+    "ar da de el en es fi fr he hi id it ja km ko lo ms my nl no pl pt ru sv sw th tl tr vi zh".split()
+)
+QWEN_CODES = tuple("de en es fr it ja ko pt ru zh".split())
 
 
 def _voxcpm2(text: str, ref: str, transcript: str | None, style: str) -> dict:
@@ -38,6 +48,7 @@ class Spec:
     repo: str
     download_gb: float
     languages: str
+    codes: tuple[str, ...]
     build: Callable[[str, str, str | None, str], dict]
     tested: bool = False
     styles: bool = False
@@ -48,15 +59,15 @@ SPECS = {
     spec.id: spec
     for spec in [
         Spec("voxcpm2-8bit", "VoxCPM2 8-bit", "mlx-community/VoxCPM2-8bit", 3.2,
-             "30 languages incl. Vietnamese", _voxcpm2, tested=True, styles=True),
+             "30 languages incl. Vietnamese", VOXCPM2_CODES, _voxcpm2, tested=True, styles=True),
         Spec("voxcpm2-4bit", "VoxCPM2 4-bit", "mlx-community/VoxCPM2-4bit", 2.3,
-             "30 languages incl. Vietnamese", _voxcpm2, styles=True),
+             "30 languages incl. Vietnamese", VOXCPM2_CODES, _voxcpm2, styles=True),
         Spec("voxcpm2-bf16", "VoxCPM2 full", "mlx-community/VoxCPM2-bf16", 5.0,
-             "30 languages incl. Vietnamese", _voxcpm2, styles=True),
+             "30 languages incl. Vietnamese", VOXCPM2_CODES, _voxcpm2, styles=True),
         Spec("qwen3-tts", "Qwen3-TTS 0.6B", "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16", 2.4,
-             "10 languages, no Vietnamese", _with_transcript, needs_transcript=True),
+             "10 languages, no Vietnamese", QWEN_CODES, _with_transcript, needs_transcript=True),
         Spec("chatterbox", "Chatterbox", "mlx-community/Chatterbox-TTS-fp16", 2.6,
-             "English", _audio_only),
+             "English", ("en",), _audio_only),
     ]
 }
 DEFAULT_MODEL = "voxcpm2-8bit"
@@ -85,21 +96,37 @@ class Cancelled(Exception):
     pass
 
 
+def stt_downloaded() -> bool:
+    from huggingface_hub import snapshot_download
+
+    try:
+        folder = snapshot_download(STT_REPO, local_files_only=True)
+    except Exception:
+        return False
+    # The weights appear only once complete, unlike the folder around them.
+    return (Path(folder) / "model.safetensors").exists()
+
+
 class Engine:
-    """Holds at most one model. Every call must come from the same thread (MLX requirement)."""
+    """Holds at most one speech model and one speech-to-text model. Every call must come from the same thread (MLX requirement)."""
 
     def __init__(self):
         self.loaded: str | None = None
         self.progress: dict | None = None
         self.cancel = threading.Event()
         self._model = None
+        self._stt = None
+
+    @property
+    def holding(self) -> bool:
+        return self._model is not None or self._stt is not None
 
     def unload(self) -> None:
-        if self._model is None:
+        if not self.holding:
             return
         import mlx.core as mx
 
-        self._model, self.loaded = None, None
+        self._model, self.loaded, self._stt = None, None, None
         gc.collect()
         mx.clear_cache()
 
@@ -109,7 +136,8 @@ class Engine:
         from huggingface_hub import snapshot_download
         from mlx_audio.tts.utils import load
 
-        self.unload()
+        self._model, self.loaded = None, None  # Only one speech model; speech-to-text may stay.
+        gc.collect()
         self.progress = {"stage": "loading", "model": spec.id}
         try:
             # Offline first: once downloaded, nothing about a generation leaves the Mac.
@@ -119,6 +147,24 @@ class Engine:
             model = load(snapshot_download(spec.repo))
         self._model, self.loaded = model, spec.id
         return model
+
+    def transcribe(self, samples: np.ndarray, language: str | None, allowed: tuple[str, ...]):
+        """Return (text, language) for 16 kHz mono speech. Never downloads."""
+        from huggingface_hub import snapshot_download
+        from mlx_audio.stt.models.whisper.audio import N_FRAMES, log_mel_spectrogram, pad_or_trim
+        from mlx_audio.stt.utils import load
+
+        if self._stt is None:
+            self._stt = load(snapshot_download(STT_REPO, local_files_only=True))
+        if language is None:
+            mel = log_mel_spectrogram(samples, n_mels=self._stt.dims.n_mels)
+            _, probs = self._stt.detect_language(pad_or_trim(mel, N_FRAMES, axis=-2))
+            # Only languages the voice can speak: never "detect" one that leads nowhere.
+            language = max((c for c in allowed if c in probs), key=probs.get)
+        result = self._stt.generate(
+            samples, language=language, temperature=0.0, condition_on_previous_text=False, verbose=None
+        )
+        return result.text.strip(), language
 
     def speak(
         self, spec: Spec, text: str, ref: str, transcript: str | None, style: str, on_chunk=None, stop=None

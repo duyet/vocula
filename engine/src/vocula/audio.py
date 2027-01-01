@@ -36,6 +36,17 @@ def _frame_db(samples: np.ndarray, rate: int) -> np.ndarray:
     return 20 * np.log10(np.maximum(rms, 1e-6))
 
 
+def speech_input(data: bytes) -> np.ndarray | None:
+    """A WAV as 16 kHz mono for speech-to-text, or None when nobody spoke."""
+    samples, rate = read_wav(data)
+    if np.percentile(_frame_db(samples, rate), 95) < -45:
+        return None
+    if rate != 16000:
+        positions = np.arange(0, len(samples), rate / 16000)
+        samples = np.interp(positions, np.arange(len(samples)), samples)
+    return samples.astype("float32")
+
+
 def trim_silence(samples: np.ndarray, rate: int) -> np.ndarray:
     """Cut leading and trailing silence, keeping a short pad so words are not clipped."""
     db = _frame_db(samples, rate)
