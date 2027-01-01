@@ -13,13 +13,17 @@ jobs:
   release:
     needs: test
     runs-on: macos-26
+    timeout-minutes: 30
     permissions:
       contents: write # to create the release
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      # No cache: nothing that another run wrote goes into the files people download.
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        with:
+          enable-cache: false
       - name: Build the Mac app, the iPhone app and the engine
         run: |
           export VERSION="${GITHUB_REF_NAME#v}"
