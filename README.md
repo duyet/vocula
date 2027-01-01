@@ -1,8 +1,10 @@
-# Timbre
+# Vocula
 
-Clone your own voice on your Mac, then use it to narrate videos. Timbre is the quality that makes a voice recognisably yours.
+[![CI](https://github.com/duyet/vocula/actions/workflows/ci.yml/badge.svg)](https://github.com/duyet/vocula/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/duyet/vocula)](https://github.com/duyet/vocula/releases/latest)
 
-Read a line while holding the microphone. Timbre keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
+Clone your own voice on your Mac, then use it to narrate videos. Vocula is Latin for a small voice.
+
+Read a line while holding the microphone. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 
 ![Speak screen](docs/speak.png)
 
@@ -13,7 +15,17 @@ Read a line while holding the microphone. Timbre keeps your cleanest takes as th
 - [uv](https://docs.astral.sh/uv/)
 - About 5 GB of disk for the default model and Python packages
 
-## Install
+## Install a release
+
+You need [uv](https://docs.astral.sh/uv/) for the engine:
+
+```bash
+uv tool install --python 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"
+```
+
+Then download `Vocula-<version>-macos-arm64.zip` from [Releases](https://github.com/duyet/vocula/releases/latest), unzip it and move `Vocula.app` to Applications. The app is not notarized by Apple, so macOS blocks the first start: open *System Settings, Privacy & Security* and choose **Open Anyway**.
+
+## Build from source
 
 ```bash
 cd engine && uv sync
@@ -35,13 +47,17 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 
 <img src="docs/iphone-teach.png" width="260" alt="Teach screen on the iPhone layout"> <img src="docs/iphone-speak.png" width="260" alt="Speak screen on the iPhone layout">
 
+Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, which includes *Save to Files*. **Surprise me** fills the box with a random line.
+
 The iPhone records and plays. The Mac keeps the voices and generates the speech, so both devices must be on the same network and the Mac must be awake. The model does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
 
 You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
 
 ```bash
-cd app && xcodegen generate && open Timbre.xcodeproj
+cd app && xcodegen generate && open Vocula.xcodeproj
 ```
+
+Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 
 In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
 
@@ -49,8 +65,16 @@ Then in the Mac app choose **iPhone access**, turn it on, and scan the code with
 
 ## Claude Code
 
+From a release install:
+
 ```bash
-claude mcp add --scope user timbre -- "$PWD/engine/.venv/bin/timbre-mcp"
+claude mcp add --scope user vocula -- ~/.local/bin/vocula-mcp
+```
+
+From a source checkout, run this in the repository root:
+
+```bash
+claude mcp add --scope user vocula -- "$PWD/engine/.venv/bin/vocula-mcp"
 ```
 
 | Tool | What it does |
@@ -64,7 +88,7 @@ Then ask, for example: *"Narrate these five scenes in my voice into /path/to/vid
 
 ## How "learning" works
 
-Timbre does not train model weights. Each take is scored for level, clipping, noise and length, and rejected if it has a problem. The best takes in the language of your text are joined into a reference of about 12 seconds. More takes give it better ones to choose from.
+Vocula does not train model weights. Each take is scored for level, clipping, noise and length, and rejected if it has a problem. The best takes in the language of your text are joined into a reference of about 12 seconds. More takes give it better ones to choose from.
 
 ## Models
 
@@ -76,7 +100,7 @@ Timbre does not train model weights. Each take is scored for level, clipping, no
 | `qwen3-tts` | 2.4 GB | Untested, no Vietnamese |
 | `chatterbox` | 2.6 GB | Untested, English |
 
-To add a model, add a `Spec` to [`engine/src/timbre/models.py`](engine/src/timbre/models.py). Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) model that clones from reference audio fits.
+To add a model, add a `Spec` to [`engine/src/vocula/models.py`](engine/src/vocula/models.py). Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) model that clones from reference audio fits.
 
 ## Speed
 
@@ -84,11 +108,11 @@ On an M2 with 16 GB, the 8-bit model takes about 1.5 to 2 seconds to make 1 seco
 
 ## Privacy
 
-Recordings, voices and generated audio stay in `~/Library/Application Support/Timbre`. Speech recognition for the live words runs on-device. The network is used only to download packages and models.
+Recordings, voices and generated audio stay in `~/Library/Application Support/Vocula`. Speech recognition for the live words runs on-device. The network is used only to download packages and models.
 
 The app and MCP server share one local service on `127.0.0.1:47821`, so only one copy of the model is in memory. It needs a token from an owner-only file and refuses browser requests. The model unloads after 10 idle minutes.
 
-**iPhone access** is off until you turn it on. It adds an encrypted port (47822) on your network, with a separate token and a certificate the phone pins from the pairing code. A phone cannot change this setting, choose where files are written, or read anything but Timbre's recordings. Anyone who has the pairing code can use your voices until you turn access off, which closes the port, cuts open connections and discards the token. It stays on across restarts of the service until you turn it off.
+**iPhone access** is off until you turn it on. It adds an encrypted port (47822) on your network, with a separate token and a certificate the phone pins from the pairing code. A phone cannot change this setting, choose where files are written, or read anything but Vocula's recordings. Anyone who has the pairing code can use your voices until you turn access off, which closes the port, cuts open connections and discards the token. It stays on across restarts of the service until you turn it off.
 
 ## Responsible use
 
@@ -98,7 +122,10 @@ Clone only your own voice, or one whose owner has agreed. Say so when audio is g
 
 ```bash
 (cd engine && uv run python -m unittest discover -s tests)
-./app/build.sh
+./app/build.sh       # Mac app
+./app/build-ios.sh   # unsigned iPhone app, needs Xcode
 ```
+
+To release, push a tag such as `v0.1.0`; GitHub Actions tests, builds and publishes it.
 
 MIT license. Model weights have their own licenses; VoxCPM2 is Apache-2.0.
