@@ -65,6 +65,8 @@ You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew inst
 cd app && xcodegen generate && open Vocula.xcodeproj
 ```
 
+The app runs on iPhone and iPad. To send it to testers, see [TestFlight](docs/testflight.md).
+
 Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 
 In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
