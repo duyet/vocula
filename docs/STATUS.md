@@ -1,14 +1,14 @@
 # Status
 
-As of 2027-01-01.
+As of 2027-01-02.
 
-## Releases and pull requests
+## Releases
 
 | Item | State |
 |---|---|
-| 0.1.0 | Tagged `v0.1.0`. The release run has not finished, so there is no published release yet. |
-| 0.1.1 | Open in [PR #3](https://github.com/duyet/vocula/pull/3): any model language, language drop-down, auto-detect and live speech-to-text. |
-| Slow server start on CI | Fix open in [PR #2](https://github.com/duyet/vocula/pull/2). |
+| 0.1.0 | Released as `v0.1.0`. |
+| 0.1.1 | On `main`, not tagged. Upload or record a voice, any model language, language drop-down and auto-detect, live speech-to-text. |
+| TestFlight | 0.1.1 build 2.1 uploaded for iPhone, iPad and Mac. Waits for Apple's processing; install not tried. Nothing submitted for App Review. |
 | Dependency updates | Renovate runs weekly and groups updates into one pull request. |
 
 ## Platforms
@@ -16,10 +16,15 @@ As of 2027-01-01.
 | Platform | State |
 |---|---|
 | Mac (Apple Silicon, macOS 14 or later) | Main app. Not notarized. |
-| Mac, sandboxed for TestFlight | Needs the engine installed and started by hand; see [TestFlight](testflight.md#the-mac-app). Not uploaded yet. |
-| iPhone (iOS 17 or later) | Client of a Mac on the same network. Releases are set up to carry an unsigned `.ipa`. Not run on a physical device. |
-| iPad | In progress. |
-| TestFlight workflow | In progress. |
+| Mac, sandboxed for TestFlight | Needs the engine installed and started by hand; see [TestFlight](testflight.md#the-mac-app). |
+| iPhone and iPad (iOS 17 or later) | Client of a Mac on the same network. Tested in the simulator, not on a physical device. |
+
+## Checked by CI
+
+- Engine tests, Swift unit tests, and the Mac app starting its engine.
+- The iPhone and iPad app pairing with a real engine in the simulator, over loopback: the simulator on
+  GitHub runners cannot look up the Mac's `.local` name.
+- The sandboxed Mac app launching, and both archives.
 
 ## Checked by hand
 
@@ -27,14 +32,22 @@ On a Mac (M2, 16 GB):
 
 - Speech generation in English, Vietnamese and French.
 - Speech to text in French.
-- The new Mac screens.
-- The iPhone layout, run as a Mac Catalyst app.
 
 ## Not checked
 
 - Microphone, live words and dictation in the running app.
+- Uploading real recordings.
 - The global hot key.
 - Choosing the data folder in the open panel of the sandboxed Mac app.
-- Any physical iPhone or iPad.
+- Any physical iPhone or iPad, including the `.local` lookup when pairing.
 - Practice lines in other languages, by a native speaker.
 - Voice models other than the default `voxcpm2-8bit`.
+
+## Open
+
+- An MCP caller that names no language gets English reference takes for French and similar text.
+- An older engine that is still running is reported, not restarted.
+- The hot key panel does not highlight the words of a guided line.
+- Unpairing drops takes not yet sent to the Mac.
+- From April 2027 App Store Connect needs the iOS 27 SDK (Xcode 27); CI builds with iOS 26.5.
+- `pillow` has a moderate security alert with no fixed version yet.
