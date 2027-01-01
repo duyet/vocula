@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces its run: macOS runners are scarce.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   engine:
     runs-on: macos-26
@@ -37,3 +42,5 @@ jobs:
         with:
           persist-credentials: false
       - run: ./app/build-ios.sh
+      # The archive TestFlight would get, so a broken one shows up before a release.
+      - run: ./app/archive-ios.sh 1
