@@ -8,6 +8,7 @@ import soundfile as sf
 
 FRAME_SECONDS = 0.03
 PAD_SECONDS = 0.15
+MAX_SPEECH_SECONDS = 75
 
 
 @dataclass
@@ -39,6 +40,9 @@ def _frame_db(samples: np.ndarray, rate: int) -> np.ndarray:
 def speech_input(data: bytes) -> np.ndarray | None:
     """A WAV as 16 kHz mono for speech-to-text, or None when nobody spoke."""
     samples, rate = read_wav(data)
+    # A tiny stated rate would turn a small file into billions of samples when resampled.
+    if rate < 8000 or len(samples) / rate > MAX_SPEECH_SECONDS:
+        raise ValueError(f"Send at most {MAX_SPEECH_SECONDS} seconds of audio at 8 kHz or more.")
     if np.percentile(_frame_db(samples, rate), 95) < -45:
         return None
     if rate != 16000:

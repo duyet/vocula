@@ -19,6 +19,7 @@ import numpy as np
 import soundfile as sf
 
 from vocula import share, service
+from vocula.audio import speech_input
 from vocula.models import SPECS, Engine, drop_stale_partials, split_text
 from vocula.voices import Library, VoiceError, detect_language
 
@@ -162,6 +163,15 @@ class DownloadTest(unittest.TestCase):
             with mock.patch("huggingface_hub.constants.HF_HUB_CACHE", cache):
                 drop_stale_partials("org/name")
             self.assertEqual(sorted(p.name for p in blobs.iterdir()), ["active.incomplete", "finished"])
+
+
+class SpeechInputTest(unittest.TestCase):
+    def test_audio_that_would_swamp_the_engine_is_refused(self):
+        for rate, seconds in ((1, 600), (16000, 90)):
+            data = io.BytesIO()
+            sf.write(data, np.zeros(int(rate * seconds), dtype="float32"), rate, format="WAV")
+            with self.assertRaises(ValueError):
+                speech_input(data.getvalue())
 
 
 class LanguageTest(unittest.TestCase):
