@@ -5,6 +5,26 @@ enum Lines {
         "vi": "Đây là giọng của tôi lúc này. Nghe có giống tôi không?",
     ]
 
+    /// Lines for "Surprise me".
+    static let surprise = [
+        "en": [
+            "Happy birthday! You are officially one year wiser, and only a little older.",
+            "In a world where the coffee has run out, one hero must go to the shop.",
+            "Attention please: the cat has taken over the meeting. Resistance is useless.",
+            "Good morning! This is your future self. Go drink a glass of water.",
+            "Breaking news: a local sock has been found, and its partner is still missing.",
+            "Six slippery snails slid slowly seaward on a Sunday.",
+        ],
+        "vi": [
+            "Chúc mừng sinh nhật! Thêm một tuổi mới, thêm nhiều niềm vui nhé.",
+            "Trong một thế giới đã hết cà phê, một người hùng phải ra tiệm.",
+            "Xin thông báo: con mèo đã chiếm phòng họp. Mọi kháng cự đều vô ích.",
+            "Chào buổi sáng! Tôi là bạn trong tương lai đây. Uống một ly nước đi nhé.",
+            "Tin nóng: đã tìm thấy một chiếc tất, chiếc còn lại vẫn đang mất tích.",
+            "Buổi trưa ăn bưởi chua, buổi chiều ăn chuối ngọt.",
+        ],
+    ]
+
     static let all = [
         "en": [
             "The quiet river carried every word back to us.",

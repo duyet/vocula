@@ -78,6 +78,14 @@ struct SpeakView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.muted)
                 .disabled(model.selectedModel?.styles == false)
+                #if os(iOS)
+                if model.canSurprise {
+                    Button("Surprise me", systemImage: "sparkles") { model.surprise() }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(1)
+                }
+                #endif
                 Spacer()
                 #if os(macOS)
                 Text("⌥Return for a new line").font(.caption).foregroundStyle(Theme.muted)
@@ -180,6 +188,9 @@ private struct TurnView: View {
     }
 
     @ViewBuilder private var actions: some View {
+        #if os(iOS)
+        if !turn.clips.isEmpty { ClipControls(model: model, turn: turn) }
+        #else
         if !turn.clips.isEmpty {
             HStack(spacing: 4) {
                 let playing = turn.playing.map { $0 < turn.clips.count } ?? false
@@ -187,7 +198,6 @@ private struct TurnView: View {
                     playing ? model.stopPlaying() : model.replay(turn)
                 }
                 if let file = turn.file {
-                    #if os(macOS)
                     IconButton(symbol: "folder", label: "Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([file])
                     }
@@ -195,17 +205,13 @@ private struct TurnView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(file.path, forType: .string)
                     }
-                    #else
-                    ShareLink(item: file) { Image(systemName: "square.and.arrow.up").frame(width: 26, height: 26) }
-                        .foregroundStyle(Theme.muted)
-                        .accessibilityLabel("Share audio")
-                    #endif
                 }
                 if let duration = turn.duration {
                     Text("\(turn.voiceName) · \(duration, specifier: "%.1f") s").font(.caption).foregroundStyle(Theme.muted)
                 }
             }
         }
+        #endif
     }
 
     private var status: String {

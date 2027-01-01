@@ -32,7 +32,7 @@ final class Recorder {
 
     var seconds: Double { Date().timeIntervalSince(started) }
 
-    private var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("timbre-take.wav") }
+    private var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("vocula-take.wav") }
 
     /// Returns false when this device cannot recognise the language on-device; recording still works.
     /// Audio is never sent to a server for recognition.

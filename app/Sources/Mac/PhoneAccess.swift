@@ -25,7 +25,7 @@ struct PhoneAccessSheet: View {
                     .font(.caption).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Off. Nothing on your network can reach Timbre.")
+                Text("Off. Nothing on your network can reach Vocula.")
                     .font(.callout).foregroundStyle(Theme.muted)
             }
             if let error = model.error { Text(error).foregroundStyle(.red).font(.caption) }

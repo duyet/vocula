@@ -26,7 +26,7 @@ struct RootView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Timbre").font(Theme.serif(20)).padding(.horizontal, 10).padding(.bottom, 8)
+            Text("Vocula").font(Theme.serif(20)).padding(.horizontal, 10).padding(.bottom, 8)
             Button { model.beginNewVoice() } label: {
                 Label("New voice", systemImage: "plus.circle.fill").foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(8).contentShape(Rectangle())
@@ -76,7 +76,7 @@ struct RootView: View {
                 Banner(text: error, action: "Try again", run: { Task { await model.load() } })
             }
             if model.micDenied {
-                Banner(text: "Timbre cannot use the microphone.", action: "Open System Settings", run: model.openSettings)
+                Banner(text: "Vocula cannot use the microphone.", action: "Open System Settings", run: model.openSettings)
             }
             if model.unsent != nil {
                 Banner(text: "Your last take was not saved.", action: "Try again", run: { Task { await model.sendTake() } })

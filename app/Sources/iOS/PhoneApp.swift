@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct TimbrePhoneApp: App {
+struct VoculaPhoneApp: App {
     @UIApplicationDelegateAdaptor(Delegate.self) private var delegate
 
     var body: some Scene {

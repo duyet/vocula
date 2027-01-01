@@ -12,7 +12,7 @@ struct Pairing: Codable, Equatable {
     /// Only a `.local` name is accepted, so a link can never send recordings to the internet.
     init?(link: String) {
         guard let parts = URLComponents(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
-              parts.scheme == "timbre", parts.host == "pair" else { return nil }
+              parts.scheme == "vocula", parts.host == "pair" else { return nil }
         let values = Dictionary(
             (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
         guard let host = values["host"], Self.matches(host, #"^[A-Za-z0-9-]+\.local$"#),
@@ -30,7 +30,7 @@ struct Pairing: Codable, Equatable {
     // The token is a password for your voices, so it lives in the Keychain.
     private static let item: [String: Any] = [
         kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "net.duyet.timbre.pairing",
+        kSecAttrService as String: "net.duyet.vocula.pairing",
     ]
 
     static var saved: Pairing? {

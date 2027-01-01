@@ -18,8 +18,10 @@ struct Turn: Identifiable {
     var clips: [AVAudioPCMBuffer] = []
     var peaks: [Float] = []
     var total = 0
+    /// The sentence being heard; -1 while a clip with an effect plays.
     var playing: Int?
     var file: URL?
+    var effect = VoiceEffect.normal
     var duration: Double?
     var error: String?
     var finished = false
@@ -74,6 +76,9 @@ final class AppModel {
     var link = ""
     var unreachable = false
     var unpaired = false
+    /// The clip whose effect or export is being made.
+    var rendering: UUID?
+    private var playRequest = 0
     #endif
     private var job: String?
     private let recorder = Recorder()
@@ -292,6 +297,9 @@ final class AppModel {
     }
 
     private func clearPlaying() {
+        #if os(iOS)
+        playRequest += 1  // An effect still being made must no longer start playing.
+        #endif
         for index in turns.indices { turns[index].playing = nil }
     }
 
@@ -420,7 +428,7 @@ final class AppModel {
     #else
     func offerPairing(_ text: String) {
         offer = Pairing(link: text)
-        error = offer == nil ? "That is not a Timbre pairing link." : nil
+        error = offer == nil ? "That is not a Vocula pairing link." : nil
     }
 
     func acceptPairing() {
@@ -439,6 +447,7 @@ final class AppModel {
         Pairing.save(new)
         engine.close()
         Engine.clearCache()
+        try? FileManager.default.removeItem(at: exportFolder)
         engine = Engine(pairing: new)
         pairing = new
         offer = nil
@@ -454,6 +463,59 @@ final class AppModel {
 
     func openSettings() {
         UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+    }
+
+    /// Never offered over text the person wrote.
+    var canSurprise: Bool { text.isEmpty || Lines.surprise.values.joined().contains(text) }
+
+    func surprise() {
+        if let line = Lines.surprise[language]?.filter({ $0 != text }).randomElement() { text = line }
+    }
+
+    /// Play a finished clip, with its effect if it has one.
+    func play(_ turn: Turn) {
+        if turn.effect == .normal {
+            replay(turn)
+        } else {
+            Task { await playEffect(turn.id) }
+        }
+    }
+
+    func choose(_ effect: VoiceEffect, for id: UUID) {
+        update(id) { turn in
+            turn.effect = effect
+            turn.error = nil
+        }
+        if let turn = turns.first(where: { $0.id == id }) { play(turn) }
+    }
+
+    private func playEffect(_ id: UUID) async {
+        stopPlaying()
+        let request = playRequest
+        guard let url = await render(id, as: .wav), request == playRequest, let clip = try? Player.load(url)
+        else { return }
+        update(id) { $0.playing = -1 }
+        player.enqueue(clip) { [weak self] in self?.update(id) { $0.playing = nil } }
+    }
+
+    /// A copy of the clip with its effect applied, made off the main thread.
+    func render(_ id: UUID, as format: AudioFormat) async -> URL? {
+        guard rendering == nil, let turn = turns.first(where: { $0.id == id }), let file = turn.file
+        else { return nil }
+        rendering = id
+        defer { rendering = nil }
+        let effect = turn.effect
+        let name = clipName(voice: turn.voiceName, text: turn.text, effect: effect)
+        update(id) { $0.error = nil }
+        do {
+            return try await Task.detached { try renderClip(file, effect: effect, format: format, name: name) }.value
+        } catch {
+            update(id) { turn in
+                turn.effect = .normal
+                turn.error = effect == .normal ? "Couldn't export this clip." : "Couldn't apply \(effect.rawValue)."
+            }
+            return nil
+        }
     }
     #endif
 

@@ -1,6 +1,6 @@
 # The iPhone app's Xcode project is generated from this file: run `xcodegen generate`.
 # The Mac app does not need it; build that with ./build.sh.
-name: Timbre
+name: Vocula
 options:
   bundleIdPrefix: net.duyet
   deploymentTarget:
@@ -15,7 +15,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
 
 targets:
-  Timbre:
+  Vocula:
     type: application
     platform: iOS
     sources:
@@ -24,19 +24,19 @@ targets:
     info:
       path: build/ios/Info.plist
       properties:
-        CFBundleDisplayName: Timbre
+        CFBundleDisplayName: Vocula
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         CFBundleURLTypes:
-          - CFBundleURLName: net.duyet.timbre
-            CFBundleURLSchemes: [timbre]
-        NSLocalNetworkUsageDescription: Timbre connects to your Mac, which stores your voices and generates speech.
+          - CFBundleURLName: net.duyet.vocula
+            CFBundleURLSchemes: [vocula]
+        NSLocalNetworkUsageDescription: Vocula connects to your Mac, which stores your voices and generates speech.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSMicrophoneUsageDescription: Timbre records the lines you read and sends them to your Mac so it can speak in your voice.
-        NSSpeechRecognitionUsageDescription: Timbre lights up words as you read them. Recognition runs on this iPhone.
+        NSMicrophoneUsageDescription: Vocula records the lines you read and sends them to your Mac so it can speak in your voice.
+        NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this iPhone.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.timbre.ios
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.ios

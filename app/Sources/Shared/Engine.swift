@@ -45,10 +45,10 @@ struct EngineError: LocalizedError {
 /// Client for the Python service: on this Mac, which it starts when needed, or on the paired Mac.
 struct Engine {
     private static let environment = ProcessInfo.processInfo.environment
-    static let port = environment["TIMBRE_PORT"] ?? "47821"
-    static let home: URL = environment["TIMBRE_HOME"].map { URL(fileURLWithPath: $0) }
+    static let port = environment["VOCULA_PORT"] ?? "47821"
+    static let home: URL = environment["VOCULA_HOME"].map { URL(fileURLWithPath: $0) }
         ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Timbre")
+            .appendingPathComponent("Vocula")
 
     /// The Mac this iPhone is paired with. Always nil on the Mac itself.
     let pairing: Pairing?
@@ -66,24 +66,32 @@ struct Engine {
     }
 
     #if os(macOS)
-    /// The `engine` folder of the checkout. The build script writes it into Info.plist.
+    /// The `engine` folder of a checkout. A local build writes it into Info.plist.
     static var folder: String {
         UserDefaults.standard.string(forKey: "engine")
-            ?? Bundle.main.object(forInfoDictionaryKey: "TimbreEngine") as? String
-            ?? NSString(string: "~/project/timbre/engine").expandingTildeInPath
+            ?? Bundle.main.object(forInfoDictionaryKey: "VoculaEngine") as? String
+            ?? NSString(string: "~/project/vocula/engine").expandingTildeInPath
     }
 
+    /// One of the engine's programs: from a checkout, or from `uv tool install` for a downloaded app.
+    static func program(_ name: String) -> String? {
+        ["\(folder)/.venv/bin/\(name)", NSString(string: "~/.local/bin/\(name)").expandingTildeInPath]
+            .first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    static let installCommand =
+        "uv tool install --python 3.12 \"git+https://github.com/duyet/vocula#subdirectory=engine\""
+
     static var mcpCommand: String {
-        "claude mcp add --scope user timbre -- '\(folder)/.venv/bin/timbre-mcp'"
+        "claude mcp add --scope user vocula -- '\(program("vocula-mcp") ?? "\(folder)/.venv/bin/vocula-mcp")'"
     }
     #endif
 
     func start() async throws {
         #if os(macOS)
         if (try? await health()) != nil { return }
-        let executable = URL(fileURLWithPath: "\(Self.folder)/.venv/bin/timbre-service")
-        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-            throw EngineError("The engine is not installed. Run `uv sync` in \(Self.folder).")
+        guard let executable = Self.program("vocula-service").map(URL.init(fileURLWithPath:)) else {
+            throw EngineError("The engine is not installed. In Terminal, run: \(Self.installCommand)")
         }
         try FileManager.default.createDirectory(at: Self.home, withIntermediateDirectories: true)
         let log = Self.home.appendingPathComponent("service.log")
@@ -133,7 +141,7 @@ struct Engine {
     }
 
     private static var cache: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("timbre-audio")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("vocula-audio")
     }
 
     private static func copy(of path: String) -> URL {

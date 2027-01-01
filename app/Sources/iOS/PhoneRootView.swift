@@ -70,7 +70,7 @@ struct PhoneRootView: View {
                 }
             } label: {
                 HStack(spacing: 4) {
-                    Text(model.voice?.name ?? "Timbre").font(Theme.serif(20))
+                    Text(model.voice?.name ?? "Vocula").font(Theme.serif(20))
                     Image(systemName: "chevron.down").font(.caption)
                 }
             }
@@ -90,7 +90,7 @@ struct PhoneRootView: View {
             Banner(text: "This iPhone is no longer paired.", action: "Pair again", run: model.unpair)
         } else if model.unreachable {
             Banner(
-                text: "Can't reach your Mac. Keep it awake with Timbre running, on the same Wi-Fi, and allow Local Network.",
+                text: "Can't reach your Mac. Keep it awake with Vocula running, on the same Wi-Fi, and allow Local Network.",
                 action: "Try again", run: { Task { await model.load() } },
                 second: ("Open Settings", model.openSettings))
         }
@@ -98,7 +98,7 @@ struct PhoneRootView: View {
             Banner(text: error, action: "Try again", run: { Task { await model.load() } })
         }
         if model.micDenied {
-            Banner(text: "Timbre cannot use the microphone.", action: "Open Settings", run: model.openSettings)
+            Banner(text: "Vocula cannot use the microphone.", action: "Open Settings", run: model.openSettings)
         }
         if model.unsent != nil {
             Banner(text: "Your last take was not sent.", action: "Send again", run: { Task { await model.sendTake() } })
