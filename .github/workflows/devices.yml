@@ -4,7 +4,15 @@ name: Devices
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
   workflow_dispatch:
 
 permissions:
@@ -27,6 +35,24 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+
+      # A first boot takes minutes, so it starts here and runs while the apps build.
+      - name: Start booting the iPhone simulator
+        run: |
+          # The newest runtime's first device of each kind.
+          pick() {
+            xcrun simctl list devices available -j | jq -r --arg kind "$1" '
+              [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+               | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
+                  device: (.value[] | select(.name | startswith($kind)))}]
+              | sort_by(.version) | last | .device | "\(.udid) \(.name)"'
+          }
+          iphone=$(pick iPhone)
+          ipad=$(pick iPad)
+          echo "IPHONE=$iphone" >> "$GITHUB_ENV"
+          echo "IPAD=$ipad" >> "$GITHUB_ENV"
+          xcrun simctl boot "${iphone%% *}"
+
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: uv sync --locked
         working-directory: engine
@@ -41,7 +67,8 @@ jobs:
           ./app/build.sh
           open app/build/Vocula.app
           token="$HOME/Library/Application Support/Vocula/token"
-          for _ in $(seq 60); do
+          # A long limit, because the simulator is booting on the same three cores.
+          for _ in $(seq 150); do
             [ -s "$token" ] && curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health && break
             sleep 2
           done
@@ -79,24 +106,19 @@ jobs:
           cd app
           xcodegen generate
           xcodebuild build-for-testing -project Vocula.xcodeproj -scheme Vocula \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim -quiet
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim \
+            ARCHS=arm64 -quiet  # The runner and its simulators are arm64 only.
 
       - name: Test on an iPhone and an iPad
         run: |
-          # The newest runtime's first device of each kind.
-          pick() {
-            xcrun simctl list devices available -j | jq -r --arg kind "$1" '
-              [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
-               | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
-                  device: (.value[] | select(.name | startswith($kind)))}]
-              | sort_by(.version) | last | .device | "\(.udid) \(.name)"'
-          }
           export TEST_RUNNER_VOCULA_VOICE="$VOICE" TEST_RUNNER_VOCULA_LINE="$LINE"
           failed=0
+          # One at a time: the runner has too little memory for two.
           for kind in iPhone iPad; do
-            read -r udid name <<< "$(pick "$kind")"
+            if [ "$kind" = iPhone ]; then device=$IPHONE; else device=$IPAD; fi
+            read -r udid name <<< "$device"
             echo "$kind: $name" | tee -a "$GITHUB_STEP_SUMMARY"
-            xcrun simctl boot "$udid"
+            # Boots the device if it is not booted yet, then waits for it.
             xcrun simctl bootstatus "$udid" -b
             xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
               -destination "id=$udid" -derivedDataPath app/build/sim \
