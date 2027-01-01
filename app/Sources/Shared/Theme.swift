@@ -14,12 +14,21 @@ enum Theme {
     static func serif(_ size: CGFloat) -> Font { .system(size: size, design: .serif) }
 
     private static func color(_ light: Int, _ dark: Int) -> Color {
+        #if os(macOS)
         Color(nsColor: NSColor(name: nil) { appearance in
-            let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(
-                srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+            let (r, g, b) = channels(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+            return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
         })
+        #else
+        Color(uiColor: UIColor { traits in
+            let (r, g, b) = channels(traits.userInterfaceStyle == .dark ? dark : light)
+            return UIColor(red: r, green: g, blue: b, alpha: 1)
+        })
+        #endif
+    }
+
+    private static func channels(_ hex: Int) -> (CGFloat, CGFloat, CGFloat) {
+        (CGFloat(hex >> 16 & 0xFF) / 255, CGFloat(hex >> 8 & 0xFF) / 255, CGFloat(hex & 0xFF) / 255)
     }
 }
 
@@ -45,6 +54,17 @@ struct Waveform: View {
     private func height(_ slot: Int) -> CGFloat {
         let index = fill && !levels.isEmpty ? slot * levels.count / slots : levels.count - slots + slot
         return index >= 0 ? 3 + CGFloat(levels[index]) * 33 : 3
+    }
+}
+
+extension View {
+    /// A text-only button that reads as a link.
+    func linkStyle() -> some View {
+        #if os(macOS)
+        buttonStyle(.link)
+        #else
+        buttonStyle(.borderless)
+        #endif
     }
 }
 

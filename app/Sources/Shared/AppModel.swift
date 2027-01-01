@@ -1,6 +1,10 @@
 import AVFoundation
-import AppKit
 import Observation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 enum Tab: String, CaseIterable { case teach = "Teach", speak = "Speak" }
 
@@ -15,7 +19,7 @@ struct Turn: Identifiable {
     var peaks: [Float] = []
     var total = 0
     var playing: Int?
-    var path: String?
+    var file: URL?
     var duration: Double?
     var error: String?
     var finished = false
@@ -43,6 +47,8 @@ final class AppModel {
     var heard = ""
     var levels: [Float] = []
     var micDenied = Recorder.permission == .denied
+    /// A take that has not reached the engine, kept so it is not lost with the connection.
+    var unsent: (voice: String, wav: Data, transcript: String)?
     private var replacing: String?
     private var recordingVoice: String?
     private var take = 0
@@ -56,7 +62,20 @@ final class AppModel {
     var progress: Progress?
     var turns: [Turn] = []
 
-    private let engine = Engine()
+    #if os(macOS)
+    private var engine = Engine()
+    var showingPhoneAccess = false
+    var sharing: Sharing?
+    #else
+    private var engine = Engine(pairing: Pairing.saved)
+    var pairing = Pairing.saved
+    /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
+    var offer: Pairing?
+    var link = ""
+    var unreachable = false
+    var unpaired = false
+    #endif
+    private var job: String?
     private let recorder = Recorder()
     private let player = Player()
 
@@ -85,6 +104,11 @@ final class AppModel {
     }
 
     func load() async {
+        #if os(iOS)
+        guard pairing != nil else { return }
+        unreachable = false
+        unpaired = false
+        #endif
         await run {
             try await engine.start()
             voices = try await engine.voices()
@@ -113,6 +137,7 @@ final class AppModel {
     func deleteVoice(_ id: String) async {
         await run {
             try await engine.deleteVoice(id)
+            voices.first { $0.id == id }?.takes.forEach { Engine.forget($0.path) }
             voices = try await engine.voices()
             selection = voices.first?.id
         }
@@ -134,7 +159,9 @@ final class AppModel {
             return
         case .denied, .restricted:
             micDenied = true
+            #if os(macOS)
             NSSound.beep()
+            #endif
             return
         default:
             micDenied = false
@@ -188,28 +215,35 @@ final class AppModel {
             note = "Hold the button for the whole line."
             return
         }
-        let transcript = line
-        let replaced = replacing
         // Read now: the next take overwrites the temporary file.
         let wav = try? Data(contentsOf: url)
         try? FileManager.default.removeItem(at: url)  // Recordings live only in the voice library.
-        Task {
-            await run {
-                guard let wav else { throw EngineError("The recording could not be read.") }
-                var updated = try await engine.addTake(voice: voiceID, wav: wav, transcript: transcript)
-                guard let added = updated.takes.last else { return }
-                if let issue = added.quality.issue {
-                    note = "Saved but not used. \(issue)"
-                } else {
-                    if let replaced { updated = try await engine.deleteTake(voice: voiceID, take: replaced) }
-                    replacing = nil
-                    let used = updated.reference[added.language]?.contains(added.id) ?? false
-                    note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
-                    lineIndex = (lineIndex + 1) % lines.count
-                    heard = ""
-                }
-                voices = try await engine.voices()
+        guard let wav else {
+            error = "The recording could not be read."
+            return
+        }
+        unsent = (voiceID, wav, line)
+        Task { await sendTake() }
+    }
+
+    func sendTake() async {
+        guard let (voiceID, wav, transcript) = unsent else { return }
+        let replaced = replacing
+        await run {
+            var updated = try await engine.addTake(voice: voiceID, wav: wav, transcript: transcript)
+            unsent = nil
+            guard let added = updated.takes.last else { return }
+            if let issue = added.quality.issue {
+                note = "Saved but not used. \(issue)"
+            } else {
+                if let replaced { updated = try await engine.deleteTake(voice: voiceID, take: replaced) }
+                replacing = nil
+                let used = updated.reference[added.language]?.contains(added.id) ?? false
+                note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
+                lineIndex = (lineIndex + 1) % lines.count
+                heard = ""
             }
+            voices = try await engine.voices()
         }
     }
 
@@ -226,6 +260,7 @@ final class AppModel {
         guard let id = selection else { return }
         await run {
             _ = try await engine.deleteTake(voice: id, take: take.id)
+            Engine.forget(take.path)
             voices = try await engine.voices()
         }
     }
@@ -233,7 +268,12 @@ final class AppModel {
     func playTake(_ path: String) {
         player.stop()
         clearPlaying()
-        if let clip = try? Player.load(path) { player.enqueue(clip) {} }
+        Task {
+            await run {
+                let clip = try Player.load(try await engine.file(path))
+                player.enqueue(clip) {}
+            }
+        }
     }
 
     func replay(_ turn: Turn) {
@@ -278,6 +318,7 @@ final class AppModel {
         var turn = Turn(voiceID: voice.id, voiceName: voice.name, text: request)
         turn.playing = 0
         turns.append(turn)
+        job = turn.id.uuidString
         Task { await generate(turn.id, voice: voice.id, text: request) }
     }
 
@@ -291,10 +332,16 @@ final class AppModel {
         do {
             // The engine may have been stopped since launch.
             try await engine.start()
-            try await engine.speak(voice: voice, text: text, model: model, style: style) { event in
-                try self.apply(event, to: id)
+            #if os(macOS)
+            let chosen: String? = model
+            #else
+            let chosen: String? = nil
+            #endif
+            try await engine.speak(voice: voice, text: text, model: chosen, style: style, job: id.uuidString) { event in
+                try await self.apply(event, to: id)
             }
         } catch {
+            report(error)
             update(id) { $0.error = error.localizedDescription }
         }
         update(id) { turn in
@@ -306,11 +353,11 @@ final class AppModel {
         generating = false
     }
 
-    private func apply(_ event: SpeechEvent, to id: UUID) throws {
+    private func apply(_ event: SpeechEvent, to id: UUID) async throws {
         switch event.event {
         case "audio":
             guard let path = event.path, let sentence = event.text, let index = event.index else { return }
-            let clip = try Player.load(path)
+            let clip = try Player.load(try await engine.file(path))
             update(id) { turn in
                 turn.sentences.append(sentence)
                 turn.clips.append(clip)
@@ -320,8 +367,10 @@ final class AppModel {
             // Keep playing along unless the listener pressed stop or started something else.
             if turns.first(where: { $0.id == id })?.playing != nil { queue(clip, sentence: index, turn: id) }
         case "done":
+            var file: URL?
+            if let path = event.path { file = try await engine.file(path) }
             update(id) { turn in
-                turn.path = event.path
+                turn.file = file
                 turn.duration = event.duration
                 turn.finished = true
             }
@@ -336,21 +385,102 @@ final class AppModel {
 
     func cancel() async {
         stopPlaying()
-        await run { try await engine.cancel() }
+        guard let job else { return }
+        await run { try await engine.cancel(job: job) }
     }
 
+    #if os(macOS)
     func copySetup() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(Engine.mcpCommand, forType: .string)
         note = "Copied. Paste it into a terminal."
     }
 
+    func showPhoneAccess() async {
+        await run { sharing = try await engine.sharing() }
+        showingPhoneAccess = true
+    }
+
+    func setPhoneAccess(_ enabled: Bool) async {
+        await run { sharing = try await engine.setSharing(enabled) }
+    }
+
+    func copyPairingLink() {
+        guard let link = sharing?.link else { return }
+        // Still reaches the iPhone by Universal Clipboard; clipboard managers are asked not to keep it.
+        let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+        NSPasteboard.general.declareTypes([.string, concealed], owner: nil)
+        NSPasteboard.general.setString(link, forType: .string)
+        NSPasteboard.general.setString("", forType: concealed)
+    }
+
+    func openSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+    }
+    #else
+    func offerPairing(_ text: String) {
+        offer = Pairing(link: text)
+        error = offer == nil ? "That is not a Timbre pairing link." : nil
+    }
+
+    func acceptPairing() {
+        guard let offer else { return }
+        switchMac(offer)
+        link = ""
+        Task { await load() }
+    }
+
+    func unpair() {
+        switchMac(nil)
+    }
+
+    private func switchMac(_ new: Pairing?) {
+        stopPlaying()
+        Pairing.save(new)
+        engine.close()
+        Engine.clearCache()
+        engine = Engine(pairing: new)
+        pairing = new
+        offer = nil
+        voices = []
+        models = []
+        turns = []
+        selection = nil
+        unsent = nil
+        error = nil
+        unreachable = false
+        unpaired = false
+    }
+
+    func openSettings() {
+        UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+    }
+    #endif
+
     private func run(_ work: () async throws -> Void) async {
         do {
             error = nil
             try await work()
+            #if os(iOS)
+            unreachable = false
+            #endif
         } catch {
-            self.error = error.localizedDescription
+            report(error)
         }
+    }
+
+    private func report(_ error: Error) {
+        #if os(iOS)
+        // A rejected certificate surfaces as "cancelled": this is no longer the Mac that was paired.
+        if (error as? EngineError)?.unpaired == true || (error as? URLError)?.code == .cancelled {
+            unpaired = true
+            return
+        }
+        if error is URLError {
+            unreachable = true
+            return
+        }
+        #endif
+        self.error = error.localizedDescription
     }
 }

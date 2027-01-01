@@ -1,0 +1,29 @@
+import SwiftUI
+
+/// First run: how to pair, by scanning the Mac's code or pasting its link.
+struct ConnectView: View {
+    @Bindable var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Connect to your Mac").font(Theme.serif(28)).padding(.top, 40)
+            Text("1. On the Mac, open Timbre and choose **iPhone access**.")
+            Text("2. Turn it on.")
+            Text("3. Scan the code with the iPhone Camera.")
+            Spacer()
+            Text("Or paste the pairing link").font(.caption).foregroundStyle(Theme.muted)
+            TextField("timbre://pair?…", text: $model.link)
+                .textFieldStyle(.roundedBorder)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if let error = model.error { Text(error).font(.caption).foregroundStyle(Theme.accent) }
+            Button { model.offerPairing(model.link) } label: {
+                Text("Continue").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(model.link.isEmpty)
+        }
+        .padding(24)
+    }
+}

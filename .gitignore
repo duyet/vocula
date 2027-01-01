@@ -6,3 +6,4 @@ app/build/
 # Voice data never belongs in git.
 *.wav
 token
+app/*.xcodeproj

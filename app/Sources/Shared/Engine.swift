@@ -1,0 +1,269 @@
+import Foundation
+
+struct Quality: Decodable { let seconds: Double; let score: Int; let issue: String? }
+struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality }
+struct Voice: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let takes: [Take]
+    let cleanSeconds: Double
+    let ready: Bool
+    let reference: [String: [String]]
+}
+struct Model: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let languages: String
+    let downloadGb: Double
+    let tested: Bool
+    let styles: Bool
+}
+struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double? }
+struct Health: Decodable { let loaded: String?; let busy: Int; let progress: Progress? }
+/// Whether an iPhone may connect, and the link that pairs one.
+struct Sharing: Decodable { let enabled: Bool; let link: String? }
+/// One line of the streamed /speak answer: "audio", "done" or "error".
+struct SpeechEvent: Decodable {
+    let event: String
+    let index: Int?
+    let total: Int?
+    let text: String?
+    let path: String?
+    let duration: Double?
+    let error: String?
+}
+
+struct EngineError: LocalizedError {
+    let errorDescription: String?
+    let unpaired: Bool
+    init(_ message: String, unpaired: Bool = false) {
+        errorDescription = message
+        self.unpaired = unpaired
+    }
+}
+
+/// Client for the Python service: on this Mac, which it starts when needed, or on the paired Mac.
+struct Engine {
+    private static let environment = ProcessInfo.processInfo.environment
+    static let port = environment["TIMBRE_PORT"] ?? "47821"
+    static let home: URL = environment["TIMBRE_HOME"].map { URL(fileURLWithPath: $0) }
+        ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Timbre")
+
+    /// The Mac this iPhone is paired with. Always nil on the Mac itself.
+    let pairing: Pairing?
+    private let session: URLSession
+
+    init(pairing: Pairing? = nil) {
+        self.pairing = pairing
+        session = pairing.map {
+            URLSession(configuration: .ephemeral, delegate: PinnedCertificate($0.cert), delegateQueue: nil)
+        } ?? .shared
+    }
+
+    func close() {
+        if pairing != nil { session.invalidateAndCancel() }
+    }
+
+    #if os(macOS)
+    /// The `engine` folder of the checkout. The build script writes it into Info.plist.
+    static var folder: String {
+        UserDefaults.standard.string(forKey: "engine")
+            ?? Bundle.main.object(forInfoDictionaryKey: "TimbreEngine") as? String
+            ?? NSString(string: "~/project/timbre/engine").expandingTildeInPath
+    }
+
+    static var mcpCommand: String {
+        "claude mcp add --scope user timbre -- '\(folder)/.venv/bin/timbre-mcp'"
+    }
+    #endif
+
+    func start() async throws {
+        #if os(macOS)
+        if (try? await health()) != nil { return }
+        let executable = URL(fileURLWithPath: "\(Self.folder)/.venv/bin/timbre-service")
+        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+            throw EngineError("The engine is not installed. Run `uv sync` in \(Self.folder).")
+        }
+        try FileManager.default.createDirectory(at: Self.home, withIntermediateDirectories: true)
+        let log = Self.home.appendingPathComponent("service.log")
+        if !FileManager.default.fileExists(atPath: log.path) {
+            FileManager.default.createFile(atPath: log.path, contents: nil)
+        }
+        let handle = try FileHandle(forWritingTo: log)
+        try handle.seekToEnd()
+        let process = Process()
+        process.executableURL = executable
+        process.standardOutput = handle
+        process.standardError = handle
+        try process.run()
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(200))
+            if (try? await health()) != nil { return }
+        }
+        throw EngineError("The engine did not start. See \(log.path).")
+        #else
+        _ = try await health()  // The Mac runs the engine; all the phone can do is reach it.
+        #endif
+    }
+
+    func health() async throws -> Health { try await send("GET", "/health", timeout: 10) }
+    func voices() async throws -> [Voice] { try await send("GET", "/voices") }
+    func models() async throws -> [Model] { try await send("GET", "/models") }
+    func sharing() async throws -> Sharing { try await send("GET", "/share") }
+
+    func setSharing(_ enabled: Bool) async throws -> Sharing {
+        try await send("POST", "/share", body: json(["enabled": enabled]))
+    }
+
+    func createVoice(name: String) async throws -> Voice {
+        try await send("POST", "/voices", body: json(["name": name, "consent": true]))
+    }
+
+    func deleteVoice(_ id: String) async throws {
+        let _: Empty = try await send("DELETE", "/voices/\(id)")
+    }
+
+    func addTake(voice: String, wav: Data, transcript: String) async throws -> Voice {
+        try await send("POST", "/voices/\(voice)/takes", query: ["transcript": transcript], body: wav)
+    }
+
+    func deleteTake(voice: String, take: String) async throws -> Voice {
+        try await send("DELETE", "/voices/\(voice)/takes/\(take)")
+    }
+
+    private static var cache: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("timbre-audio")
+    }
+
+    private static func copy(of path: String) -> URL {
+        cache.appendingPathComponent((path as NSString).lastPathComponent)
+    }
+
+    /// Forget the clips copied from a Mac.
+    static func clearCache() { try? FileManager.default.removeItem(at: cache) }
+    static func forget(_ path: String) { try? FileManager.default.removeItem(at: copy(of: path)) }
+
+    /// A file this device can play: the Mac's own path, or a copy fetched from the paired Mac.
+    func file(_ path: String) async throws -> URL {
+        guard pairing != nil else { return URL(fileURLWithPath: path) }
+        let copy = Self.copy(of: path)
+        if FileManager.default.fileExists(atPath: copy.path) { return copy }
+        let content = try await data("GET", "/audio", query: ["path": path])
+        try FileManager.default.createDirectory(at: Self.cache, withIntermediateDirectories: true)
+        try content.write(to: copy, options: .atomic)
+        return copy
+    }
+
+    /// Speak, handing over each sentence as soon as the engine has made it.
+    /// `job` names the request, so it can be stopped, or collected after a dropped connection.
+    func speak(
+        voice: String, text: String, model: String?, style: String, job: String,
+        onEvent: @MainActor (SpeechEvent) async throws -> Void
+    ) async throws {
+        var request = try self.request("POST", "/speak", timeout: 1800)
+        var body: [String: Any] = ["voice": voice, "text": text, "style": style, "stream": true, "job": job]
+        if let model { body["model"] = model }
+        request.httpBody = try json(body)
+        var accepted = false
+        var delivered = 0
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            try check(response, Data())
+            accepted = true
+            for try await line in bytes.lines {
+                let event = try JSONDecoder().decode(SpeechEvent.self, from: Data(line.utf8))
+                try await onEvent(event)
+                delivered += 1
+                if event.event != "audio" { return }
+            }
+            throw URLError(.networkConnectionLost)
+        } catch let error as URLError where accepted && pairing != nil && error.code != .cancelled {
+            // The phone was locked or changed network. The Mac carried on, so pick the job up.
+            try await resume(job, after: delivered, onEvent: onEvent)
+        }
+    }
+
+    private struct Job: Decodable { let events: [SpeechEvent] }
+
+    private func resume(
+        _ job: String, after delivered: Int, onEvent: @MainActor (SpeechEvent) async throws -> Void
+    ) async throws {
+        var delivered = delivered
+        var failures = 0
+        while true {
+            try await Task.sleep(for: .seconds(1))
+            do {
+                let log: Job = try await send("GET", "/jobs/\(job)")
+                failures = 0
+                for event in log.events.dropFirst(delivered) {
+                    try await onEvent(event)
+                    delivered += 1
+                    if event.event != "audio" { return }
+                }
+            } catch let error as URLError {
+                failures += 1
+                if failures == 20 { throw error }
+            }
+        }
+    }
+
+    /// Stop one request, leaving anything Claude Code is generating alone.
+    func cancel(job: String) async throws {
+        let _: Empty = try await send("POST", "/cancel", body: json(["job": job]))
+    }
+
+    private struct Empty: Decodable {}
+    private struct Failure: Decodable { let error: String }
+
+    private func json(_ object: [String: Any]) throws -> Data {
+        try JSONSerialization.data(withJSONObject: object)
+    }
+
+    private func request(
+        _ method: String, _ path: String, query: [String: String] = [:], timeout: TimeInterval
+    ) throws -> URLRequest {
+        let base = pairing.map { "https://\($0.host):\($0.port)" } ?? "http://127.0.0.1:\(Self.port)"
+        guard var components = URLComponents(string: base + path) else { throw EngineError("Bad address.") }
+        if !query.isEmpty {
+            components.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+            // The service reads "+" as a space, so it has to be escaped.
+            components.percentEncodedQuery = components.percentEncodedQuery?
+                .replacingOccurrences(of: "+", with: "%2B")
+        }
+        var request = URLRequest(url: components.url!, timeoutInterval: timeout)
+        request.httpMethod = method
+        let token = pairing?.token
+            ?? (try? String(contentsOf: Self.home.appendingPathComponent("token"), encoding: .utf8)) ?? ""
+        request.setValue("Bearer \(token.trimmingCharacters(in: .whitespacesAndNewlines))", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    private func check(_ response: URLResponse, _ data: Data) throws {
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 200 { return }
+        if status == 401, pairing != nil { throw EngineError("This iPhone is no longer paired.", unpaired: true) }
+        let message = (try? JSONDecoder().decode(Failure.self, from: data))?.error
+        throw EngineError(message ?? "The engine refused the request.")
+    }
+
+    private func data(
+        _ method: String, _ path: String, query: [String: String] = [:],
+        body: Data? = nil, timeout: TimeInterval = 60
+    ) async throws -> Data {
+        var request = try self.request(method, path, query: query, timeout: timeout)
+        request.httpBody = body
+        let (data, response) = try await session.data(for: request)
+        try check(response, data)
+        return data
+    }
+
+    private func send<T: Decodable>(
+        _ method: String, _ path: String, query: [String: String] = [:],
+        body: Data? = nil, timeout: TimeInterval = 30
+    ) async throws -> T {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(T.self, from: try await data(method, path, query: query, body: body, timeout: timeout))
+    }
+}

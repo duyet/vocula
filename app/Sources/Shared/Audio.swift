@@ -1,6 +1,19 @@
 import AVFoundation
 import Speech
 
+#if os(iOS)
+/// iOS needs the app to claim audio before using it. Only recording asks for the microphone.
+func activateAudioSession(recording: Bool) throws {
+    let session = AVAudioSession.sharedInstance()
+    if recording {
+        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+    } else {
+        try session.setCategory(.playback)
+    }
+    try session.setActive(true)
+}
+#endif
+
 /// Records one take to a WAV file, reporting the input level and the words heard so far.
 final class Recorder {
     private var engine = AVAudioEngine()
@@ -19,11 +32,14 @@ final class Recorder {
 
     var seconds: Double { Date().timeIntervalSince(started) }
 
-    private var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("vong-take.wav") }
+    private var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("timbre-take.wav") }
 
-    /// Returns false when this Mac cannot recognise the language on-device; recording still works.
+    /// Returns false when this device cannot recognise the language on-device; recording still works.
     /// Audio is never sent to a server for recognition.
     func start(language: String, onLevels: @escaping ([Float]) -> Void, onWords: @escaping (String) -> Void) throws -> Bool {
+        #if os(iOS)
+        try activateAudioSession(recording: true)
+        #endif
         engine = AVAudioEngine()  // A fresh engine follows whichever microphone is current.
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
@@ -76,7 +92,7 @@ final class Recorder {
         recognition?.finish()
         request = nil
         recognition = nil
-        if #available(macOS 15, *) { file?.close() }  // Finish the WAV header before it is read.
+        if #available(macOS 15, iOS 18, *) { file?.close() }  // Finish the WAV header before it is read.
         file = nil
         return url
     }
@@ -112,6 +128,12 @@ final class Player {
     /// Queue a clip; `finished` runs once it has been heard, unless playback was stopped.
     func enqueue(_ clip: AVAudioPCMBuffer, finished: @escaping @MainActor () -> Void) {
         // Takes and generated speech can differ in rate and channels; a mismatch would crash.
+        #if os(iOS)
+        if AVAudioSession.sharedInstance().category != .playback || !engine.isRunning {
+            engine.stop()  // Recording changed the session, so the graph is rebuilt below.
+            try? activateAudioSession(recording: false)
+        }
+        #endif
         if clip.format != format || !engine.isRunning {
             node.stop()
             engine.connect(node, to: engine.mainMixerNode, format: clip.format)
@@ -128,8 +150,8 @@ final class Player {
         node.play()
     }
 
-    static func load(_ path: String) throws -> AVAudioPCMBuffer {
-        let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    static func load(_ url: URL) throws -> AVAudioPCMBuffer {
+        let file = try AVAudioFile(forReading: url)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
         else { throw EngineError("Could not read the audio.") }
         try file.read(into: buffer)

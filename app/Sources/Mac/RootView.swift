@@ -14,6 +14,7 @@ struct RootView: View {
         .ignoresSafeArea()
         .task { await model.load() }
         .sheet(isPresented: $model.creating) { NewVoiceSheet(model: model) }
+        .sheet(isPresented: $model.showingPhoneAccess) { PhoneAccessSheet(model: model) }
         .confirmationDialog(
             "Delete this voice and all its takes?",
             isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }),
@@ -25,7 +26,7 @@ struct RootView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Vong").font(Theme.serif(20)).padding(.horizontal, 10).padding(.bottom, 8)
+            Text("Timbre").font(Theme.serif(20)).padding(.horizontal, 10).padding(.bottom, 8)
             Button { model.beginNewVoice() } label: {
                 Label("New voice", systemImage: "plus.circle.fill").foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(8).contentShape(Rectangle())
@@ -37,6 +38,11 @@ struct RootView: View {
                     ForEach(model.voices) { voice in row(voice) }
                 }
             }
+            Button { Task { await model.showPhoneAccess() } } label: {
+                Label("iPhone access", systemImage: "iphone")
+                    .font(.callout).foregroundStyle(Theme.muted).padding(8).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
             Button { model.copySetup() } label: {
                 Label("Copy Claude Code setup", systemImage: "terminal")
                     .font(.callout).foregroundStyle(Theme.muted).padding(8).contentShape(Rectangle())
@@ -67,12 +73,13 @@ struct RootView: View {
     private var main: some View {
         VStack(spacing: 0) {
             if let error = model.error, !model.creating {
-                Banner(text: error, action: "Try again") { Task { await model.load() } }
+                Banner(text: error, action: "Try again", run: { Task { await model.load() } })
             }
             if model.micDenied {
-                Banner(text: "Vong cannot use the microphone.", action: "Open System Settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
-                }
+                Banner(text: "Timbre cannot use the microphone.", action: "Open System Settings", run: model.openSettings)
+            }
+            if model.unsent != nil {
+                Banner(text: "Your last take was not saved.", action: "Try again", run: { Task { await model.sendTake() } })
             }
             if let voice = model.voice {
                 tabs.padding(.top, 14)
@@ -114,44 +121,5 @@ struct RootView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-    }
-}
-
-struct Banner: View {
-    let text: String
-    let action: String
-    let run: () -> Void
-
-    var body: some View {
-        HStack {
-            Label(text, systemImage: "exclamationmark.triangle").textSelection(.enabled)
-            Spacer()
-            Button(action, action: run)
-        }
-        .padding(10)
-        .background(Theme.accent.opacity(0.14))
-    }
-}
-
-private struct NewVoiceSheet: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("New voice").font(Theme.serif(20))
-            TextField("Name, for example: My voice", text: $model.newName)
-            Toggle("This is my voice, or the speaker agreed to have it cloned", isOn: $model.consent)
-            if let error = model.error { Text(error).foregroundStyle(.red).font(.caption) }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { model.creating = false }.keyboardShortcut(.cancelAction)
-                Button("Create") { Task { await model.createVoice() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!model.consent || model.newName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(20)
-        .frame(width: 430)
-        .tint(Theme.accent)
     }
 }

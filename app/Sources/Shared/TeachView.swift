@@ -25,7 +25,7 @@ struct TeachView: View {
         VStack(spacing: 16) {
             HStack {
                 Text("Line \(model.lineIndex + 1) of \(model.lines.count)").foregroundStyle(Theme.muted)
-                Button("Skip") { model.skipLine() }.buttonStyle(.link).disabled(model.recording)
+                Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
                 Spacer()
                 Picker("Language", selection: $model.language) {
                     Text("English").tag("en")
@@ -45,10 +45,7 @@ struct TeachView: View {
                         .frame(width: 68, height: 68)
                         .scaleEffect(model.recording ? 1.2 + CGFloat(model.levels.last ?? 0) * 0.5 : 1))
                 .animation(.easeOut(duration: 0.1), value: model.levels)
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { _ in model.startRecording() }
-                        .onEnded { _ in model.stopRecording() })
+                .holdToRecord(start: model.startRecording, stop: model.stopRecording)
                 .accessibilityLabel(model.recording ? "Stop recording" : "Record")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { model.recording ? model.stopRecording() : model.startRecording() }
@@ -77,7 +74,11 @@ struct TeachView: View {
         if model.recording {
             return model.liveWords ? "Listening… let go to save" : "Recording… live words are off for this language"
         }
+        #if os(macOS)
         return model.note ?? "Hold the microphone, or ⌃⌥R from any app."
+        #else
+        return model.note ?? "Hold the microphone and read the line."
+        #endif
     }
 
     @ViewBuilder private var used: some View {
@@ -119,16 +120,24 @@ struct TeachView: View {
             ForEach(voice.takes.reversed()) { take in
                 HStack(spacing: 8) {
                     IconButton(symbol: "play.fill", label: "Play take") { model.playTake(take.path) }
+                    let used = reference.contains(where: { $0.id == take.id })
                     VStack(alignment: .leading) {
+                        #if os(macOS)
                         Text(take.transcript).lineLimit(1)
+                        #else
+                        Text(take.transcript).lineLimit(2)
+                        #endif
                         if let issue = take.quality.issue {
                             Text(issue).font(.caption).foregroundStyle(Theme.accent)
                         }
+                        #if os(iOS)
+                        if used { Text("in reference").font(.caption).foregroundStyle(Theme.muted) }
+                        #endif
                     }
                     Spacer()
-                    if reference.contains(where: { $0.id == take.id }) {
-                        Text("in reference").font(.caption).foregroundStyle(Theme.muted)
-                    }
+                    #if os(macOS)
+                    if used { Text("in reference").font(.caption).foregroundStyle(Theme.muted) }
+                    #endif
                     Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
                     IconButton(symbol: "arrow.counterclockwise", label: "Record this line again") { model.redo(take) }
                     IconButton(symbol: "trash", label: "Delete take") { Task { await model.delete(take) } }
@@ -137,5 +146,19 @@ struct TeachView: View {
                 Divider()
             }
         }
+    }
+}
+
+private extension View {
+    /// Record for as long as the finger or mouse button stays down.
+    func holdToRecord(start: @escaping () -> Void, stop: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        gesture(DragGesture(minimumDistance: 0).onChanged { _ in start() }.onEnded { _ in stop() })
+        #else
+        // Unlike a drag, this also reports the release when scrolling takes the touch over.
+        onLongPressGesture(minimumDuration: .infinity, maximumDistance: .infinity, perform: {}) { pressing in
+            pressing ? start() : stop()
+        }
+        #endif
     }
 }

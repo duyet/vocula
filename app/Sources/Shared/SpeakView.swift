@@ -34,6 +34,9 @@ struct SpeakView: View {
                 .padding(24)
                 .frame(maxWidth: .infinity)
             }
+            #if os(iOS)
+            .scrollDismissesKeyboard(.interactively)
+            #endif
             .onAppear { scroll.scrollTo("end") }
             .onChange(of: model.thread.count) { withAnimation { scroll.scrollTo("end") } }
             .onChange(of: model.thread.last?.sentences.count) { withAnimation { scroll.scrollTo("end") } }
@@ -54,6 +57,7 @@ struct SpeakView: View {
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 10) {
+                #if os(macOS)  // The iPhone uses the Mac's default model.
                 Menu {
                     ForEach(model.models) { item in
                         Button("\(item.label) · \(String(format: "%.1f", item.downloadGb)) GB\(item.tested ? "" : " · untested")") {
@@ -66,6 +70,7 @@ struct SpeakView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
+                #endif
                 Button(model.showStyle ? "Remove style" : "Add style") {
                     model.showStyle.toggle()
                     if !model.showStyle { model.style = "" }
@@ -74,7 +79,9 @@ struct SpeakView: View {
                 .foregroundStyle(Theme.muted)
                 .disabled(model.selectedModel?.styles == false)
                 Spacer()
+                #if os(macOS)
                 Text("⌥Return for a new line").font(.caption).foregroundStyle(Theme.muted)
+                #endif
                 sendButton
             }
         }
@@ -88,7 +95,14 @@ struct SpeakView: View {
     private var sendButton: some View {
         let empty = model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return Button {
-            if model.generating { Task { await model.cancel() } } else { model.send() }
+            if model.generating {
+                Task { await model.cancel() }
+            } else {
+                #if os(iOS)
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                #endif
+                model.send()
+            }
         } label: {
             Image(systemName: model.generating ? "stop.fill" : "arrow.up")
                 .font(.system(size: 14, weight: .bold))
@@ -114,7 +128,11 @@ private struct TurnView: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 14))
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                #if os(macOS)
                 .padding(.leading, 80)
+                #else
+                .padding(.leading, 40)
+                #endif
             reply
         }
     }
@@ -123,7 +141,11 @@ private struct TurnView: View {
         VStack(alignment: .leading, spacing: 10) {
             if !turn.sentences.isEmpty {
                 sentences
+                #if os(macOS)
                 Waveform(levels: turn.peaks, slots: 96, fill: true)
+                #else
+                Waveform(levels: turn.peaks, slots: 64, fill: true)  // 96 bars are wider than a phone.
+                #endif
             }
             if !turn.finished {
                 HStack(spacing: 8) {
@@ -164,14 +186,20 @@ private struct TurnView: View {
                 IconButton(symbol: playing ? "stop.fill" : "play.fill", label: playing ? "Stop" : "Play") {
                     playing ? model.stopPlaying() : model.replay(turn)
                 }
-                if let path = turn.path {
+                if let file = turn.file {
+                    #if os(macOS)
                     IconButton(symbol: "folder", label: "Show in Finder") {
-                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                        NSWorkspace.shared.activateFileViewerSelecting([file])
                     }
                     IconButton(symbol: "doc.on.doc", label: "Copy file path") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(path, forType: .string)
+                        NSPasteboard.general.setString(file.path, forType: .string)
                     }
+                    #else
+                    ShareLink(item: file) { Image(systemName: "square.and.arrow.up").frame(width: 26, height: 26) }
+                        .foregroundStyle(Theme.muted)
+                        .accessibilityLabel("Share audio")
+                    #endif
                 }
                 if let duration = turn.duration {
                     Text("\(turn.voiceName) · \(duration, specifier: "%.1f") s").font(.caption).foregroundStyle(Theme.muted)

@@ -23,7 +23,7 @@ final class HotKey {
         }, events.count, &events, Unmanaged.passUnretained(self).toOpaque(), nil)
         RegisterEventHotKey(
             UInt32(kVK_ANSI_R), UInt32(controlKey | optionKey),
-            EventHotKeyID(signature: OSType(0x564F_4E47), id: 1), GetApplicationEventTarget(), 0, &hotKey)
+            EventHotKeyID(signature: OSType(0x544D_4252), id: 1), GetApplicationEventTarget(), 0, &hotKey)
     }
 }
 
@@ -37,7 +37,7 @@ final class RecordPanel {
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: 460, height: 150),
             styleMask: [.titled, .nonactivatingPanel, .hudWindow], backing: .buffered, defer: false)
-        panel.title = "Vong is listening"
+        panel.title = "Timbre is listening"
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false

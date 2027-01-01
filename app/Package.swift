@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "Vong",
+    name: "Timbre",
     platforms: [.macOS(.v14)],
-    targets: [.executableTarget(name: "Vong", path: "Sources/Vong")]
+    targets: [.executableTarget(name: "Timbre", path: "Sources", exclude: ["iOS"])]
 )

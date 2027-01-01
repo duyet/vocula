@@ -1,11 +1,11 @@
 import SwiftUI
 
 @main
-struct VongApp: App {
+struct TimbreApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
 
     var body: some Scene {
-        Window("Vong", id: "main") {
+        Window("Timbre", id: "main") {
             RootView(model: delegate.model)
                 .frame(minWidth: 760, minHeight: 560)
         }

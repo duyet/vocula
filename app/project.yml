@@ -1,0 +1,42 @@
+# The iPhone app's Xcode project is generated from this file: run `xcodegen generate`.
+# The Mac app does not need it; build that with ./build.sh.
+name: Timbre
+options:
+  bundleIdPrefix: net.duyet
+  deploymentTarget:
+    iOS: "17.0"
+
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Timbre:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/Shared
+      - path: Sources/iOS
+    info:
+      path: build/ios/Info.plist
+      properties:
+        CFBundleDisplayName: Timbre
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CFBundleURLTypes:
+          - CFBundleURLName: net.duyet.timbre
+            CFBundleURLSchemes: [timbre]
+        NSLocalNetworkUsageDescription: Timbre connects to your Mac, which stores your voices and generates speech.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: Timbre records the lines you read and sends them to your Mac so it can speak in your voice.
+        NSSpeechRecognitionUsageDescription: Timbre lights up words as you read them. Recognition runs on this iPhone.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.timbre.ios
