@@ -19,6 +19,7 @@ from .paths import data_dir
 REFERENCE_TARGET_SECONDS = 12.0
 REFERENCE_MAX_SECONDS = 18.0
 MAX_TAKE_SECONDS = 60
+MAX_UPLOAD_SECONDS = 300  # Also keeps a 24 kHz mono file under the service's upload limit.
 
 _ID = re.compile(r"^[a-z0-9-]{1,64}$")
 # Enough to pick reference takes when the caller names no language. Order matters: Japanese
@@ -99,6 +100,8 @@ class Library:
             "takes": takes,
             "clean_seconds": round(sum(t["quality"]["seconds"] for t in usable), 1),
             "ready": bool(usable),
+            # What the apps mark on their meter: more than the best is not given to the model.
+            "best_seconds": REFERENCE_TARGET_SECONDS,
             # "" is the choice for a language that has no take of its own.
             "reference": {
                 language: [t["id"] for t in pick_takes(takes, language)]
@@ -145,13 +148,41 @@ class Library:
             shutil.rmtree(self._folder(voice_id))
 
     def add_take(self, voice_id: str, wav: bytes, transcript: str = "", language: str = "") -> dict:
-        try:
-            samples, rate = audio.read_wav(wav)
-        except (RuntimeError, ValueError) as error:
-            raise VoiceError(f"That file is not readable WAV audio: {error}") from error
+        samples, rate = self._read(wav)
         if len(samples) / rate > MAX_TAKE_SECONDS:
             raise VoiceError(f"Keep each take under {MAX_TAKE_SECONDS} seconds.")
         quality = audio.measure(samples, rate)
+        return self._store(voice_id, samples, rate, quality, transcript, language)
+
+    def add_upload(self, voice_id: str, wav: bytes, language: str = "", source: str = "", transcribe=None):
+        """Cut a recording into takes and keep the ones that pass the checks a recorded take gets.
+
+        `transcribe(samples, rate)` returns (words, language); without it the takes have no words.
+        Returns (takes added, why each other piece was left out).
+        """
+        samples, rate = self._read(wav)
+        if len(samples) / rate > MAX_UPLOAD_SECONDS:
+            raise VoiceError(f"Add at most {MAX_UPLOAD_SECONDS // 60} minutes of audio at a time.")
+        self._folder(voice_id)  # Refuse an unknown voice before spending time on the audio.
+        noise = audio.noise_floor(samples, rate)
+        added, left_out = 0, []
+        for piece in audio.split_speech(samples, rate):
+            quality = audio.measure(piece, rate, noise)
+            if quality.issue:
+                left_out.append(quality.issue)
+                continue
+            words, heard = transcribe(piece, rate) if transcribe else ("", "")
+            self._store(voice_id, piece, rate, quality, words, heard or language, source)
+            added += 1
+        return added, left_out
+
+    def _read(self, wav: bytes):
+        try:
+            return audio.read_wav(wav)
+        except (RuntimeError, ValueError) as error:
+            raise VoiceError(f"That file is not readable WAV audio: {error}") from error
+
+    def _store(self, voice_id, samples, rate, quality, transcript, language, source="") -> dict:
         with self._lock:
             voice = self._load(voice_id)
             take_id = secrets.token_hex(4)
@@ -165,6 +196,7 @@ class Library:
                     "transcript": transcript.strip(),
                     "language": language if _CODE.match(language) else detect_language(transcript),
                     "quality": asdict(quality),
+                    **({"source": source[:80]} if source else {}),
                 }
             )
             self._save(voice)

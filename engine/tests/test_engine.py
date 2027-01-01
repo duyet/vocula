@@ -75,6 +75,102 @@ class LibraryTest(unittest.TestCase):
             self.library.delete("../..")
 
 
+def recording(*parts, rate=24000, noise=0.0005) -> bytes:
+    """Tones and pauses in turn: ("say", 4) is four seconds of voice, ("rest", 1) one of room."""
+    t = lambda seconds: np.arange(int(seconds * rate)) / rate
+    samples = np.concatenate(
+        [(0.2 if kind == "say" else 0.0) * np.sin(2 * np.pi * 200 * t(seconds)) for kind, seconds in parts]
+    )
+    samples = samples + np.random.default_rng(0).normal(0, noise, len(samples))
+    buffer = io.BytesIO()
+    sf.write(buffer, samples.astype("float32"), rate, format="WAV")
+    return buffer.getvalue()
+
+
+class UploadTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.library = Library(Path(self.tmp.name))
+        self.voice = self.library.create("Me", consent=True)["id"]
+
+    def takes(self):
+        return self.library.get(self.voice)["takes"]
+
+    def test_a_long_file_becomes_takes_cut_at_its_pauses(self):
+        parts = [("rest", 1)] + [("say", 6), ("rest", 0.8)] * 5
+        added, left_out = self.library.add_upload(self.voice, recording(*parts), "vi", "talk.m4a")
+        self.assertEqual((added, left_out), (5, []))
+        for take in self.takes():
+            self.assertAlmostEqual(take["quality"]["seconds"], 6.3, delta=0.4)
+            self.assertEqual((take["language"], take["source"]), ("vi", "talk.m4a"))
+
+    def test_speech_without_a_pause_is_still_kept_short(self):
+        # Words run together: the gaps are too short to cut at.
+        parts = [("rest", 1)] + [("say", 0.94), ("rest", 0.06)] * 40 + [("rest", 1)]
+        added, _ = self.library.add_upload(self.voice, recording(*parts))
+        self.assertGreaterEqual(added, 4)
+        self.assertTrue(all(take["quality"]["seconds"] <= 12.4 for take in self.takes()))
+        self.assertAlmostEqual(sum(t["quality"]["seconds"] for t in self.takes()), 40, delta=1.5)
+
+    def test_short_phrases_are_joined_not_dropped(self):
+        parts = [("rest", 1)] + [("say", 1.2), ("rest", 0.5)] * 6
+        added, left_out = self.library.add_upload(self.voice, recording(*parts))
+        self.assertEqual((added, left_out), (1, []))
+
+    def test_a_noisy_file_fails_the_same_check_as_a_noisy_take(self):
+        added, left_out = self.library.add_upload(
+            self.voice, recording(("rest", 1), ("say", 6), ("rest", 1), noise=0.05)
+        )
+        self.assertEqual(added, 0)
+        self.assertIn("Background noise", left_out[0])
+        self.assertEqual(self.takes(), [])
+
+    def test_the_words_written_down_are_kept_with_their_language(self):
+        self.library.add_upload(
+            self.voice, recording(("rest", 1), ("say", 5), ("rest", 1)), "en", "a.wav",
+            lambda samples, rate: ("Xin chào.", "vi"),
+        )
+        self.assertEqual((self.takes()[0]["transcript"], self.takes()[0]["language"]), ("Xin chào.", "vi"))
+
+    def test_too_much_audio_is_refused(self):
+        with self.assertRaisesRegex(VoiceError, "at most 5 minutes"):
+            self.library.add_upload(self.voice, recording(("say", 301), rate=8000))
+
+
+class UploadRouteTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = service.State()
+        self.voice = self.state.library.create("Me", consent=True)["id"]
+
+    def upload(self, stt: str, words=("Hello.", "en")):
+        clip = recording(("rest", 1), ("say", 5), ("rest", 1))
+        with (
+            mock.patch.object(self.state, "stt_status", return_value={"state": stt}),
+            mock.patch.object(self.state.engine, "transcribe", return_value=words) as heard,
+        ):
+            query = {"language": ["en"], "name": ["talk.wav"]}
+            return service.route(self.state, "POST", f"/voices/{self.voice}/uploads", query, clip), heard
+
+    def test_words_are_written_down_when_the_speech_model_is_here(self):
+        result, heard = self.upload("ready")
+        self.assertEqual((result["added"], result["words"], result["left_out"]), (1, True, []))
+        self.assertEqual(result["voice"]["takes"][0]["transcript"], "Hello.")
+        samples = heard.call_args.args[0]
+        self.assertAlmostEqual(len(samples) / 16000, 5.3, delta=0.4)  # Resampled for Whisper.
+
+    def test_an_upload_never_starts_the_speech_model_download(self):
+        result, heard = self.upload("missing")
+        self.assertEqual((result["added"], result["words"]), (1, False))
+        self.assertEqual(result["voice"]["takes"][0]["transcript"], "")
+        heard.assert_not_called()
+
+
 class TextTest(unittest.TestCase):
     def test_long_scripts_split_at_sentences_and_lose_nothing(self):
         text = "This is a sentence. " * 40

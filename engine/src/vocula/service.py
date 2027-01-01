@@ -97,6 +97,28 @@ class State:
             self.last_used = time.monotonic()
         return {"text": text, "language": language, "busy": False}
 
+    def upload(self, voice_id: str, wav: bytes, language: str, name: str) -> dict:
+        """Takes from an audio file. Their words are written down when the speech model is here."""
+        spec = SPECS[DEFAULT_MODEL]
+        if language and language not in spec.codes:
+            raise VoiceError(f"{spec.label} cannot speak '{language}'.")
+
+        def words(samples, rate):
+            samples = audio.to_speech_rate(samples, rate)
+            task = self.worker.submit(self.engine.transcribe, samples, language or None, spec.codes)
+            return task.result()
+
+        writes = self.stt_status()["state"] == "ready"
+        added, left_out = self.library.add_upload(voice_id, wav, language, name, words if writes else None)
+        with self.lock:
+            self.last_used = time.monotonic()
+        return {
+            "voice": self.library.get(voice_id),
+            "added": added,
+            "left_out": [{"reason": reason, "count": left_out.count(reason)} for reason in dict.fromkeys(left_out)],
+            "words": writes,
+        }
+
     def stop_remote_jobs(self) -> None:
         with self.lock:
             for job in self.jobs.values():
@@ -263,6 +285,9 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
             library.delete(match[1])
             forget_reference(state, match[1])
             return {"ok": True}
+    if match := re.fullmatch(r"/voices/([a-z0-9-]+)/uploads", path):
+        if method == "POST":
+            return state.upload(match[1], body, query.get("language", [""])[0], query.get("name", [""])[0])
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes", path):
         if method == "POST":
             transcript = query.get("transcript", [""])[0]
