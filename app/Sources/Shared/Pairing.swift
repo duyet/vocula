@@ -10,17 +10,25 @@ struct Pairing: Codable, Equatable {
     let cert: String
 
     /// Only a `.local` name is accepted, so a link can never send recordings to the internet.
+    /// Simulator builds also accept loopback, for the device test; no device or store build does.
     init?(link: String) {
         guard let parts = URLComponents(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
               parts.scheme == "vocula", parts.host == "pair" else { return nil }
         let values = Dictionary(
             (parts.queryItems ?? []).map { ($0.name, $0.value ?? "") }, uniquingKeysWith: { first, _ in first })
-        guard let host = values["host"], Self.matches(host, #"^[A-Za-z0-9-]+\.local$"#),
+        guard let host = values["host"], Self.allowed(host),
               let port = values["port"].flatMap(Int.init), (1...65535).contains(port),
               let token = values["token"], Self.matches(token, #"^[A-Za-z0-9_-]{20,}$"#),
               let cert = values["cert"], Self.matches(cert, #"^[0-9a-f]{64}$"#)
         else { return nil }
         (self.host, self.port, self.token, self.cert) = (host, port, token, cert)
+    }
+
+    private static func allowed(_ host: String) -> Bool {
+        #if targetEnvironment(simulator)
+        if host == "127.0.0.1" { return true }
+        #endif
+        return matches(host, #"^[A-Za-z0-9-]+\.local$"#)
     }
 
     private static func matches(_ text: String, _ pattern: String) -> Bool {

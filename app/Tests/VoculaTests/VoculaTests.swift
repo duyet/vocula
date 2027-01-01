@@ -11,6 +11,8 @@ final class PairingTests: XCTestCase {
         let good = "vocula://pair?host=my-mac.local&port=47822&token=\(token)&cert=\(cert)"
         XCTAssertEqual(Pairing(link: good)?.host, "my-mac.local")
         XCTAssertNil(Pairing(link: good.replacingOccurrences(of: "my-mac.local", with: "example.com")))
+        // Loopback is for the simulator only, so this build refuses it.
+        XCTAssertNil(Pairing(link: good.replacingOccurrences(of: "my-mac.local", with: "127.0.0.1")))
         XCTAssertNil(Pairing(link: good.replacingOccurrences(of: "47822", with: "0")))
         XCTAssertNil(Pairing(link: "https://example.com"))
     }
