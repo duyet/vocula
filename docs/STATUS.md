@@ -7,7 +7,7 @@ As of 2027-01-01.
 | Item | State |
 |---|---|
 | 0.1.0 | Tagged `v0.1.0`. The release run has not finished, so there is no published release yet. |
-| 0.2.0 | Open in [PR #3](https://github.com/duyet/vocula/pull/3): any model language, language drop-down, auto-detect and live speech-to-text. |
+| 0.1.1 | Open in [PR #3](https://github.com/duyet/vocula/pull/3): any model language, language drop-down, auto-detect and live speech-to-text. |
 | Slow server start on CI | Fix open in [PR #2](https://github.com/duyet/vocula/pull/2). |
 | Dependency updates | Renovate runs weekly and groups updates into one pull request. |
 
