@@ -17,8 +17,8 @@ from urllib.parse import parse_qs, urlsplit
 
 import soundfile as sf
 
-from . import __version__
-from .models import DEFAULT_MODEL, SPECS, Cancelled, Engine
+from . import __version__, audio
+from .models import DEFAULT_MODEL, SPECS, STT_GB, STT_REPO, Cancelled, Engine, stt_downloaded
 from .paths import HOST, PORT, data_dir, token
 from .share import QuickServer, Sharing
 from .voices import Library, VoiceError, detect_language
@@ -28,6 +28,7 @@ MAX_TEXT = 8000
 IDLE_UNLOAD_SECONDS = 600
 STREAM_KEEP_SECONDS = 3600
 KEPT_JOBS = 8
+HEARTBEAT_SECONDS = 15
 
 
 class State:
@@ -42,6 +43,83 @@ class State:
         self.sharing = Sharing(lambda secret: make_handler(self, secret, remote=True), self.stop_remote_jobs)
         # Recent named requests, so a phone that went to the background can collect the result.
         self.jobs: dict[str, dict] = {}
+        self.stt_download: threading.Thread | None = None
+        self.stt_error: str | None = None
+
+    def stt_status(self) -> dict:
+        if self.stt_download and self.stt_download.is_alive():
+            state = "downloading"
+        elif stt_downloaded():
+            state = "ready"
+        else:
+            state = "failed" if self.stt_error else "missing"
+        return {"state": state, "gb": STT_GB, "error": self.stt_error if state == "failed" else None}
+
+    def download_stt(self) -> dict:
+        """Fetch the speech-to-text model. Only ever started by a person pressing the button."""
+
+        def fetch():
+            from huggingface_hub import snapshot_download
+
+            try:
+                snapshot_download(STT_REPO)
+            except Exception as error:
+                traceback.print_exc()
+                self.stt_error = f"The download failed: {type(error).__name__}."
+
+        with self.lock:
+            if not (self.stt_download and self.stt_download.is_alive()) and not stt_downloaded():
+                self.stt_error = None
+                self.stt_download = threading.Thread(target=fetch, daemon=True)
+                self.stt_download.start()
+        return self.stt_status()
+
+    def transcribe(self, wav: bytes, language: str, model: str) -> dict:
+        spec = SPECS.get(model or DEFAULT_MODEL)
+        if spec is None:
+            raise VoiceError(f"Unknown model. Choose one of: {', '.join(SPECS)}.")
+        if language and language not in spec.codes:
+            raise VoiceError(f"{spec.label} cannot speak '{language}'.")
+        try:
+            samples = audio.speech_input(wav)
+        except (RuntimeError, ValueError) as error:
+            raise VoiceError(f"That file is not readable WAV audio: {error}") from error
+        if samples is None:
+            return {"text": "", "language": None, "busy": False}  # Silence makes Whisper invent words.
+        if self.stt_status()["state"] != "ready":
+            raise VoiceError("The speech-to-text model is not downloaded yet.")
+        with self.lock:
+            # Never wait behind a long narration: live words are only useful now.
+            if self.busy:
+                return {"text": "", "language": None, "busy": True}
+            # Queued under the lock, so speech asked for meanwhile lines up behind it.
+            task = self.worker.submit(self.engine.transcribe, samples, language or None, spec.codes)
+        text, language = task.result()
+        with self.lock:
+            self.last_used = time.monotonic()
+        return {"text": text, "language": language, "busy": False}
+
+    def upload(self, voice_id: str, wav: bytes, language: str, name: str) -> dict:
+        """Takes from an audio file. Their words are written down when the speech model is here."""
+        spec = SPECS[DEFAULT_MODEL]
+        if language and language not in spec.codes:
+            raise VoiceError(f"{spec.label} cannot speak '{language}'.")
+
+        def words(samples, rate):
+            samples = audio.to_speech_rate(samples, rate)
+            task = self.worker.submit(self.engine.transcribe, samples, language or None, spec.codes)
+            return task.result()
+
+        writes = self.stt_status()["state"] == "ready"
+        added, left_out = self.library.add_upload(voice_id, wav, language, name, words if writes else None)
+        with self.lock:
+            self.last_used = time.monotonic()
+        return {
+            "voice": self.library.get(voice_id),
+            "added": added,
+            "left_out": [{"reason": reason, "count": left_out.count(reason)} for reason in dict.fromkeys(left_out)],
+            "words": writes,
+        }
 
     def stop_remote_jobs(self) -> None:
         with self.lock:
@@ -89,7 +167,7 @@ class State:
         # Each request gets its own reference clip, which deleting a take cannot pull away.
         def generate():
             with tempfile.TemporaryDirectory(prefix="reference-", dir=data_dir()) as scratch:
-                language = detect_language(text)
+                language = str(body.get("language") or "") or detect_language(text)
                 ref, transcript = self.library.reference(voice["id"], language, Path(scratch))
                 if spec.needs_transcript and not transcript:
                     raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
@@ -139,7 +217,7 @@ class State:
                         clip.unlink()
             with self.lock:
                 idle = not self.busy and time.monotonic() - self.last_used > IDLE_UNLOAD_SECONDS
-            if idle and self.engine.loaded:
+            if idle and self.engine.holding:
                 self.worker.submit(self.engine.unload)
 
 
@@ -149,6 +227,7 @@ def models_view(state: State) -> list[dict]:
             "id": s.id,
             "label": s.label,
             "languages": s.languages,
+            "codes": list(s.codes),
             "download_gb": s.download_gb,
             "tested": s.tested,
             "styles": s.styles,
@@ -157,6 +236,12 @@ def models_view(state: State) -> list[dict]:
         }
         for s in SPECS.values()
     ]
+
+
+def forget_encodings(state: State) -> None:
+    """Drop cached reference encodings, which would otherwise keep deleted audio in memory."""
+    # On the model's thread, after whatever it is speaking now.
+    state.worker.submit(state.engine.forget_references)
 
 
 def remove_leftover_references() -> None:
@@ -194,6 +279,13 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/jobs/([A-Za-z0-9-]+)", path):
         if method == "GET" and (job := state.jobs.get(match[1])):
             return {"events": list(job["events"])}
+    if path == "/stt":
+        if method == "GET":
+            return state.stt_status()
+        if method == "POST":
+            return state.download_stt()
+    if method == "POST" and path == "/transcribe":
+        return state.transcribe(body, query.get("language", [""])[0], query.get("model", [""])[0])
     if method == "GET" and path == "/models":
         return models_view(state)
     if method == "GET" and path == "/voices":
@@ -206,13 +298,24 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)", path):
         if method == "DELETE":
             library.delete(match[1])
+            forget_encodings(state)
             return {"ok": True}
+    if match := re.fullmatch(r"/voices/([a-z0-9-]+)/uploads", path):
+        if method == "POST":
+            return state.upload(match[1], body, query.get("language", [""])[0], query.get("name", [""])[0])
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes", path):
         if method == "POST":
-            return library.add_take(match[1], body, query.get("transcript", [""])[0])
+            transcript = query.get("transcript", [""])[0]
+            return library.add_take(match[1], body, transcript, query.get("language", [""])[0])
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes/([a-f0-9]{8})", path):
+        if method == "POST" and "transcript" in query:
+            view = library.set_transcript(match[1], match[2], query["transcript"][0])
+            forget_encodings(state)  # Encoded with the old words.
+            return view
         if method == "DELETE":
-            return library.delete_take(match[1], match[2])
+            view = library.delete_take(match[1], match[2])
+            forget_encodings(state)
+            return view
     return None
 
 
@@ -274,7 +377,13 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
             threading.Thread(target=work, daemon=True).start()
             try:
                 while True:
-                    event = events.get()
+                    try:
+                        event = events.get(timeout=HEARTBEAT_SECONDS)
+                    except queue.Empty:
+                        # A download sends nothing for minutes: a blank line stops the app giving up.
+                        self.wfile.write(b"\n")
+                        self.wfile.flush()
+                        continue
                     self.wfile.write(json.dumps(event, ensure_ascii=False).encode() + b"\n")
                     self.wfile.flush()
                     if event["event"] != "audio":
@@ -316,6 +425,8 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
                     return self._audio(query.get("path", [""])[0])
                 if remote and url.path == "/cancel" and not json.loads(content or b"{}").get("job"):
                     return self._reply(403, {"error": "A phone can only stop its own request."})
+                if remote and url.path == "/stt" and self.command != "GET":
+                    return self._reply(403, {"error": "Download the speech model on the Mac."})
                 if url.path == "/share":
                     if remote:
                         return self._reply(403, {"error": "Only the Mac can change iPhone access."})

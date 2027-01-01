@@ -12,7 +12,7 @@ xcodegen generate
 xcodebuild -project Vocula.xcodeproj -target Vocula -sdk iphonesimulator -configuration Debug \
   CODE_SIGNING_ALLOWED=NO SYMROOT="$sim" -quiet build
 app="$sim/Debug-iphonesimulator/Vocula.app"
-bundle=net.duyet.vocula.ios
+bundle=net.duyet.vocula
 
 # Stop a command that hangs: simulators sometimes never finish booting or launching.
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }

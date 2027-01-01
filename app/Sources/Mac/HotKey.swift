@@ -59,7 +59,11 @@ private struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(model.line).font(Theme.serif(18)).multilineTextAlignment(.center)
+            Text(model.line.isEmpty ? (model.heard.isEmpty ? "Say anything" : model.heard) : model.line)
+                .font(Theme.serif(18))
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .truncationMode(.head)  // The newest words matter.
             Waveform(levels: model.levels, slots: 48)
         }
         .padding(20)

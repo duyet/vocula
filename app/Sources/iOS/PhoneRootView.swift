@@ -3,11 +3,16 @@ import SwiftUI
 struct PhoneRootView: View {
     @Bindable var model: AppModel
     @Environment(\.scenePhase) private var phase
+    /// "iPhone" or "iPad", for sentences about the device in hand.
+    private let device = UIDevice.current.model
 
     var body: some View {
         Group {
             if model.pairing == nil && !model.demo { ConnectView(model: model) } else { paired }
         }
+        // A column on an iPad; no iPhone is this wide.
+        .frame(maxWidth: 728)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
         .background(Theme.background.ignoresSafeArea())
@@ -76,6 +81,7 @@ struct PhoneRootView: View {
                 }
             }
             Spacer()
+            VoiceCount(count: model.voices.count)
             Menu {
                 Link("Privacy policy", destination: privacyPolicy)
                 if model.demo {
@@ -98,7 +104,7 @@ struct PhoneRootView: View {
                 action: "Connect a Mac", run: model.unpair)
         }
         if model.unpaired {
-            Banner(text: "This iPhone is no longer paired.", action: "Pair again", run: model.unpair)
+            Banner(text: "This \(device) is no longer paired.", action: "Pair again", run: model.unpair)
         } else if model.unreachable {
             Banner(
                 text: "Can't reach your Mac. Keep it awake with Vocula running, on the same Wi-Fi, and allow Local Network.",
@@ -119,7 +125,7 @@ struct PhoneRootView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             Spacer()
-            Text("Teach me your voice").font(Theme.serif(28)).multilineTextAlignment(.center)
+            Text("Clone your voice locally").font(Theme.serif(28)).multilineTextAlignment(.center)
             Text("Name it, then read a few lines aloud. Voices made on your Mac appear here too.")
                 .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             Button("New voice") { model.beginNewVoice() }.buttonStyle(.borderedProminent).controlSize(.large)

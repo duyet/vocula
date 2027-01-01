@@ -4,10 +4,16 @@ struct RootView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar.frame(width: 224).background(Theme.sidebar)
-            Rectangle().fill(Theme.line).frame(width: 1)
-            main.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
+        Group {
+            if let setup = model.setup {
+                SetupView(model: model, setup: setup)
+            } else {
+                HStack(spacing: 0) {
+                    sidebar.frame(width: 224).background(Theme.sidebar)
+                    Rectangle().fill(Theme.line).frame(width: 1)
+                    main.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
+                }
+            }
         }
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
@@ -82,7 +88,9 @@ struct RootView: View {
                 Banner(text: "Your last take was not saved.", action: "Try again", run: model.sendTake)
             }
             if let voice = model.voice {
-                tabs.padding(.top, 14)
+                tabs.frame(maxWidth: .infinity)
+                    .overlay(alignment: .trailing) { VoiceCount(count: model.voices.count).padding(.trailing, 20) }
+                    .padding(.top, 14)
                 if model.tab == .teach {
                     TeachView(model: model, voice: voice)
                 } else {
@@ -114,7 +122,7 @@ struct RootView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             Spacer()
-            Text("Teach me your voice").font(Theme.serif(32))
+            Text("Clone your voice locally").font(Theme.serif(32))
             Text("Name it, then read a few lines aloud. One clean line is enough to try it.")
                 .foregroundStyle(Theme.muted)
             Button("New voice") { model.beginNewVoice() }.buttonStyle(.borderedProminent).controlSize(.large)

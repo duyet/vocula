@@ -1,10 +1,11 @@
-# The iPhone app's Xcode project is generated from this file: run `xcodegen generate`.
-# The Mac app does not need it; build that with ./build.sh.
+# The Xcode project is generated from this file: run `xcodegen generate`. It holds the iPhone and
+# iPad app, and the sandboxed Mac app for TestFlight. ./build.sh builds the Mac app without it.
 name: Vocula
 options:
   bundleIdPrefix: net.duyet
   deploymentTarget:
     iOS: "17.0"
+    macOS: "14.0"
 
 settings:
   base:
@@ -21,6 +22,7 @@ targets:
     sources:
       - path: Sources/Shared
       - path: Sources/iOS
+      - path: Resources
     info:
       path: build/ios/Info.plist
       properties:
@@ -29,12 +31,13 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # iPad multitasking needs all four, and the App Store refuses the upload without them.
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        # HTTPS and SHA-256 only, which are exempt from export paperwork.
+        # Only the system's own TLS and a certificate hash, which are exempt from export rules.
         ITSAppUsesNonExemptEncryption: false
         CFBundleURLTypes:
           - CFBundleURLName: net.duyet.vocula
@@ -43,8 +46,52 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSMicrophoneUsageDescription: Vocula records the lines you read and sends them to your Mac so it can speak in your voice.
-        NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this iPhone.
+        NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this device.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.ios
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets: [VoculaUITests]
+
+  # The Mac app for TestFlight: the same code in the App Sandbox, under the bundle id of
+  # the App Store Connect record.
+  VoculaMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/Shared
+      - path: Sources/Mac
+      - path: Resources
+    info:
+      path: build/mac/Info.plist
+      properties:
+        CFBundleDisplayName: Vocula
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSApplicationCategoryType: public.app-category.productivity
+        ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: Vocula records the lines you read so it can speak in your voice. Recordings stay on this Mac.
+        NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this Mac.
+    settings:
+      base:
+        PRODUCT_NAME: Vocula
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Vocula.entitlements
+        ARCHS: arm64  # The engine needs Apple Silicon.
+    scheme: {}
+
+  # Drives the app on a simulator against a real engine; see .github/workflows/ci.yml.
+  VoculaUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Vocula
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.uitests
+        GENERATE_INFOPLIST_FILE: YES

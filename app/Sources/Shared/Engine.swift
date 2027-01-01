@@ -1,7 +1,8 @@
 import Foundation
 
 struct Quality: Decodable { let seconds: Double; let score: Int; let issue: String? }
-struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality }
+/// `source` names the file an uploaded take was cut from.
+struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; var source: String? }
 struct Voice: Decodable, Identifiable {
     let id: String
     let name: String
@@ -9,17 +10,33 @@ struct Voice: Decodable, Identifiable {
     let cleanSeconds: Double
     let ready: Bool
     let reference: [String: [String]]
+    /// Under `min` the voice sounds much less like itself; past `best` the model uses no more.
+    /// Absent from an engine older than the app.
+    var minSeconds: Double?
+    var bestSeconds: Double?
 }
 struct Model: Decodable, Identifiable {
     let id: String
     let label: String
     let languages: String
+    let codes: [String]?  // Absent from an engine older than the app.
     let downloadGb: Double
     let tested: Bool
     let styles: Bool
 }
-struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double? }
+struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double?; let doneGb: Double? }
 struct Health: Decodable { let loaded: String?; let busy: Int; let progress: Progress? }
+/// What the engine heard. `busy` means it is generating speech and cannot listen yet.
+struct Transcript: Decodable { let text: String; let language: String?; let busy: Bool }
+/// What became of an uploaded file. `words` is false when there was no speech model to write them down.
+struct Upload: Decodable {
+    struct LeftOut: Decodable { let reason: String; let count: Int }
+    let added: Int
+    let leftOut: [LeftOut]
+    let words: Bool
+}
+/// The speech-to-text model on the Mac: "ready", "missing", "downloading" or "failed".
+struct SpeechModel: Decodable { let state: String; let gb: Double; let error: String? }
 /// Whether an iPhone may connect, and the link that pairs one.
 struct Sharing: Decodable { let enabled: Bool; let link: String? }
 /// One line of the streamed /speak answer: "audio", "done" or "error".
@@ -46,7 +63,13 @@ struct EngineError: LocalizedError {
 struct Engine {
     private static let environment = ProcessInfo.processInfo.environment
     static let port = environment["VOCULA_PORT"] ?? "47821"
-    static let home: URL = environment["VOCULA_HOME"].map { URL(fileURLWithPath: $0) }
+    static var home: URL {
+        #if os(macOS)
+        if let granted = DataFolder.granted { return granted }
+        #endif
+        return usualHome
+    }
+    private static let usualHome: URL = environment["VOCULA_HOME"].map { URL(fileURLWithPath: $0) }
         ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Vocula")
 
@@ -85,8 +108,14 @@ struct Engine {
     static let installCommand =
         "uv tool install --python 3.12 \"git+https://github.com/duyet/vocula#subdirectory=engine\""
 
+    /// What the person runs when the sandbox keeps the app from starting the engine.
+    static let startCommand = "~/.local/bin/vocula-service"
+
     static var mcpCommand: String {
-        "claude mcp add --scope user vocula -- '\(program("vocula-mcp") ?? "\(folder)/.venv/bin/vocula-mcp")'"
+        if DataFolder.sandboxed {  // It cannot look for the program, so assume a release install.
+            return "claude mcp add --scope user vocula -- '\(DataFolder.userHome)/.local/bin/vocula-mcp'"
+        }
+        return "claude mcp add --scope user vocula -- '\(program("vocula-mcp") ?? "\(folder)/.venv/bin/vocula-mcp")'"
     }
     #endif
 
@@ -94,6 +123,9 @@ struct Engine {
         if demo != nil { return }
         #if os(macOS)
         if (try? await health()) != nil { return }
+        if DataFolder.sandboxed {
+            throw EngineError("The engine is not running. In Terminal, run: \(Self.startCommand)")
+        }
         guard let executable = Self.program("vocula-service").map(URL.init(fileURLWithPath:)) else {
             throw EngineError("The engine is not installed. In Terminal, run: \(Self.installCommand)")
         }
@@ -118,6 +150,24 @@ struct Engine {
         _ = try await health()  // The Mac runs the engine; all the phone can do is reach it.
         #endif
     }
+
+    #if os(macOS)
+    /// What is missing before a sandboxed app can work; nil when nothing is, or outside the sandbox.
+    func missingSetup() async -> Setup? {
+        guard DataFolder.sandboxed else { return nil }
+        let folder = DataFolder.open()
+        do {
+            _ = try await health()
+            return nil
+        } catch is URLError {
+            return Setup(running: false, folder: folder, problem: DataFolder.problem)
+        } catch {
+            // It answered, but refused the token, or there was none to send.
+            let other = "The running engine uses another data folder. Choose that one."
+            return Setup(running: true, folder: false, problem: folder ? other : DataFolder.problem)
+        }
+    }
+    #endif
 
     func health() async throws -> Health {
         if demo != nil { return Health(loaded: nil, busy: 0, progress: nil) }
@@ -149,9 +199,45 @@ struct Engine {
         let _: Empty = try await send("DELETE", "/voices/\(id)")
     }
 
-    func addTake(voice: String, wav: Data, transcript: String) async throws -> Voice {
+    func addTake(voice: String, wav: Data, transcript: String, language: String) async throws -> Voice {
         if let demo { return try await demo.addTake(voice: voice, wav: wav, transcript: transcript) }
-        return try await send("POST", "/voices/\(voice)/takes", query: ["transcript": transcript], body: wav)
+        return try await send(
+            "POST", "/voices/\(voice)/takes", query: ["transcript": transcript, "language": language], body: wav)
+    }
+
+    /// A long file is cut into takes by the engine, which writes their words down if it can.
+    func upload(voice: String, wav: Data, language: String, name: String) async throws -> Upload {
+        if let demo {
+            _ = try await demo.addTake(voice: voice, wav: wav, transcript: name)
+            return Upload(added: 1, leftOut: [], words: false)
+        }
+        return try await send(
+            "POST", "/voices/\(voice)/uploads", query: ["language": language, "name": name], body: wav, timeout: 600)
+    }
+
+    /// Nil in the demo, which has no engine.
+    func speechModel() async throws -> SpeechModel? {
+        if demo != nil { return nil }
+        do {
+            let found: SpeechModel = try await send("GET", "/stt")
+            return found
+        } catch let error as EngineError where error.errorDescription == "Unknown request." {
+            // An engine from before live words has no such path.
+            throw EngineError("The engine on the Mac is older than this app. Update it, then restart the Mac.")
+        }
+    }
+    func downloadSpeechModel() async throws -> SpeechModel { try await send("POST", "/stt") }
+
+    /// Nil `language` lets the engine detect it among those the voice model speaks.
+    func transcribe(wav: Data, language: String?, model: String) async throws -> Transcript {
+        var query = ["model": model]
+        query["language"] = language
+        return try await send("POST", "/transcribe", query: query, body: wav, timeout: 120)
+    }
+
+    func setWords(voice: String, take: String, words: String) async throws -> Voice {
+        if let demo { return try await demo.setWords(voice: voice, take: take, words: words) }
+        return try await send("POST", "/voices/\(voice)/takes/\(take)", query: ["transcript": words])
     }
 
     func deleteTake(voice: String, take: String) async throws -> Voice {
@@ -185,12 +271,14 @@ struct Engine {
     /// Speak, handing over each sentence as soon as the engine has made it.
     /// `job` names the request, so it can be stopped, or collected after a dropped connection.
     func speak(
-        voice: String, text: String, model: String?, style: String, job: String,
+        voice: String, text: String, language: String, model: String?, style: String, job: String,
         onEvent: @MainActor (SpeechEvent) async throws -> Void
     ) async throws {
         if let demo { return try await demo.speak(text: text, job: job, onEvent: onEvent) }
         var request = try self.request("POST", "/speak", timeout: 1800)
-        var body: [String: Any] = ["voice": voice, "text": text, "style": style, "stream": true, "job": job]
+        var body: [String: Any] = [
+            "voice": voice, "text": text, "language": language, "style": style, "stream": true, "job": job,
+        ]
         if let model { body["model"] = model }
         request.httpBody = try json(body)
         var accepted = false
@@ -199,7 +287,7 @@ struct Engine {
             let (bytes, response) = try await session.bytes(for: request)
             try check(response, Data())
             accepted = true
-            for try await line in bytes.lines {
+            for try await line in bytes.lines where !line.isEmpty {
                 let event = try JSONDecoder().decode(SpeechEvent.self, from: Data(line.utf8))
                 try await onEvent(event)
                 delivered += 1

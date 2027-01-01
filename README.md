@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/duyet/vocula/actions/workflows/ci.yml/badge.svg)](https://github.com/duyet/vocula/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/duyet/vocula)](https://github.com/duyet/vocula/releases/latest)
 
-Clone your own voice on your Mac, then use it to narrate videos. Vocula is Latin for a small voice.
+Clone your voice locally. Vocula clones your voice on your own Mac, so Claude Code can narrate videos in it, and your recordings stay on your devices. Vocula is Latin for a small voice.
 
 Read a line while holding the microphone. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 
@@ -13,7 +13,7 @@ Read a line while holding the microphone. Vocula keeps your cleanest takes as th
 - Apple Silicon Mac, 16 GB of memory, macOS 14 or later
 - Command line tools (`xcode-select --install`). Xcode is not needed.
 - [uv](https://docs.astral.sh/uv/)
-- About 5 GB of disk for the default model and Python packages
+- About 5 GB of disk for the default model and Python packages, plus 1.6 GB if you add the speech model
 
 ## Install a release
 
@@ -40,8 +40,16 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 ## Use
 
 1. **New voice**, then confirm it is your voice or that the speaker agreed.
-2. **Teach.** Hold the microphone, or ⌃⌥R from any app, and read the line in English or Vietnamese. Words light up as they are heard, where macOS supports on-device recognition for that language.
-3. **Speak.** Type a script and press Return. Each sentence plays as soon as it is ready.
+2. **Teach.** Pick a language, then hold the microphone, or ⌃⌥R from any app, and read the line.
+3. **Speak.** Type a script, or hold the small microphone to dictate it, and press Return. Each sentence plays as soon as it is ready.
+
+## Languages
+
+The drop-down lists what the selected model can speak: 30 languages for VoxCPM2. **Auto** works it out from your speech or text, and you can always pick another.
+
+English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portuguese and Italian have practice lines. In any other language, say anything for a few seconds, correct the words, and save the take.
+
+Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words after you let go, not while you speak.
 
 ![Teach screen](docs/teach.png)
 
@@ -59,7 +67,7 @@ You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew inst
 cd app && xcodegen generate && open Vocula.xcodeproj
 ```
 
-Without a Mac, **Try without a Mac** runs a demo with the system voice. The app also runs on iPad. Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
+The app runs on iPhone and iPad. Without a Mac, **Try without a Mac** runs a demo with the system voice. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md). Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
 
 Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 
@@ -98,7 +106,7 @@ Vocula does not train model weights. Each take is scored for level, clipping, no
 
 | Id | Download | Status |
 |---|---|---|
-| `voxcpm2-8bit` | 3.2 GB | Default, tested in English and Vietnamese |
+| `voxcpm2-8bit` | 3.2 GB | Default, tried in English, Vietnamese and French |
 | `voxcpm2-4bit` | 2.3 GB | Untested |
 | `voxcpm2-bf16` | 5.0 GB | Untested |
 | `qwen3-tts` | 2.4 GB | Untested, no Vietnamese |
@@ -112,7 +120,7 @@ On an M2 with 16 GB, the 8-bit model takes about 1.5 to 2 seconds to make 1 seco
 
 ## Privacy
 
-Recordings, voices and generated audio stay in `~/Library/Application Support/Vocula`. Speech recognition for the live words runs on-device. The network is used only to download packages and models.
+Recordings, voices and generated audio stay in `~/Library/Application Support/Vocula`. Speech recognition runs on the device with Apple's recognizer, or on your Mac with the speech model; an iPhone sends that audio to your paired Mac. The network is used only to download packages and models.
 
 The app and MCP server share one local service on `127.0.0.1:47821`, so only one copy of the model is in memory. It needs a token from an owner-only file and refuses browser requests. The model unloads after 10 idle minutes.
 

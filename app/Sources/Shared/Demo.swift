@@ -56,6 +56,16 @@ final class Demo {
         return all[index]
     }
 
+    func setWords(voice id: String, take: String, words: String) throws -> Voice {
+        guard let index = all.firstIndex(where: { $0.id == id }) else { throw EngineError("No such voice.") }
+        let takes = all[index].takes.map {
+            $0.id != take ? $0 : Take(
+                id: $0.id, transcript: words, language: Self.language(words), path: $0.path, quality: $0.quality)
+        }
+        all[index] = Self.voice(id: id, name: all[index].name, takes: takes)
+        return all[index]
+    }
+
     func cancel(job: String) { cancelled.insert(job) }
 
     static func language(_ text: String) -> String {

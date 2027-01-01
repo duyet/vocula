@@ -1,59 +1,240 @@
 name: CI
+# A change to documents only builds nothing. A release calls this workflow, and always runs it.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
   workflow_call:
+  workflow_dispatch:
 
 # Pull requests from strangers run here: read-only, and no secrets.
 permissions:
   contents: read
 
-# A new push to a pull request replaces its older run, so runs do not queue behind stale ones.
+# A newer push to a pull request replaces its run: macOS runners are scarce.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  engine:
+  # One job for everything: a free account runs five macOS jobs at a time, and each waits for its
+  # own runner, from minutes to hours, which costs more than running the checks in a row.
+  # The device test runs the real apps against a real engine: the Mac app on the runner, and the
+  # iPhone app on an iPhone and an iPad simulator. No speech model is downloaded.
+  # The checks after it have `!cancelled()`, so one failure does not hide the result of the others.
+  check:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 110
+    env:
+      # A release (a tag) calls this workflow and skips the device test.
+      DEVICES: ${{ github.ref_type != 'tag' }}
+      VOICE: Demo Voice
+      # Not one of the app's practice lines, so seeing it on screen means it came from the engine.
+      LINE: This demo take was recorded on the test machine.
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: mkdir -p shots
+
+      # A first boot takes minutes, so it starts here and runs while the apps build.
+      - name: Start booting the iPhone simulator
+        if: env.DEVICES == 'true'
+        run: |
+          # The newest runtime's first device of each kind.
+          pick() {
+            xcrun simctl list devices available -j | jq -r --arg kind "$1" '
+              [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+               | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
+                  device: (.value[] | select(.name | startswith($kind)))}]
+              | sort_by(.version) | last | .device | "\(.udid) \(.name)"'
+          }
+          iphone=$(pick iPhone)
+          ipad=$(pick iPad)
+          echo "IPHONE=$iphone" >> "$GITHUB_ENV"
+          echo "IPAD=$ipad" >> "$GITHUB_ENV"
+          xcrun simctl boot "${iphone%% *}"
+
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-      # Downloads from package hosts fail now and then.
-      - run: for attempt in 1 2 3; do uv sync --locked && exit 0; sleep $((attempt * 20)); done; exit 1
-        working-directory: engine
-      - run: uv run python -m unittest discover -s tests
+      - name: Test the engine
+        run: |
+          # Downloads from package hosts fail now and then.
+          for attempt in 1 2 3; do uv sync --locked && break; sleep $((attempt * 20)); done
+          uv run python -m unittest discover -s tests
         working-directory: engine
 
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: ./app/build.sh
-      - run: swift test
+      - name: Build the Mac app
+        if: ${{ !cancelled() }}
+        run: ./app/build.sh
+
+      - name: Test the Mac app
+        if: ${{ !cancelled() }}
+        run: swift test
         working-directory: app
 
-  ios:
-    runs-on: macos-26
-    timeout-minutes: 75
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: command -v xcodegen || for attempt in 1 2 3; do brew install xcodegen && exit 0; sleep 30; done
-      - run: ./app/build-ios.sh
-        timeout-minutes: 20
-      - run: ./app/screenshots.sh
+      - name: Prepare
+        if: env.DEVICES == 'true'
+        run: |
+          # A pairing link only carries a plain .local name.
+          sudo scutil --set LocalHostName vocula-ci
+
+      - name: Launch the Mac app, which starts the engine
+        if: env.DEVICES == 'true'
+        run: |
+          open app/build/Vocula.app
+          token="$HOME/Library/Application Support/Vocula/token"
+          # A long limit, because the simulator is booting on the same three cores.
+          for _ in $(seq 150); do
+            [ -s "$token" ] && curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health && break
+            sleep 2
+          done
+          curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health
+          sleep 20
+          pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
+
+      - name: Create a voice with one take, and turn iPhone access on
+        if: env.DEVICES == 'true'
+        run: |
+          token=$(cat "$HOME/Library/Application Support/Vocula/token")
+          api() { curl -sS --fail-with-body -H "Authorization: Bearer $token" "$@"; }
+          say -o "$RUNNER_TEMP/take.wav" --data-format=LEI16@24000 "[[slnc 700]] $LINE [[slnc 700]]"
+          voice=$(api -d "{\"name\": \"$VOICE\", \"consent\": true}" http://127.0.0.1:47821/voices | jq -r .id)
+          query=$(jq -rn --arg line "$LINE" '"transcript=\($line | @uri)&language=en"')
+          api --data-binary "@$RUNNER_TEMP/take.wav" "http://127.0.0.1:47821/voices/$voice/takes?$query" |
+            tee "$RUNNER_TEMP/voice.json" | jq '{ready, quality: .takes[0].quality}'
+          jq -e .ready "$RUNNER_TEMP/voice.json" > /dev/null
+          link=$(api -d '{"enabled": true}' http://127.0.0.1:47821/share | jq -r .link)
+          echo "::add-mask::$link"
+          echo "TEST_RUNNER_VOCULA_LINK=$link" >> "$GITHUB_ENV"
+
+      - name: Picture of the Mac app showing the voice
+        if: env.DEVICES == 'true'
+        run: |
+          pkill -x Vocula
+          sleep 2
+          open app/build/Vocula.app
+          sleep 15
+          pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
+          screencapture -x shots/mac.png || echo "::warning::no picture of the Mac screen"
+          pkill -x Vocula
+
+      # The app only says "can't reach your Mac", so check the runner's side before blaming it.
+      - name: Call the engine on its phone port
+        if: env.DEVICES == 'true'
+        run: |
+          cat > "$RUNNER_TEMP/reach.sh" <<'EOF'
+          lsof -nP -iTCP:47821 -iTCP:47822 -sTCP:LISTEN | awk 'NR > 1 {print $1, $9}' || true
+          token=$(printf '%s' "$TEST_RUNNER_VOCULA_LINK" | sed -E 's/.*[?&]token=([^&]*).*/\1/')
+          echo "::add-mask::$token"
+          for path in health voices models; do
+            curl -ksS -m 30 -o /dev/null -w "$path: %{http_code} in %{time_total}s\n" \
+              -H "Authorization: Bearer $token" "https://127.0.0.1:47822/$path" || true
+          done
+          EOF
+          bash "$RUNNER_TEMP/reach.sh"
+
+      - name: Build the iPhone app and its tests
+        if: env.DEVICES == 'true'
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd app
+          xcodegen generate
+          xcodebuild build-for-testing -project Vocula.xcodeproj -scheme Vocula \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim \
+            ARCHS=arm64 -quiet  # The runner and its simulators are arm64 only.
+
+      - name: Test on an iPhone and an iPad
+        if: env.DEVICES == 'true'
+        run: |
+          export TEST_RUNNER_VOCULA_VOICE="$VOICE" TEST_RUNNER_VOCULA_LINE="$LINE"
+          # The simulator cannot look up the runner's .local name, so it pairs over loopback.
+          export TEST_RUNNER_VOCULA_LINK="${TEST_RUNNER_VOCULA_LINK/host=vocula-ci.local/host=127.0.0.1}"
+          echo "::add-mask::$TEST_RUNNER_VOCULA_LINK"
+          failed=0
+          # One at a time: the runner has too little memory for two.
+          for kind in iPhone iPad; do
+            if [ "$kind" = iPhone ]; then device=$IPHONE; else device=$IPAD; fi
+            read -r udid name <<< "$device"
+            echo "$kind: $name" | tee -a "$GITHUB_STEP_SUMMARY"
+            # Boots the device if it is not booted yet, then waits for it.
+            xcrun simctl bootstatus "$udid" -b
+            xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
+              -destination "id=$udid" -derivedDataPath app/build/sim \
+              -resultBundlePath "app/build/$kind.xcresult" || {
+              failed=1
+              echo "::group::$kind: the app's network log"
+              # By subsystem: a text match for "error" also catches every line the UI test queries leave.
+              xcrun simctl spawn "$udid" log show --last 5m --info --style compact --predicate \
+                'process == "Vocula" AND (subsystem == "com.apple.CFNetwork" OR subsystem == "com.apple.network")' |
+                sed -E 's/token=[^& ]+/token=***/g' | cut -c1-500 | tail -200 || true
+              echo "::endgroup::"
+              bash "$RUNNER_TEMP/reach.sh"
+            }
+            # Also after a failure: the pictures show where it stopped.
+            xcrun xcresulttool export attachments --path "app/build/$kind.xcresult" --output-path "shots/$kind"
+            xcrun simctl shutdown "$udid"
+          done
+          exit $failed
+
+      # The demo on the smallest and largest phone and tablet; fails if the app does not stay running.
+      - name: Screenshots in four sizes
+        if: ${{ !cancelled() && env.DEVICES == 'true' }}
         timeout-minutes: 50
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          ./app/screenshots.sh
+          mkdir -p shots/sizes
+          cp app/build/screenshots/*.png shots/sizes/
+
+      - name: Engine log
+        if: failure() && env.DEVICES == 'true'
+        run: tail -50 "$HOME/Library/Application Support/Vocula/service.log" || true
+
+      # The checks below start clean: no app running, and no engine on its port.
+      - name: Stop the Mac app and its engine
         if: ${{ !cancelled() }}
+        run: |
+          pkill -x Vocula || true
+          lsof -t -iTCP:47821 -iTCP:47822 -sTCP:LISTEN | xargs kill 2>/dev/null || true
+
+      # The sandboxed build that TestFlight would get.
+      - name: Archive the Mac app
+        id: mac_archive
+        if: ${{ !cancelled() }}
+        run: ./app/archive-mac.sh 1
+
+      - name: Launch the sandboxed app
+        if: ${{ !cancelled() && steps.mac_archive.outcome == 'success' }}
+        run: |
+          open app/build/VoculaMac.xcarchive/Products/Applications/Vocula.app
+          sleep 20
+          pgrep -x Vocula || { echo "::error::The sandboxed app is not running"; exit 1; }
+          # macOS makes this folder only for an app it runs in the sandbox.
+          test -d "$HOME/Library/Containers/net.duyet.vocula" || { echo "::error::The app runs outside the sandbox"; exit 1; }
+          screencapture -x shots/mac-sandboxed.png || echo "::warning::no picture of the screen"
+          # Gives its memory back to the builds that follow.
+          pkill -x Vocula
+
+      - name: Build the iPhone app
+        if: ${{ !cancelled() }}
+        run: ./app/build-ios.sh
+
+      # The archive TestFlight would get, so a broken one shows up before a release.
+      - name: Archive the iPhone app
+        if: ${{ !cancelled() }}
+        run: ./app/archive-ios.sh 1
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
         with:
           name: screenshots
-          path: app/build/screenshots
+          path: shots
+          if-no-files-found: warn

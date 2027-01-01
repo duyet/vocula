@@ -56,3 +56,82 @@ struct NewVoiceSheet: View {
         .tint(Theme.accent)
     }
 }
+
+/// The drop-down of languages the current model can speak.
+struct LanguageMenu: View {
+    let languages: [String]
+    let selected: String
+    var offersAuto = false
+    var suffix = ""
+    let choose: (String) -> Void
+
+    var body: some View {
+        Menu {
+            if offersAuto { item(Language.auto) }
+            ForEach(languages.sorted { Language.name($0).localizedCompare(Language.name($1)) == .orderedAscending }, id: \.self) {
+                item($0)
+            }
+        } label: {
+            #if os(macOS)
+            Text(Language.name(selected) + suffix)
+            #else
+            // iOS draws no arrow of its own, so the word alone would not read as a drop-down.
+            HStack(spacing: 4) {
+                Text(Language.name(selected) + suffix)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Theme.accent)
+            #endif
+        }
+        #if os(macOS)
+        .menuStyle(.borderlessButton)
+        #endif
+        .fixedSize()
+        .accessibilityLabel("Language: \(Language.name(selected))")
+    }
+
+    private func item(_ code: String) -> some View {
+        Button {
+            choose(code)
+        } label: {
+            if code == selected {
+                Label(Language.name(code), systemImage: "checkmark")
+            } else {
+                Text(Language.name(code))
+            }
+        }
+    }
+}
+
+/// Offers the one download that live words need in languages Apple cannot recognise here.
+struct SpeechModelNotice: View {
+    let model: AppModel
+
+    var body: some View {
+        if model.needsSpeechModel, let speech = model.speechModel {
+            Group {
+                switch speech.state {
+                case "downloading":
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(String(format: "Downloading the speech model (%.1f GB)…", speech.gb))
+                    }
+                    .font(.callout).foregroundStyle(Theme.muted)
+                default:
+                    VStack(spacing: 6) {
+                        Text(speech.error ?? "Live words for \(Language.name(model.language)) need the speech model.")
+                            .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                        #if os(macOS)
+                        Button(String(format: speech.state == "failed" ? "Try again (%.1f GB)" : "Download (%.1f GB)", speech.gb)) {
+                            Task { await model.downloadSpeechModel() }
+                        }
+                        #else
+                        Text("Download it in Vocula on your Mac.").font(.callout).foregroundStyle(Theme.muted)
+                        #endif
+                    }
+                }
+            }
+            .task { await model.watchSpeechModel() }
+        }
+    }
+}

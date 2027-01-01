@@ -1,6 +1,8 @@
 import hashlib
+import inspect
 import io
 import json
+import os
 import socket
 import ssl
 import tempfile
@@ -17,7 +19,9 @@ import numpy as np
 import soundfile as sf
 
 from vocula import share, service
-from vocula.models import split_text
+from vocula.audio import speech_input
+from vocula.models import SPECS, Engine, drop_stale_partials, split_text
+from vocula.refcache import EXPECTED, MAX_ENTRIES, cache_reference_encoding
 from vocula.voices import Library, VoiceError, detect_language
 
 
@@ -70,12 +74,126 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaises(VoiceError):
             self.library.delete("../..")
 
-
     def test_a_retried_upload_is_kept_once(self):
         self.library.add_take(self.voice, wav(), "hello")
         self.library.add_take(self.voice, wav(seconds=6), "again")
         view = self.library.add_take(self.voice, wav(), "hello")
         self.assertEqual([t["transcript"] for t in view["takes"]], ["again", "hello"])
+
+
+def recording(*parts, rate=24000, noise=0.0005) -> bytes:
+    """Tones and pauses in turn: ("say", 4) is four seconds of voice, ("rest", 1) one of room."""
+    t = lambda seconds: np.arange(int(seconds * rate)) / rate
+    samples = np.concatenate(
+        [(0.2 if kind == "say" else 0.0) * np.sin(2 * np.pi * 200 * t(seconds)) for kind, seconds in parts]
+    )
+    samples = samples + np.random.default_rng(0).normal(0, noise, len(samples))
+    buffer = io.BytesIO()
+    sf.write(buffer, samples.astype("float32"), rate, format="WAV")
+    return buffer.getvalue()
+
+
+class UploadTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.library = Library(Path(self.tmp.name))
+        self.voice = self.library.create("Me", consent=True)["id"]
+
+    def takes(self):
+        return self.library.get(self.voice)["takes"]
+
+    def test_a_long_file_becomes_takes_cut_at_its_pauses(self):
+        parts = [("rest", 1)] + [("say", 6), ("rest", 0.8)] * 5
+        added, left_out = self.library.add_upload(self.voice, recording(*parts), "vi", "talk.m4a")
+        self.assertEqual((added, left_out), (5, []))
+        for take in self.takes():
+            self.assertAlmostEqual(take["quality"]["seconds"], 6.3, delta=0.4)
+            self.assertEqual((take["language"], take["source"]), ("vi", "talk.m4a"))
+
+    def test_speech_without_a_pause_is_still_kept_short(self):
+        # Words run together: the gaps are too short to cut at.
+        parts = [("rest", 1)] + [("say", 0.94), ("rest", 0.06)] * 40 + [("rest", 1)]
+        added, _ = self.library.add_upload(self.voice, recording(*parts))
+        self.assertGreaterEqual(added, 4)
+        self.assertTrue(all(take["quality"]["seconds"] <= 12.4 for take in self.takes()))
+        self.assertAlmostEqual(sum(t["quality"]["seconds"] for t in self.takes()), 40, delta=1.5)
+
+    def test_short_phrases_are_joined_not_dropped(self):
+        parts = [("rest", 1)] + [("say", 1.2), ("rest", 0.5)] * 6
+        added, left_out = self.library.add_upload(self.voice, recording(*parts))
+        self.assertEqual((added, left_out), (1, []))
+
+    def test_a_noisy_file_fails_the_same_check_as_a_noisy_take(self):
+        added, left_out = self.library.add_upload(
+            self.voice, recording(("rest", 1), ("say", 6), ("rest", 1), noise=0.05)
+        )
+        self.assertEqual(added, 0)
+        self.assertIn("Background noise", left_out[0])
+        self.assertEqual(self.takes(), [])
+
+    def test_the_words_written_down_are_kept_with_their_language(self):
+        self.library.add_upload(
+            self.voice, recording(("rest", 1), ("say", 5), ("rest", 1)), "en", "a.wav",
+            lambda samples, rate: ("Xin chào.", "vi"),
+        )
+        self.assertEqual((self.takes()[0]["transcript"], self.takes()[0]["language"]), ("Xin chào.", "vi"))
+
+    def test_the_same_file_twice_is_kept_once(self):
+        clip = recording(("rest", 1), ("say", 5), ("rest", 1))
+        self.library.add_upload(self.voice, clip)
+        self.assertEqual(self.library.add_upload(self.voice, clip), (0, ["Already added."]))
+        self.assertEqual(len(self.takes()), 1)
+
+    def test_a_picked_language_is_not_overruled_by_the_words(self):
+        self.library.add_upload(
+            self.voice, recording(("rest", 1), ("say", 5), ("rest", 1)), "fr", "a.wav",
+            lambda samples, rate: ("Bonjour.", ""),
+        )
+        self.assertEqual(self.takes()[0]["language"], "fr")
+
+    def test_the_words_of_a_take_can_be_corrected(self):
+        self.library.add_upload(self.voice, recording(("rest", 1), ("say", 5), ("rest", 1)))
+        take = self.takes()[0]["id"]
+        self.library.set_transcript(self.voice, take, "  The right words. ")
+        self.assertEqual(self.takes()[0]["transcript"], "The right words.")
+
+    def test_too_much_audio_is_refused(self):
+        with self.assertRaisesRegex(VoiceError, "at most 5 minutes"):
+            self.library.add_upload(self.voice, recording(("say", 301), rate=8000))
+
+
+class UploadRouteTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = service.State()
+        self.voice = self.state.library.create("Me", consent=True)["id"]
+
+    def upload(self, stt: str, words=("Hello.", "en")):
+        clip = recording(("rest", 1), ("say", 5), ("rest", 1))
+        with (
+            mock.patch.object(self.state, "stt_status", return_value={"state": stt}),
+            mock.patch.object(self.state.engine, "transcribe", return_value=words) as heard,
+        ):
+            query = {"language": ["en"], "name": ["talk.wav"]}
+            return service.route(self.state, "POST", f"/voices/{self.voice}/uploads", query, clip), heard
+
+    def test_words_are_written_down_when_the_speech_model_is_here(self):
+        result, heard = self.upload("ready")
+        self.assertEqual((result["added"], result["words"], result["left_out"]), (1, True, []))
+        self.assertEqual(result["voice"]["takes"][0]["transcript"], "Hello.")
+        samples = heard.call_args.args[0]
+        self.assertAlmostEqual(len(samples) / 16000, 5.3, delta=0.4)  # Resampled for Whisper.
+
+    def test_an_upload_never_starts_the_speech_model_download(self):
+        result, heard = self.upload("missing")
+        self.assertEqual((result["added"], result["words"]), (1, False))
+        self.assertEqual(result["voice"]["takes"][0]["transcript"], "")
+        heard.assert_not_called()
 
 
 class TextTest(unittest.TestCase):
@@ -193,12 +311,247 @@ class ServiceGuardTest(unittest.TestCase):
         self.assertEqual(self.status(**good, Origin="https://example.com"), 403)
         self.assertEqual(self.status(**good, Host="attacker.example"), 403)
 
+    def test_a_silent_stream_sends_blank_lines_until_the_result(self):
+        def slow(state, body, emit=None, stop=None):
+            time.sleep(0.3)
+            return {"path": "clip.wav"}
+
+        request = urllib.request.Request(
+            self.url.replace("/voices", "/speak"),
+            data=b'{"stream": true}',
+            headers={"Authorization": "Bearer secret"},
+        )
+        with mock.patch.object(service.State, "speak", slow), mock.patch.object(service, "HEARTBEAT_SECONDS", 0.05):
+            with urllib.request.urlopen(request) as response:
+                lines = response.read().split(b"\n")
+        self.assertIn(b"", lines[:2])
+        self.assertEqual(json.loads([line for line in lines if line][-1])["event"], "done")
+
+
+
+class DownloadTest(unittest.TestCase):
+    def test_progress_counts_the_bytes_already_on_disk_and_those_that_arrive(self):
+        engine = Engine()
+
+        def fetch(repo, tqdm_class):
+            bar = tqdm_class(desc="Reconstructing", total=3_000_000_000, initial=1_000_000_000, unit="B")
+            bar.update(500_000_000)
+            # The network's own bar counts other bytes and must not be added.
+            tqdm_class(desc="Downloading bytes", total=0, unit="B").update(900_000_000)
+            return "folder"
+
+        with mock.patch("huggingface_hub.snapshot_download", fetch):
+            self.assertEqual(engine._download(SPECS["voxcpm2-8bit"]), "folder")
+        self.assertEqual(engine.progress["done_gb"], 1.5)
+
+    def test_a_failed_download_says_what_to_do(self):
+        with mock.patch("huggingface_hub.snapshot_download", side_effect=OSError("HF_HUB_OFFLINE")):
+            with self.assertRaisesRegex(VoiceError, "internet connection"):
+                Engine()._download(SPECS["voxcpm2-8bit"])
+
+
+    def test_only_abandoned_partial_files_are_deleted(self):
+        with tempfile.TemporaryDirectory() as cache:
+            blobs = Path(cache, "models--org--name", "blobs")
+            blobs.mkdir(parents=True)
+            for name in ("old.incomplete", "active.incomplete", "finished"):
+                (blobs / name).touch()
+            for name in ("old.incomplete", "finished"):
+                os.utime(blobs / name, (0, 0))
+            with mock.patch("huggingface_hub.constants.HF_HUB_CACHE", cache):
+                drop_stale_partials("org/name")
+            self.assertEqual(sorted(p.name for p in blobs.iterdir()), ["active.incomplete", "finished"])
+
+
+class SpeechInputTest(unittest.TestCase):
+    def test_audio_that_would_swamp_the_engine_is_refused(self):
+        for rate, seconds in ((1, 600), (16000, 90)):
+            data = io.BytesIO()
+            sf.write(data, np.zeros(int(rate * seconds), dtype="float32"), rate, format="WAV")
+            with self.assertRaises(ValueError):
+                speech_input(data.getvalue())
+
+    def test_stored_audio_is_refused_before_it_can_swamp_the_engine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Library(Path(tmp))
+            voice = library.create("Me", consent=True)["id"]
+            # Tiny files that stand for much more: compressed, or with a rate no microphone has.
+            for rate, kind in ((48000, "FLAC"), (1, "WAV"), (10_000_000, "WAV")):
+                data = io.BytesIO()
+                sf.write(data, np.zeros(100, dtype="float32"), rate, format=kind)
+                for add in (library.add_take, library.add_upload):
+                    with self.subTest(rate=rate, kind=kind, add=add.__name__):
+                        with self.assertRaisesRegex(VoiceError, "not readable WAV"):
+                            add(voice, data.getvalue())
+
+
+    def test_a_few_words_in_a_long_pause_are_still_heard(self):
+        self.assertIsNotNone(speech_input(recording(("rest", 20), ("say", 0.5), ("rest", 20))))
+        # A click is not speech.
+        self.assertIsNone(speech_input(recording(("rest", 20), ("say", 0.1), ("rest", 20))))
+
+
+class LanguageTest(unittest.TestCase):
+    def test_french_is_not_mistaken_for_vietnamese(self):
+        self.assertEqual(detect_language("Nous sommes peut-être prêts."), "en")
+        self.assertEqual(detect_language("Chào buổi sáng"), "vi")
+        self.assertEqual(detect_language("今日はいい天気です"), "ja")
+        self.assertEqual(detect_language("今天天气很好"), "zh")
+
+    def test_a_take_keeps_the_language_it_was_recorded_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Library(Path(tmp))
+            voice = library.create("Me", consent=True)["id"]
+            view = library.add_take(voice, wav(), "Bonjour à tous", "fr")
+            self.assertEqual(view["takes"][0]["language"], "fr")
+            self.assertEqual(view["reference"]["fr"], [view["takes"][0]["id"]])
+            self.assertIn("", view["reference"])  # For languages with no take of their own.
+
+
+class TranscribeTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = service.State()
+
+    def transcribe(self, audio, status="ready", language=""):
+        with mock.patch.object(self.state, "stt_status", return_value={"state": status}):
+            return self.state.transcribe(audio, language, "")
+
+    def test_silence_never_reaches_the_model(self):
+        with mock.patch.object(self.state.engine, "transcribe") as heard:
+            self.assertEqual(self.transcribe(wav(level=0.0, noise=0.0001))["text"], "")
+        heard.assert_not_called()
+
+    def test_nothing_is_downloaded_without_being_asked(self):
+        with self.assertRaises(VoiceError):
+            self.transcribe(wav(), status="missing")
+
+    def test_live_words_do_not_queue_behind_a_narration(self):
+        self.state.busy = 1
+        self.assertTrue(self.transcribe(wav())["busy"])
+
+    def test_a_narration_cannot_slip_in_ahead_of_live_words(self):
+        submit, held = self.state.worker.submit, []
+
+        def watch(*task):
+            held.append(self.state.lock.locked())  # Speech takes this lock before it queues.
+            return submit(*task)
+
+        with mock.patch.object(self.state.worker, "submit", watch):
+            with mock.patch.object(self.state.engine, "transcribe", return_value=("hi", "en")):
+                self.transcribe(wav())
+        self.assertEqual(held, [True])
+
+    def test_detection_is_limited_to_what_the_voice_can_speak(self):
+        with mock.patch.object(self.state.engine, "transcribe", return_value=("hola", "es")) as heard:
+            self.assertEqual(self.transcribe(wav())["language"], "es")
+        samples, language, allowed = heard.call_args.args
+        self.assertEqual((language, len(allowed)), (None, 30))
+        with self.assertRaises(VoiceError):
+            self.transcribe(wav(), language="xx")
 
 
 class StreamingTest(unittest.TestCase):
     def test_first_sentence_is_sent_alone_so_sound_starts_early(self):
         chunks = split_text("Hello. This comes second. And third.", lead=True)
         self.assertEqual(chunks, ["Hello.", "This comes second. And third."])
+
+
+class FakeVoxModel:
+    """Stands in for VoxCPM2: "encoding" a clip returns its bytes and counts the work."""
+
+    def __init__(self):
+        self.encoded = 0
+        self.during_encode = lambda: None
+
+    def _encode_wav(self, audio_input, padding_mode="right", trim_silence_vad=False):
+        self.encoded += 1
+        features = (Path(audio_input).read_bytes(), padding_mode)
+        self.during_encode()
+        return features
+
+
+class ReferenceCacheTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.clip = Path(tmp.name) / "reference.wav"
+        self.clip.write_bytes(b"first takes")
+        self.model = FakeVoxModel()
+        self.cache = cache_reference_encoding(self.model)
+
+    def encode(self, padding="right"):
+        return self.model._encode_wav(str(self.clip), padding_mode=padding)
+
+    def test_the_installed_library_still_has_the_method_this_wraps(self):
+        # A changed signature turns the cache off without a word, so an upgrade has to fail here.
+        from mlx_audio.tts.models.voxcpm2.voxcpm2 import Model
+
+        parameters = list(inspect.signature(Model._encode_wav).parameters.values())[1:]  # Not self.
+        self.assertEqual([(p.name, p.default) for p in parameters], EXPECTED)
+
+    def test_a_clip_is_encoded_once_per_padding(self):
+        for _ in range(3):
+            self.assertEqual(self.encode(), (b"first takes", "right"))
+            self.assertEqual(self.encode("left"), (b"first takes", "left"))
+        self.assertEqual(self.model.encoded, 2)
+
+    def test_new_takes_at_the_same_path_are_never_served_the_old_voice(self):
+        self.encode()
+        self.clip.write_bytes(b"other takes")  # Same path and same size.
+        self.assertEqual(self.encode()[0], b"other takes")
+
+    def test_a_clip_rewritten_while_being_read_is_not_kept(self):
+        self.model.during_encode = lambda: self.clip.write_bytes(b"other takes")
+        self.encode()
+        self.assertEqual(len(self.cache), 0)
+
+    def test_the_cache_is_bounded(self):
+        for number in range(MAX_ENTRIES + 3):
+            self.clip.write_bytes(b"%d" % number)
+            self.encode()
+        self.assertEqual(len(self.cache), MAX_ENTRIES)
+
+    def test_a_changed_library_method_is_left_alone(self):
+        class Changed:
+            def _encode_wav(self, audio_input, padding_mode="right"):
+                return None
+
+        changed = Changed()
+        self.assertIsNone(cache_reference_encoding(changed))
+        self.assertNotIn("_encode_wav", vars(changed))
+        self.assertIsNone(cache_reference_encoding(object()))
+
+    def test_only_voxcpm2_is_cached_and_unloading_drops_it(self):
+        with mock.patch("huggingface_hub.snapshot_download", return_value="folder"), mock.patch(
+            "mlx_audio.tts.utils.load", side_effect=lambda _: FakeVoxModel()
+        ):
+            engine = Engine()
+            for spec in SPECS.values():
+                model = engine._load(spec)
+                self.assertEqual("_encode_wav" in vars(model), spec.id.startswith("voxcpm2"), spec.id)
+            model = engine._load(SPECS["voxcpm2-8bit"])
+            model._encode_wav(str(self.clip))
+            engine.forget_references()
+            model._encode_wav(str(self.clip))
+            self.assertEqual(model.encoded, 2)
+            engine.unload()
+            self.assertIsNone(engine._references)
+
+    def test_deleting_a_take_or_a_voice_drops_the_encodings(self):
+        with mock.patch.dict("os.environ", {"VOCULA_HOME": str(self.clip.parent)}):
+            state = service.State()
+            voice = state.library.create("Me", consent=True)["id"]
+            take = state.library.add_take(voice, wav(), "words")["takes"][0]["id"]
+            with mock.patch.object(state.engine, "forget_references") as forget:
+                service.route(state, "DELETE", f"/voices/{voice}/takes/{take}", {}, b"")
+                service.route(state, "DELETE", f"/voices/{voice}", {}, b"")
+                state.worker.shutdown()
+            self.assertEqual(forget.call_count, 2)
 
 
 class SharingTest(unittest.TestCase):
@@ -296,6 +649,11 @@ class SharingTest(unittest.TestCase):
                 except OSError:
                     reply = b""
                 self.assertNotIn(b"200", reply)
+
+    def test_phone_cannot_start_the_download(self):
+        with mock.patch.object(self.state, "download_stt") as download:
+            self.assertEqual(self.request("/stt", body={})[0], 403)
+        download.assert_not_called()
 
     def test_a_phone_cannot_stop_the_macs_own_work(self):
         self.assertEqual(self.request("/cancel", body={})[0], 403)

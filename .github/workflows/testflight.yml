@@ -1,0 +1,142 @@
+# Archives the iPhone and iPad app and the Mac app, and uploads them to TestFlight. Started by
+# hand only, so the signing secrets never meet code from a pull request. Setup: docs/testflight.md.
+name: TestFlight
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One upload at a time; a running one is never cut off.
+concurrency:
+  group: testflight
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    # Holds the secrets, and only lets a run from main read them.
+    environment: testflight
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      # Without all four secrets the app is still archived and checked, and the run succeeds.
+      - name: Check the secrets
+        id: secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: ./app/testflight-secrets.sh >> "$GITHUB_OUTPUT"
+
+      # The run number rises with every run, and the attempt with every re-run of one.
+      - name: Archive
+        run: ./app/archive-ios.sh "${{ github.run_number }}.${{ github.run_attempt }}"
+
+      # Cloud signing: with the API key, Xcode uses the team's Apple-managed distribution
+      # certificate and makes the App Store profile. No certificate is stored here.
+      - name: Sign and upload
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -o pipefail
+          umask 077
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          options="$RUNNER_TEMP/export.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string upload "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          xcodebuild -exportArchive -archivePath app/build/Vocula.xcarchive \
+            -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log"
+          # Exit 0 alone does not say that Apple took the package.
+          grep -q "Upload succeeded" "$RUNNER_TEMP/upload.log"
+          echo "Uploaded build ${{ github.run_number }}.${{ github.run_attempt }} to App Store Connect." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"
+
+  # The same steps for the Mac app, in its own job so that one platform cannot hold up the other.
+  mac:
+    runs-on: macos-26
+    # Holds the secrets, and only lets a run from main read them.
+    environment: testflight
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Check the secrets
+        id: secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: ./app/testflight-secrets.sh >> "$GITHUB_OUTPUT"
+
+      - name: Archive
+        run: ./app/archive-mac.sh "${{ github.run_number }}.${{ github.run_attempt }}"
+
+      - name: Sign and upload
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -o pipefail
+          umask 077
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          options="$RUNNER_TEMP/export.plist"
+          plutil -create xml1 "$options"
+          plutil -insert method -string app-store-connect "$options"
+          plutil -insert destination -string export "$options"
+          plutil -insert signingStyle -string automatic "$options"
+          plutil -insert teamID -string "$APPLE_TEAM_ID" "$options"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$options"
+          export_archive() {
+            xcodebuild -exportArchive -archivePath app/build/VoculaMac.xcarchive \
+              -exportOptionsPlist "$options" -exportPath "$RUNNER_TEMP/$1" \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$RUNNER_TEMP/asc.p8" \
+              -authenticationKeyID "$ASC_KEY_ID" \
+              -authenticationKeyIssuerID "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/$1.log"
+          }
+
+          # Look at the signed package first: Apple accepts a Mac upload without a profile or an
+          # application identifier, and only then says that TestFlight cannot use it.
+          export_archive package
+          pkgutil --expand-full "$RUNNER_TEMP"/package/*.pkg "$RUNNER_TEMP/expanded"
+          app=$(find "$RUNNER_TEMP/expanded" -name Vocula.app -type d | head -1)
+          test -f "$app/Contents/embedded.provisionprofile" || { echo "::error::The package has no provisioning profile"; exit 1; }
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/signed.plist"
+          entitlement() { /usr/libexec/PlistBuddy -c "Print :$1" "$RUNNER_TEMP/signed.plist"; }
+          [[ "$(entitlement com.apple.application-identifier)" == *.net.duyet.vocula ]] || { echo "::error::The package has no application identifier"; exit 1; }
+          [[ "$(entitlement com.apple.security.app-sandbox)" == true ]] || { echo "::error::The package is not sandboxed"; exit 1; }
+
+          plutil -replace destination -string upload "$options"
+          export_archive upload
+          # Exit 0 alone does not say that Apple took the package.
+          grep -q "Upload succeeded" "$RUNNER_TEMP/upload.log"
+          echo "Uploaded Mac build ${{ github.run_number }}.${{ github.run_attempt }} to App Store Connect." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/asc.p8"

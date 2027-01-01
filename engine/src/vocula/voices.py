@@ -17,24 +17,48 @@ import soundfile as sf
 from . import audio
 from .paths import data_dir
 
-# VoxCPM2 clones best from 5 to 15 seconds of clean speech.
+# Measured with VoxCPM2 8-bit: under 5 s the voice sounds clearly less like the speaker, and past
+# about 12 s there is no gain, only slower speech. See docs/reference-length.md.
+REFERENCE_MIN_SECONDS = 5.0
 REFERENCE_TARGET_SECONDS = 12.0
 REFERENCE_MAX_SECONDS = 18.0
 MAX_TAKE_SECONDS = 60
+MAX_UPLOAD_SECONDS = 300  # Also keeps a 24 kHz mono file under the service's upload limit.
 
 _ID = re.compile(r"^[a-z0-9-]{1,64}$")
+# Enough to pick reference takes when the caller names no language. Order matters: Japanese
+# mixes kana with Chinese characters.
+_SCRIPTS = [
+    (code, re.compile(pattern))
+    for code, pattern in [
+        ("ja", "[\u3040-\u30ff]"),
+        ("zh", "[\u4e00-\u9fff]"),
+        ("ko", "[\uac00-\ud7a3]"),
+        ("th", "[\u0e00-\u0e7f]"),
+        ("lo", "[\u0e80-\u0eff]"),
+        ("km", "[\u1780-\u17ff]"),
+        ("my", "[\u1000-\u109f]"),
+        ("el", "[\u0370-\u03ff]"),
+        ("he", "[\u0590-\u05ff]"),
+        ("ar", "[\u0600-\u06ff]"),
+        ("hi", "[\u0900-\u097f]"),
+        ("ru", "[\u0400-\u04ff]"),
+    ]
+]
 # Letters that French and Portuguese do not use, so "â ê ô" and plain accents are left out.
-_VIETNAMESE = re.compile(
-    "[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE
-)
+_VIETNAMESE = re.compile("[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]")
 # Common words spelled only with the shared letters.
 _VIETNAMESE_WORDS = set(
     "chào tôi không xin tên gì hôm yêu ông cô bên cây thân lên trên mình và nhà".split()
 )
+_CODE = re.compile(r"^[a-z]{2,3}$")
 
 
 def detect_language(text: str) -> str:
     text = unicodedata.normalize("NFC", text).lower()
+    for code, pattern in _SCRIPTS:
+        if pattern.search(text):
+            return code
     words = set(re.findall(r"\w+", text))
     return "vi" if _VIETNAMESE.search(text) or words & _VIETNAMESE_WORDS else "en"
 
@@ -85,7 +109,11 @@ class Library:
         folder = self.root / voice["id"]
         # Language is worked out again, so older takes follow the current detection.
         takes = [
-            {**t, "path": str(folder / t["file"]), "language": detect_language(t["transcript"])}
+            {
+                **t,
+                "path": str(folder / t["file"]),
+                "language": t["language"] if t.get("chosen") else detect_language(t["transcript"]),
+            }
             for t in voice["takes"]
         ]
         usable = [t for t in takes if t["quality"]["issue"] is None]
@@ -94,8 +122,13 @@ class Library:
             "takes": takes,
             "clean_seconds": round(sum(t["quality"]["seconds"] for t in usable), 1),
             "ready": bool(usable),
+            # What the apps mark on their meter: advice, not the test for "ready".
+            "min_seconds": REFERENCE_MIN_SECONDS,
+            "best_seconds": REFERENCE_TARGET_SECONDS,
+            # "" is the choice for a language that has no take of its own.
             "reference": {
-                language: [t["id"] for t in pick_takes(takes, language)] for language in ("en", "vi")
+                language: [t["id"] for t in pick_takes(takes, language)]
+                for language in {"", "en", "vi", *(t["language"] for t in takes)}
             },
         }
 
@@ -137,15 +170,48 @@ class Library:
         with self._lock:
             shutil.rmtree(self._folder(voice_id))
 
-    def add_take(self, voice_id: str, wav: bytes, transcript: str = "") -> dict:
-        try:
-            samples, rate = audio.read_wav(wav)
-        except (RuntimeError, ValueError) as error:
-            raise VoiceError(f"That file is not readable WAV audio: {error}") from error
-        if len(samples) / rate > MAX_TAKE_SECONDS:
-            raise VoiceError(f"Keep each take under {MAX_TAKE_SECONDS} seconds.")
+    def add_take(self, voice_id: str, wav: bytes, transcript: str = "", language: str = "") -> dict:
+        samples, rate = self._read(wav, MAX_TAKE_SECONDS, f"Keep each take under {MAX_TAKE_SECONDS} seconds.")
         quality = audio.measure(samples, rate)
         digest = hashlib.sha256(wav).hexdigest()
+        return self._store(voice_id, samples, rate, quality, transcript, language, digest)
+
+    def add_upload(self, voice_id: str, wav: bytes, language: str = "", source: str = "", transcribe=None):
+        """Cut a recording into takes and keep the ones that pass the checks a recorded take gets.
+
+        `transcribe(samples, rate)` returns (words, language); without it the takes have no words.
+        Returns (takes added, why each other piece was left out).
+        """
+        too_long = f"Add at most {MAX_UPLOAD_SECONDS // 60} minutes of audio at a time."
+        samples, rate = self._read(wav, MAX_UPLOAD_SECONDS, too_long)
+        self._folder(voice_id)  # Refuse an unknown voice before spending time on the audio.
+        noise = audio.noise_floor(samples, rate)
+        added, left_out = 0, []
+        for piece in audio.split_speech(samples, rate):
+            digest = hashlib.sha256(piece.tobytes()).hexdigest()
+            with self._lock:
+                known = any(take.get("sha256") == digest for take in self._load(voice_id)["takes"])
+            if known:
+                left_out.append("Already added.")
+                continue
+            quality = audio.measure(piece, rate, noise)
+            if quality.issue:
+                left_out.append(quality.issue)
+                continue
+            words, heard = transcribe(piece, rate) if transcribe else ("", "")
+            self._store(voice_id, piece, rate, quality, words, heard or language, digest, source)
+            added += 1
+        return added, left_out
+
+    def _read(self, wav: bytes, max_seconds: int, too_long: str):
+        try:
+            return audio.read_wav(wav, max_seconds)
+        except audio.TooLong as error:
+            raise VoiceError(too_long) from error
+        except (RuntimeError, ValueError) as error:
+            raise VoiceError(f"That file is not readable WAV audio: {error}") from error
+
+    def _store(self, voice_id, samples, rate, quality, transcript, language, digest, source="") -> dict:
         with self._lock:
             voice = self._load(voice_id)
             for take in voice["takes"]:
@@ -165,10 +231,23 @@ class Library:
                     "sha256": digest,
                     "created": int(time.time()),
                     "transcript": transcript.strip(),
-                    "language": detect_language(transcript),
+                    "language": language if _CODE.match(language) else detect_language(transcript),
+                    **({"chosen": True} if _CODE.match(language) else {}),
                     "quality": asdict(quality),
+                    **({"source": source[:80]} if source else {}),
                 }
             )
+            self._save(voice)
+            return self._view(voice)
+
+    def set_transcript(self, voice_id: str, take_id: str, transcript: str) -> dict:
+        """Correct what a take says: the model copies a wrong word into the voice."""
+        with self._lock:
+            voice = self._load(voice_id)
+            take = next((t for t in voice["takes"] if t["id"] == take_id), None)
+            if take is None:
+                raise VoiceError("That take is already gone.")
+            take["transcript"] = transcript.strip()
             self._save(voice)
             return self._view(voice)
 
