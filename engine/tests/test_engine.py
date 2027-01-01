@@ -1,4 +1,5 @@
 import hashlib
+import inspect
 import io
 import json
 import os
@@ -20,7 +21,7 @@ import soundfile as sf
 from vocula import share, service
 from vocula.audio import speech_input
 from vocula.models import SPECS, Engine, drop_stale_partials, split_text
-from vocula.refcache import MAX_ENTRIES, cache_reference_encoding
+from vocula.refcache import EXPECTED, MAX_ENTRIES, cache_reference_encoding
 from vocula.voices import Library, VoiceError, detect_language
 
 
@@ -257,6 +258,13 @@ class ReferenceCacheTest(unittest.TestCase):
 
     def encode(self, padding="right"):
         return self.model._encode_wav(str(self.clip), padding_mode=padding)
+
+    def test_the_installed_library_still_has_the_method_this_wraps(self):
+        # A changed signature turns the cache off without a word, so an upgrade has to fail here.
+        from mlx_audio.tts.models.voxcpm2.voxcpm2 import Model
+
+        parameters = list(inspect.signature(Model._encode_wav).parameters.values())[1:]  # Not self.
+        self.assertEqual([(p.name, p.default) for p in parameters], EXPECTED)
 
     def test_a_clip_is_encoded_once_per_padding(self):
         for _ in range(3):
