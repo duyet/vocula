@@ -36,7 +36,12 @@ enum Language {
     /// Swahili and Tagalog are not recognised, which is why the choice can be changed by hand.
     static func detect(_ text: String, among codes: [String]) -> String? {
         // Chinese, Japanese and Korean say a lot in a few characters.
-        let dense = text.unicodeScalars.contains { $0.value >= 0x3040 }
+        let dense = text.unicodeScalars.contains {
+            switch $0.value {
+            case 0x3040...0x30FF, 0x3400...0x9FFF, 0xAC00...0xD7AF: true  // Kana, Han, Hangul; not emoji.
+            default: false
+            }
+        }
         guard text.count >= (dense ? 3 : 12) else { return nil }
         let recognizer = NLLanguageRecognizer()
         recognizer.languageConstraints = codes.flatMap { code -> [NLLanguage] in

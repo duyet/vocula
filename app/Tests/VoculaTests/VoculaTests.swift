@@ -48,6 +48,13 @@ final class ExportTests: XCTestCase {
     }
 }
 
+final class LanguageTests: XCTestCase {
+    func testAnEmojiDoesNotMakeShortTextEnoughToJudge() {
+        XCTAssertNil(Language.detect("Ok 👍", among: ["en", "vi", "ja"]))
+        XCTAssertEqual(Language.detect("こんにちは", among: ["en", "vi", "ja"]), "ja")
+    }
+}
+
 @MainActor
 final class ModelTests: XCTestCase {
     private func take(language: String, transcript: String) -> Take {
