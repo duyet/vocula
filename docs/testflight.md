@@ -23,15 +23,24 @@ In App Store Connect, open **Users and Access**, **Integrations**, **App Store C
 
 No certificate or `.p12` is needed: Xcode signs with the distribution certificate that Apple manages in the cloud.
 
-### 3. Repository secrets
+### 3. Secrets, in an environment only `main` can use
+
+The key has the Admin role, so it is not a plain repository secret: a workflow on any pushed branch could read one. Create the `testflight` environment first and allow only `main`:
+
+```bash
+gh api -X PUT repos/duyet/vocula/environments/testflight --input - <<'JSON'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+gh api -X POST repos/duyet/vocula/environments/testflight/deployment-branch-policies -f name=main
+```
 
 The team ID is shown under **Membership details** in your developer account.
 
 ```bash
-gh secret set APPLE_TEAM_ID -R duyet/vocula
-gh secret set ASC_KEY_ID -R duyet/vocula
-gh secret set ASC_ISSUER_ID -R duyet/vocula
-gh secret set ASC_KEY_P8 -R duyet/vocula < /path/to/AuthKey_XXXXXXXXXX.p8
+gh secret set APPLE_TEAM_ID -R duyet/vocula --env testflight
+gh secret set ASC_KEY_ID -R duyet/vocula --env testflight
+gh secret set ASC_ISSUER_ID -R duyet/vocula --env testflight
+gh secret set ASC_KEY_P8 -R duyet/vocula --env testflight < /path/to/AuthKey_XXXXXXXXXX.p8
 ```
 
 The first three prompt for the value, which keeps it out of your shell history. `ASC_KEY_P8` is the text of the `.p8` file as it is, not base64.
@@ -82,6 +91,8 @@ On first start the app shows two steps and moves on by itself when both are done
    ```
 
 2. **Allow the data folder.** Press **Choose the folder…**, then **Allow**. The app gets read-only access to `~/Library/Application Support/Vocula` and remembers it.
+
+Checked so far on a locally signed copy: the two first-run steps, loading voices and models, and reading takes from the folder. Not yet checked on a signed build: the folder panel itself, the microphone, new speech, hearing playback, the hot key, Finder and copy-path, starting a download and turning on iPhone access. The table says what each is expected to do.
 
 | In the sandboxed app | |
 |---|---|
