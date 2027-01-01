@@ -79,6 +79,8 @@ jobs:
         run: |
           # A pairing link only carries a plain .local name.
           sudo scutil --set LocalHostName vocula-ci
+          # The simulator's multicast lookup of it stalls on these runners; the hosts file answers at once.
+          printf '127.0.0.1 vocula-ci.local\n::1 vocula-ci.local\n' | sudo tee -a /etc/hosts
 
       - name: Launch the Mac app, which starts the engine
         if: env.DEVICES == 'true'
