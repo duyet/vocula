@@ -1,0 +1,37 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: test
+    runs-on: macos-26
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: Build the Mac app, the iPhone app and the engine
+        run: |
+          export VERSION="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          RELEASE=1 ./app/build.sh
+          ditto -c -k --keepParent app/build/Vocula.app "dist/Vocula-$VERSION-macos-arm64.zip"
+          ./app/build-ios.sh
+          cp app/build/Vocula-unsigned.ipa "dist/Vocula-$VERSION-ios-unsigned.ipa"
+          uv build engine --out-dir dist
+          rm -f dist/.gitignore
+          (cd dist && shasum -a 256 * > SHA256SUMS)
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes

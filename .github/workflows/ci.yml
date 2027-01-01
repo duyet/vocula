@@ -3,18 +3,37 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+
+# Pull requests from strangers run here: read-only, and no secrets.
+permissions:
+  contents: read
+
 jobs:
   engine:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: uv sync --locked
         working-directory: engine
       - run: uv run python -m unittest discover -s tests
         working-directory: engine
-  app:
-    runs-on: macos-15
+
+  mac:
+    runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - run: ./app/build.sh
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: ./app/build-ios.sh
