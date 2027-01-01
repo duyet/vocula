@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .refcache import cache_reference_encoding
 from .voices import VoiceError
 
 MAX_CHUNK_CHARS = 220
@@ -132,6 +133,7 @@ class Engine:
         self.progress: dict | None = None
         self.cancel = threading.Event()
         self._model = None
+        self._references = None  # Encoded cloning clips of the loaded model.
         self._stt = None
 
     @property
@@ -143,9 +145,13 @@ class Engine:
             return
         import mlx.core as mx
 
-        self._model, self.loaded, self._stt = None, None, None
+        self._model, self._references, self.loaded, self._stt = None, None, None, None
         gc.collect()
         mx.clear_cache()
+
+    def forget_references(self) -> None:
+        if self._references is not None:
+            self._references.clear()
 
     def _load(self, spec: Spec):
         if self.loaded == spec.id:
@@ -153,7 +159,7 @@ class Engine:
         from huggingface_hub import snapshot_download
         from mlx_audio.tts.utils import load
 
-        self._model, self.loaded = None, None  # Only one speech model; speech-to-text may stay.
+        self._model, self._references, self.loaded = None, None, None  # Only one speech model; speech-to-text may stay.
         gc.collect()
         self.progress = {"stage": "loading", "model": spec.id}
         try:
@@ -161,6 +167,8 @@ class Engine:
             model = load(snapshot_download(spec.repo, local_files_only=True))
         except Exception:
             model = load(self._download(spec))
+        if spec.build is _voxcpm2:
+            self._references = cache_reference_encoding(model)
         self._model, self.loaded = model, spec.id
         return model
 

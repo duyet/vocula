@@ -209,9 +209,11 @@ def models_view(state: State) -> list[dict]:
     ]
 
 
-def forget_reference(voice_id: str) -> None:
-    """Remove the joined clip, which would otherwise keep deleted audio."""
+def forget_reference(state: State, voice_id: str) -> None:
+    """Remove the joined clip and its encoding, which would otherwise keep deleted audio."""
     (data_dir() / f"reference-{voice_id}.wav").unlink(missing_ok=True)
+    # On the model's thread, after whatever it is speaking now.
+    state.worker.submit(state.engine.forget_references)
 
 
 def route(state: State, method: str, path: str, query: dict, body: bytes):
@@ -259,7 +261,7 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)", path):
         if method == "DELETE":
             library.delete(match[1])
-            forget_reference(match[1])
+            forget_reference(state, match[1])
             return {"ok": True}
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes", path):
         if method == "POST":
@@ -268,7 +270,7 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes/([a-f0-9]{8})", path):
         if method == "DELETE":
             view = library.delete_take(match[1], match[2])
-            forget_reference(match[1])
+            forget_reference(state, match[1])
             return view
     return None
 
