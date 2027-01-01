@@ -18,6 +18,7 @@ Read a line while holding the microphone. Vong keeps your cleanest takes as the 
 ```bash
 cd engine && uv sync
 cd ../app && ./build.sh --install
+cd ..
 ```
 
 The first generation downloads the model (3.2 GB). The app remembers where this checkout's `engine` folder is, so rebuild if you move it.
@@ -25,7 +26,7 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 ## Use
 
 1. **New voice**, then confirm it is your voice or that the speaker agreed.
-2. **Teach.** Hold the microphone, or ⌃⌥R from any app, and read the line in English or Vietnamese. Words light up as they are heard.
+2. **Teach.** Hold the microphone, or ⌃⌥R from any app, and read the line in English or Vietnamese. Words light up as they are heard, where macOS supports on-device recognition for that language.
 3. **Speak.** Type a script and press Return. Each sentence plays as soon as it is ready.
 
 ![Teach screen](docs/teach.png)
@@ -78,8 +79,8 @@ Clone only your own voice, or one whose owner has agreed. Say so when audio is g
 ## Development
 
 ```bash
-cd engine && uv run python -m unittest discover -s tests
-cd app && ./build.sh
+(cd engine && uv run python -m unittest discover -s tests)
+./app/build.sh
 ```
 
 MIT license. Model weights have their own licenses; VoxCPM2 is Apache-2.0.

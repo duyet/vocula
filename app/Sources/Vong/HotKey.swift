@@ -41,6 +41,7 @@ final class RecordPanel {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false  // The point is to show while another app is in front.
         panel.contentView = NSHostingView(rootView: PanelView(model: model))
         panel.center()
         panel.orderFrontRegardless()

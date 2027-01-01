@@ -46,6 +46,7 @@ final class AppModel {
     private var replacing: String?
     private var recordingVoice: String?
     private var take = 0
+    private var finishing = false
 
     var text = ""
     var model = "voxcpm2-8bit"
@@ -125,7 +126,7 @@ final class AppModel {
     }
 
     func startRecording() {
-        guard !recording, selection != nil else { return }
+        guard !recording, !finishing, selection != nil else { return }
         switch Recorder.permission {
         case .notDetermined:
             // Ask now; the next press records.
@@ -138,7 +139,7 @@ final class AppModel {
         default:
             micDenied = false
         }
-        player.stop()
+        stopPlaying()  // Also keeps sentences still being generated out of the microphone.
         heard = ""
         levels = []
         note = nil
@@ -171,8 +172,19 @@ final class AppModel {
         guard recording else { return }
         let seconds = recorder.seconds
         recording = false
-        guard let url = recorder.stop(), let voiceID = recordingVoice else { return }
+        finishing = true
+        Task {
+            // Keep capturing briefly so the last syllable is not cut off at release.
+            try? await Task.sleep(for: .milliseconds(250))
+            save(recorder.stop(), seconds: seconds)
+            finishing = false
+        }
+    }
+
+    private func save(_ url: URL?, seconds: Double) {
+        guard let url, let voiceID = recordingVoice else { return }
         if seconds < 0.8 {
+            try? FileManager.default.removeItem(at: url)
             note = "Hold the button for the whole line."
             return
         }
@@ -180,6 +192,7 @@ final class AppModel {
         let replaced = replacing
         // Read now: the next take overwrites the temporary file.
         let wav = try? Data(contentsOf: url)
+        try? FileManager.default.removeItem(at: url)  // Recordings live only in the voice library.
         Task {
             await run {
                 guard let wav else { throw EngineError("The recording could not be read.") }

@@ -88,7 +88,7 @@ struct TeachView: View {
                     Text("What the model hears").font(Theme.serif(16))
                     Text(reference.isEmpty
                         ? "Nothing yet. Record one line."
-                        : String(format: "%.1f of %.1f clean seconds", seconds, voice.cleanSeconds))
+                        : String(format: "%.1f s of about 12 s used · %.1f clean seconds recorded", seconds, voice.cleanSeconds))
                         .font(.caption).foregroundStyle(Theme.muted)
                 }
                 Spacer()
@@ -103,6 +103,8 @@ struct TeachView: View {
                             .background(Theme.accent.opacity(0.85), in: RoundedRectangle(cornerRadius: 6))
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 6))  // The 12 s to fill.
                 .animation(.snappy, value: voice.reference[model.language])
             }
             .frame(height: 26)
