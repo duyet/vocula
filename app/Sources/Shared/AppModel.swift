@@ -105,6 +105,7 @@ final class AppModel {
     private var replacing: String?
     private var recordingVoice: String?
     private var recordingLine = ""
+    private var recordingLanguage = ""
     private var recordingReplaces: String?
     private var take = 0
     private var finishing = false
@@ -155,6 +156,8 @@ final class AppModel {
     var speechReady: Bool { speechModel?.state == "ready" }
     var needsSpeechModel: Bool { !appleListens && speechModel != nil && !speechReady }
     var dictating: Bool { recording && use == .dictation }
+    /// Released, but the last words are still on their way into the text box.
+    var finishingDictation: Bool { finishing && use == .dictation }
     var textLanguage: String {
         if let spoken, languages.contains(spoken) { return spoken }
         return Language.detect(text, among: languages)
@@ -341,6 +344,7 @@ final class AppModel {
         recordingVoice = selection
         if use == .take { recorderFor = selection }  // The hot key can start one from the drop area.
         recordingLine = line
+        recordingLanguage = language  // The menu is enabled again before the take is read.
         recordingReplaces = replacing
         // A long take would swamp the reference clip, so free speech stops by itself.
         let limit: Double = use == .dictation ? 60 : lines.isEmpty ? 18 : 30
@@ -406,9 +410,10 @@ final class AppModel {
             note = use == .dictation ? "Hold the button while you talk." : "Hold the button for the whole line."
             return
         }
-        if use == .take, !lines.isEmpty {
+        if use == .take, !recordingLine.isEmpty {
             unsent.append(PendingTake(
-                voice: voiceID, wav: wav, transcript: recordingLine, language: language, replaces: recordingReplaces))
+                voice: voiceID, wav: wav, transcript: recordingLine, language: recordingLanguage,
+                replaces: recordingReplaces))
             sendTake()
             return
         }
@@ -427,7 +432,7 @@ final class AppModel {
     /// The words of a finished recording: Apple's if it was listening, else the speech model's.
     /// Without either, the words are left for the person to type. Nil means nobody spoke.
     private func words(of wav: Data) async -> (String, String)? {
-        let chosen = language == Language.auto ? nil : language
+        let chosen = recordingLanguage == Language.auto ? nil : recordingLanguage
         let fallback = chosen ?? Language.device(among: languages)
         if liveWords, !heard.isEmpty, let chosen { return (heard, chosen) }
         guard speechReady else { return (heard, fallback) }
@@ -684,7 +689,7 @@ final class AppModel {
 
     func send() {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !generating, !recording, !request.isEmpty, let voice, voice.ready else { return }
+        guard !generating, !recording, !finishingDictation, !request.isEmpty, let voice, voice.ready else { return }
         let said = textLanguage
         spoken = nil
         generating = true

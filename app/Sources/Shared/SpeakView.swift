@@ -150,11 +150,11 @@ struct SpeakView: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 30)
-                .background(Theme.accent.opacity(!model.generating && (empty || !voice.ready) ? 0.35 : 1), in: Circle())
+                .background(Theme.accent.opacity(!model.generating && (empty || !voice.ready || model.finishingDictation) ? 0.35 : 1), in: Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
-        .disabled(!model.generating && (empty || !voice.ready))
+        .disabled(!model.generating && (empty || !voice.ready || model.finishingDictation))
         .accessibilityLabel(model.generating ? "Stop after this sentence" : "Generate speech")
     }
 }
