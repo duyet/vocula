@@ -49,7 +49,7 @@ targets:
         NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this device.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.ios
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     scheme:
       testTargets: [VoculaUITests]
@@ -93,5 +93,5 @@ targets:
       - target: Vocula
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.ios.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: net.duyet.vocula.uitests
         GENERATE_INFOPLIST_FILE: YES

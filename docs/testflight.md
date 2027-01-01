@@ -1,6 +1,6 @@
 # TestFlight
 
-The `TestFlight` workflow archives the iPhone and iPad app and the Mac app, and uploads both to App Store Connect. It runs only when someone starts it. Both use the bundle id `net.duyet.vocula.ios`, so one app record covers them. The version comes from `MARKETING_VERSION` in `app/project.yml`; the build number is `<run number>.<run attempt>`, so it rises with every run.
+The `TestFlight` workflow archives the iPhone and iPad app and the Mac app, and uploads both to App Store Connect. It runs only when someone starts it. Both use the bundle id `net.duyet.vocula`, so one app record covers them. The version comes from `MARKETING_VERSION` in `app/project.yml`; the build number is `<run number>.<run attempt>`, so it rises with every run.
 
 Without all four secrets the run still archives and checks the apps, says which secrets are missing, and succeeds without uploading.
 
@@ -12,7 +12,7 @@ You need a paid Apple Developer Program membership.
 
 Create it by hand: the App Store Connect API cannot.
 
-1. Register the bundle id `net.duyet.vocula.ios` under [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list), if it is not there yet.
+1. Register the bundle id `net.duyet.vocula` under [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list), if it is not there yet.
 2. In [App Store Connect](https://appstoreconnect.apple.com), choose **Apps**, **+**, **New App**: platforms iOS and macOS, that bundle id, and any SKU such as `vocula-ios`. If the record already exists with iOS only, open it and add the macOS platform.
 
 Another app already uses the name "Vocula", so the record may need a name such as **Vocula Voice**. The name under the icon stays "Vocula".
@@ -68,7 +68,7 @@ External testers need a description of the app. Paste this into **Test Informati
 
 ## The Mac app
 
-Bundle id: `net.duyet.vocula`, the same as the download from GitHub Releases.
+Bundle id: `net.duyet.vocula`, the same as the iPhone and iPad app and the download from GitHub Releases.
 
 **The sandbox that TestFlight requires stops the Mac app from starting the Python engine and from opening your voices without permission, so this build works only when the engine is installed and already running.** The download from GitHub Releases is not sandboxed and still starts the engine itself.
 

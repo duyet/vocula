@@ -25,6 +25,8 @@ CI (`.github/workflows/ci.yml`) runs these on `macos-26` for pull requests and f
 
 ## Standards
 
+All platforms (Mac, iPhone and iPad) share the bundle id `net.duyet.vocula`.
+
 **Engine**
 
 - One service process holds the models. The Mac app and the MCP server both talk to it.

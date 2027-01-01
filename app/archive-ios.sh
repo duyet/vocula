@@ -15,7 +15,7 @@ xcodebuild archive -project Vocula.xcodeproj -scheme Vocula -configuration Relea
 
 app="$archive/Products/Applications/Vocula.app"
 plist() { /usr/libexec/PlistBuddy -c "Print :$1" "$app/Info.plist"; }
-[[ "$(plist CFBundleIdentifier)" == net.duyet.vocula.ios ]]
+[[ "$(plist CFBundleIdentifier)" == net.duyet.vocula ]]
 [[ "$(plist CFBundleVersion)" == "$build" ]]
 [[ "$(plist ITSAppUsesNonExemptEncryption)" == false ]]
 [[ "$(plist UIDeviceFamily:0),$(plist UIDeviceFamily:1)" == 1,2 ]]
