@@ -1,8 +1,17 @@
 name: CI
+# A change to documents only builds nothing. A release calls this workflow, and always runs it.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
   workflow_call:
 
 # Pull requests from strangers run here: read-only, and no secrets.
@@ -15,28 +24,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  engine:
+  # One job for the engine and both apps. A free account runs five macOS jobs at a time, and each
+  # waits for its own runner, which costs more than the few minutes of running them in a row.
+  # Each check has `!cancelled()`, so one failure does not hide the result of the others.
+  check:
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
-      - run: uv sync --locked
-        working-directory: engine
-      - run: uv run python -m unittest discover -s tests
-        working-directory: engine
 
-  mac:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: ./app/build.sh
+      - name: Build the Mac app
+        run: ./app/build.sh
+
       # The sandboxed build that TestFlight would get.
-      - run: ./app/archive-mac.sh 1
+      - name: Archive the Mac app
+        id: mac_archive
+        if: ${{ !cancelled() }}
+        run: ./app/archive-mac.sh 1
+
       - name: Launch the sandboxed app
+        if: ${{ !cancelled() && steps.mac_archive.outcome == 'success' }}
         run: |
           open app/build/VoculaMac.xcarchive/Products/Applications/Vocula.app
           sleep 20
@@ -44,6 +53,9 @@ jobs:
           # macOS makes this folder only for an app it runs in the sandbox.
           test -d "$HOME/Library/Containers/net.duyet.vocula" || { echo "::error::The app runs outside the sandbox"; exit 1; }
           screencapture -x mac-sandboxed.png || echo "::warning::no picture of the screen"
+          # Gives its memory back to the builds that follow.
+          pkill -x Vocula
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
@@ -51,12 +63,21 @@ jobs:
           path: mac-sandboxed.png
           if-no-files-found: warn
 
-  ios:
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - run: ./app/build-ios.sh
+      - name: Build the iPhone app
+        if: ${{ !cancelled() }}
+        run: ./app/build-ios.sh
+
       # The archive TestFlight would get, so a broken one shows up before a release.
-      - run: ./app/archive-ios.sh 1
+      - name: Archive the iPhone app
+        if: ${{ !cancelled() }}
+        run: ./app/archive-ios.sh 1
+
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        if: ${{ !cancelled() }}
+
+      - name: Test the engine
+        if: ${{ !cancelled() }}
+        run: |
+          uv sync --locked
+          uv run python -m unittest discover -s tests
+        working-directory: engine
