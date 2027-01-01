@@ -1,0 +1,55 @@
+/// Which takes the model hears: `pick_takes` of engine/src/vocula/voices.py.
+namespace vocula_core
+
+pub const TAKE_USABLE: u8 = 1
+pub const TAKE_IN_LANGUAGE: u8 = 2
+pub const TAKE_TRANSCRIBED: u8 = 4
+
+/// Target language first, transcribed first, best score first. The sort keeps equal takes in order.
+priv fn rank(flags: u8, score: i32) -> i64 {
+    let language: i64 = if flags & TAKE_IN_LANGUAGE != 0 { 0 } else { 2 }
+    let transcript: i64 = if flags & TAKE_TRANSCRIBED != 0 { 0 } else { 1 }
+    (language + transcript) * 10_000_000_000 - score.to_i64()
+}
+
+priv fn choose(seconds: [f64], scores: [i32], flags: [u8], most: f64, target: f64) -> Vec<u64> {
+    let usable: Vec<u64> = []
+    for i in 0..seconds.len() {
+        if flags[i] & TAKE_USABLE != 0 { usable.push(i) }
+    }
+    // A stable insertion sort: a voice has a few dozen takes.
+    for i in 1..usable.len() {
+        let j = i
+        loop {
+            if j == 0 { break }
+            let a = usable[j - 1]
+            let b = usable[j]
+            if rank(flags[a], scores[a]) <= rank(flags[b], scores[b]) { break }
+            usable[j - 1] = b
+            usable[j] = a
+            j -= 1
+        }
+    }
+    let chosen: Vec<u64> = []
+    let total: f64 = 0.0
+    for index in usable {
+        let length = seconds[index]
+        if chosen.len() > 0 && total + length > most { continue }
+        chosen.push(index)
+        total += length
+        if total >= target { break }
+    }
+    chosen
+}
+
+/// Writes the positions of the chosen takes to `out`, as much as fits. Returns how many there
+/// are, or 0 when the three lists differ in length.
+@export("vc_pick_takes")
+pub fn pick_takes(seconds: [f64], scores: [i32], flags: [u8], most: f64, target: f64, mut out: [u64]) -> u64 {
+    if scores.len() != seconds.len() || flags.len() != seconds.len() { return 0 }
+    let chosen = choose(seconds, scores, flags, most, target)
+    for i in 0..chosen.len() {
+        if i < out.len() { out[i] = chosen[i] }
+    }
+    chosen.len()
+}

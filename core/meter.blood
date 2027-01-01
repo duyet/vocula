@@ -1,0 +1,81 @@
+/// The numbers behind the app's drawings, and the take it sends while still recording.
+namespace vocula_core
+
+/// A level from 0 to 1 for each `window` samples: the bars that move while the microphone is open.
+@export("vc_levels")
+pub fn levels(samples: [f32], window: u64, mut out: [f32]) -> u64 {
+    if window == 0 { return 0 }
+    let count = (samples.len() + window - 1) / window
+    for slot in 0..count {
+        if slot >= out.len() { break }
+        let start = slot * window
+        let end = if start + window > samples.len() { samples.len() } else { start + window }
+        let total: f32 = 0.0
+        for i in start..end { total += samples[i] * samples[i] }
+        let mean = total / (end - start).to_f32()
+        let floor: f32 = 1e-10
+        let decibels = 10.0f32 * std.f32.log10(if floor > mean { floor } else { mean })
+        let shown = (decibels + 55.0f32) / 45.0f32
+        let capped = if shown < 1.0f32 { shown } else { 1.0f32 }
+        out[slot] = if capped >= 0.0f32 { capped } else { 0.0f32 }
+    }
+    count
+}
+
+/// The loudest sample in each of `out.len()` equal slices, for drawing a clip.
+@export("vc_peaks")
+pub fn peaks(samples: [f32], mut out: [f32]) {
+    let length = samples.len()
+    let count = out.len()
+    if length == 0 || count == 0 { return }
+    let size = if length / count < 1 { 1 } else { length / count }
+    for slot in 0..count {
+        let start = if slot * size < length - 1 { slot * size } else { length - 1 }
+        let end = if start + size < length { start + size } else { length }
+        let loudest: f32 = 0.0
+        for i in start..end {
+            let size_of = std.f32.abs(samples[i])
+            if size_of >= loudest { loudest = size_of }
+        }
+        out[slot] = if loudest < 1.0f32 { loudest } else { 1.0f32 }
+    }
+}
+
+priv fn put(mut out: [u8], at: u64, value: u32, width: u64) {
+    let rest = value
+    for i in 0..width {
+        out[at + i] = (rest % 256).to_u8()
+        rest /= 256
+    }
+}
+
+/// A mono 16 bit WAV file of `samples`. Returns the file's length, and writes nothing unless `out`
+/// is at least that long, or 0 when the samples are too many for the format.
+@export("vc_wav")
+pub fn wav(samples: [f32], rate: u32, mut out: [u8]) -> u64 {
+    if samples.len() > 1_000_000_000 || rate > 1_000_000_000 { return 0 }
+    let bytes = samples.len() * 2
+    let total = 44 + bytes
+    if out.len() < total { return total }
+    let head = "RIFF....WAVEfmt ....................data...."
+    for i in 0..44u64 { out[i] = head.byte(i) }
+    put(mut out, 4, (36 + bytes).to_u32(), 4)
+    put(mut out, 16, 16, 4)
+    put(mut out, 20, 1, 2)
+    put(mut out, 22, 1, 2)
+    put(mut out, 24, rate, 4)
+    put(mut out, 28, rate * 2, 4)
+    put(mut out, 32, 2, 2)
+    put(mut out, 34, 16, 2)
+    put(mut out, 40, bytes.to_u32(), 4)
+    for i in 0..samples.len() {
+        let x = samples[i]
+        let low = if x < 1.0f32 { x } else { 1.0f32 }
+        let clamped = if low >= -1.0f32 { low } else { -1.0f32 }
+        let value = (clamped * 32767.0f32).to_i32()
+        let raw = (if value < 0 { value + 65536 } else { value }).to_u32()
+        out[44 + 2 * i] = (raw % 256).to_u8()
+        out[44 + 2 * i + 1] = (raw / 256).to_u8()
+    }
+    total
+}

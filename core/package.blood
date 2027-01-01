@@ -1,0 +1,4 @@
+Package {
+    name: "vocula_core"
+    ffi: Ffi { symbols: ["vc_*"] }
+}

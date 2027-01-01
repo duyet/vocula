@@ -7,3 +7,5 @@ app/build/
 *.wav
 token
 app/*.xcodeproj
+core/build/
+core/.toolchain/

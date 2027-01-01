@@ -1,0 +1,150 @@
+/// Text rules: sentence chunking from engine/src/vocula/models.py and the language guess from
+/// engine/src/vocula/voices.py. Text crosses as UTF-8 bytes.
+namespace vocula_core
+
+/// What Python's `str.isspace` calls a space.
+priv fn is_space(c: u32) -> bool {
+    (c >= 9 && c <= 13) || (c >= 28 && c <= 32) || c == 133 || c == 160 || c == 5760
+        || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288
+}
+
+/// A mark that ends a sentence: . ! ? and their full width and ellipsis forms.
+priv fn ends_sentence(c: u32) -> bool {
+    c == 46 || c == 33 || c == 63 || c == 8230 || c == 12290 || c == 65281 || c == 65311
+}
+
+/// A piece of the text: where its bytes are, and how many characters it has.
+@derive(Copy)
+priv struct Span {
+    start: u64
+    end: u64
+    chars: u64
+}
+
+/// The character at byte `i`, and its width in bytes. The text is already known to be UTF-8.
+priv fn decode(text: [u8], i: u64) -> (u32, u64) {
+    let first = text[i].to_u32()
+    if first < 128 { return (first, 1) }
+    let width: u64 = if first >= 240 { 4 } else if first >= 224 { 3 } else { 2 }
+    let point = first % (if width == 4 { 8 } else if width == 3 { 16 } else { 32 })
+    for k in 1..width { point = point * 64 + text[i + k].to_u32() % 64 }
+    (point, width)
+}
+
+/// The sentences of one paragraph: split on space that follows a closing mark, ends trimmed.
+priv fn sentences(text: [u8], from: u64, to: u64) -> Vec<Span> {
+    let found: Vec<Span> = []
+    let start = from
+    let end = from
+    let chars: u64 = 0
+    let trailing: u64 = 0
+    let previous: u32 = 0
+    let skipping = true
+    let i = from
+    loop {
+        if i >= to { break }
+        let (c, width) = decode(text, i)
+        if is_space(c) {
+            if skipping {
+                // Space before a sentence belongs to none.
+            } else if ends_sentence(previous) {
+                found.push(Span { start, end, chars: chars - trailing })
+                skipping = true
+            } else {
+                chars += 1
+                trailing += 1
+            }
+        } else {
+            if skipping {
+                skipping = false
+                start = i
+                chars = 0
+            }
+            chars += 1
+            trailing = 0
+            end = i + width
+        }
+        previous = c
+        i += width
+    }
+    if !skipping { found.push(Span { start, end, chars: chars - trailing }) }
+    found
+}
+
+/// Break text at sentence ends into chunks of at most `limit` characters, one to a line of the
+/// result. With `lead`, the first sentence stays on its own.
+priv fn chunk(text: [u8], limit: u64, lead: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let chunks: u64 = 0
+    let from: u64 = 0
+    for i in 0..text.len() + 1 {
+        if i < text.len() && text[i] != 10 { continue }
+        let current: u64 = 0
+        for sentence in sentences(text, from, i) {
+            let first = lead && chunks == 0
+            if current > 0 && (first || current + sentence.chars + 1 > limit) {
+                chunks += 1
+                current = 0
+            }
+            if current == 0 {
+                if out.len() > 0 { out.push(10) }
+                current = sentence.chars
+            } else {
+                out.push(32)
+                current += sentence.chars + 1
+            }
+            out.push_bytes(text[sentence.start..sentence.end])
+        }
+        if current > 0 { chunks += 1 }
+        from = i + 1
+    }
+    out
+}
+
+priv fn valid_utf8(text: [u8]) -> bool {
+    std.bytes.validate_utf8(text) catch { std.Malformed { .. } => return false }
+    true
+}
+
+/// Writes the chunks, one to a line, to `out`, as much as fits. Returns the whole length in
+/// bytes, or -1 when the text is not UTF-8.
+@export("vc_split_text")
+pub fn split_text(text: [u8], limit: u64, lead: bool, mut out: [u8]) -> i64 {
+    if !valid_utf8(text) { return -1 }
+    let chunks = chunk(text, limit, lead)
+    let _ = std.slice.copy_bytes(mut out, chunks)
+    chunks.len().to_i64()
+}
+
+priv fn script_of(text: [u8]) -> u64 {
+    let best: u64 = SCRIPT_CODES.len() / 2
+    let i: u64 = 0
+    loop {
+        if i >= text.len() { break }
+        let (c, width) = decode(text, i)
+        for r in 0..SCRIPT_RANGES {
+            if c >= RANGE_LOW[r] && c <= RANGE_HIGH[r] {
+                let script = RANGE_SCRIPT[r].to_u64()
+                if script < best { best = script }
+            }
+        }
+        i += width
+    }
+    best
+}
+
+/// Writes the two letter code of the script `text` is written in to `out`, `en` when no script
+/// stands out. False when the text is not UTF-8 or `out` is too short.
+@export("vc_detect_language")
+pub fn detect_language(text: [u8], mut out: [u8]) -> bool {
+    if out.len() < 2 || !valid_utf8(text) { return false }
+    let script = script_of(text)
+    if script * 2 >= SCRIPT_CODES.len() {
+        out[0] = 'e'
+        out[1] = 'n'
+    } else {
+        out[0] = SCRIPT_CODES.byte(script * 2)
+        out[1] = SCRIPT_CODES.byte(script * 2 + 1)
+    }
+    true
+}

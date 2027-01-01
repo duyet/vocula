@@ -1,0 +1,237 @@
+/// The app's logic that is plain computation, shared by the engine and the Mac app through C.
+///
+/// Audio measurements: the same rules as engine/src/vocula/audio.py, value for value. The
+/// arithmetic widths and the order of the sums follow numpy, so that a take scores the same here.
+namespace vocula_core
+
+priv const FRAME_SECONDS: f64 = 0.03
+priv const PAD_SECONDS: f64 = 0.15
+
+/// Why a take is not good enough to clone from. The caller owns the words shown for each.
+pub const ISSUE_NONE: i32 = 0
+pub const ISSUE_TOO_QUIET: i32 = 1
+pub const ISSUE_CLIPPING: i32 = 2
+pub const ISSUE_TOO_SHORT: i32 = 3
+pub const ISSUE_NOISE: i32 = 4
+
+/// A take's measurements, not yet rounded for display.
+@repr(C) @derive(Copy)
+pub struct Quality {
+    pub seconds: f64
+    pub level_db: f64
+    pub snr_db: f64
+    pub clipped: f64
+    pub score: i32
+    pub issue: i32
+}
+
+/// numpy's pairwise sum of squares, so that a frame's mean matches it to the last bit.
+priv fn sum_squares(x: [f32]) -> f32 {
+    let n = x.len()
+    if n < 8 {
+        let total: f32 = 0.0
+        for i in 0..n { total += x[i] * x[i] }
+        total
+    } else if n <= 128 {
+        let r0 = x[0] * x[0]
+        let r1 = x[1] * x[1]
+        let r2 = x[2] * x[2]
+        let r3 = x[3] * x[3]
+        let r4 = x[4] * x[4]
+        let r5 = x[5] * x[5]
+        let r6 = x[6] * x[6]
+        let r7 = x[7] * x[7]
+        let end = n - n % 8
+        loop (i: u64 = 8) {
+            if i >= end { break }
+            r0 += x[i] * x[i]
+            r1 += x[i + 1] * x[i + 1]
+            r2 += x[i + 2] * x[i + 2]
+            r3 += x[i + 3] * x[i + 3]
+            r4 += x[i + 4] * x[i + 4]
+            r5 += x[i + 5] * x[i + 5]
+            r6 += x[i + 6] * x[i + 6]
+            r7 += x[i + 7] * x[i + 7]
+            continue(i + 8)
+        }
+        let total = ((r0 + r1) + (r2 + r3)) + ((r4 + r5) + (r6 + r7))
+        for i in end..n { total += x[i] * x[i] }
+        total
+    } else {
+        let half = n / 2
+        let cut = half - half % 8
+        sum_squares(x[0..cut]) + sum_squares(x[cut..n])
+    }
+}
+
+priv fn frame_size(rate: u32) -> u64 {
+    let size = (rate.to_f64() * FRAME_SECONDS).to_u64()
+    if size < 1 { 1 } else { size }
+}
+
+/// The loudness of each whole frame in decibels, or one silent frame when there is none.
+priv fn frame_db(samples: [f32], rate: u32) -> Vec<f32> {
+    let size = frame_size(rate)
+    let count = samples.len() / size
+    if count == 0 { return [-120.0f32] }
+    let db = Vec.with_capacity<f32>(count)
+    let width = size.to_f32()
+    for i in 0..count {
+        let frame = samples[i * size..(i + 1) * size]
+        let rms = std.f32.sqrt(sum_squares(frame) / width)
+        let floor: f32 = 1e-6
+        let heard = if floor > rms { floor } else { rms }
+        db.push(20.0f32 * std.f32.log10(heard))
+    }
+    db
+}
+
+/// `values` in rising order, and whether any of them is not a number.
+priv fn ordered(values: [f32]) -> (Vec<f32>, bool) {
+    let sorted = values.to_vec()
+    let unordered = false
+    for i in 0..sorted.len() {
+        if sorted[i] != sorted[i] { unordered = true }
+    }
+    if !unordered {
+        sorted.sort_unstable_by({ a, b =>
+            if a < b { std.Ordering.Less } else if a > b { std.Ordering.Greater } else { std.Ordering.Equal }
+        })
+    }
+    (sorted, unordered)
+}
+
+/// numpy's linear percentile of values already ordered.
+priv fn percentile(sorted: (Vec<f32>, bool), q: f64) -> f32 {
+    if sorted.1 { return std.f32.NAN }
+    let last = sorted.0.len() - 1
+    let position = last.to_f64() * (q / 100.0)
+    let low = position.to_u64()
+    let high = if low + 1 > last { last } else { low + 1 }
+    let gamma = position - low.to_f64()
+    let a = sorted.0[low]
+    let b = sorted.0[high]
+    if gamma < 0.5 {
+        a + (b - a) * gamma.to_f32()
+    } else {
+        b - (b - a) * (1.0 - gamma).to_f32()
+    }
+}
+
+/// Where the speech starts and ends: the silence either side cut, a short pad kept.
+priv fn speech_bounds(length: u64, db: [f32], p95: f32, rate: u32) -> (u64, u64) {
+    let below = p95 - 30.0f32
+    let threshold = if -55.0f32 > below { -55.0f32 } else { below }
+    let first: u64 = db.len()
+    let last: u64 = 0
+    for i in 0..db.len() {
+        if db[i] > threshold {
+            if first == db.len() { first = i }
+            last = i
+        }
+    }
+    if first == db.len() { return (0, length) }
+    let size = (rate.to_f64() * FRAME_SECONDS).to_u64()
+    let pad = (rate.to_f64() * PAD_SECONDS).to_u64()
+    let begin = if first * size > pad { first * size - pad } else { 0 }
+    let stop = (last + 1) * size + pad
+    (begin, if stop > length { length } else { stop })
+}
+
+priv fn take_bounds(samples: [f32], rate: u32) -> (u64, u64) {
+    let db = frame_db(samples, rate)
+    let sorted = ordered(db)
+    speech_bounds(samples.len(), db, percentile(sorted, 95.0), rate)
+}
+
+priv fn positive(x: f64) -> f64 { if x > 0.0 { x } else { 0.0 } }
+
+priv fn score_take(samples: [f32], rate: u32) -> Quality {
+    let db = frame_db(samples, rate)
+    let sorted = ordered(db)
+    let level = percentile(sorted, 90.0).to_f64()
+    let snr = level - percentile(sorted, 5.0).to_f64()
+    let over: u64 = 0
+    for i in 0..samples.len() {
+        if std.f32.abs(samples[i]) > 0.99f32 { over += 1 }
+    }
+    let clipped = if samples.len() == 0 { 0.0 } else { over.to_f64() / samples.len().to_f64() }
+    let (begin, stop) = speech_bounds(samples.len(), db, percentile(sorted, 95.0), rate)
+    let seconds = (stop - begin).to_f64() / rate.to_f64()
+
+    let issue = ISSUE_NONE
+    let score: i64 = 100
+    if level < -42.0 {
+        issue = ISSUE_TOO_QUIET
+        score -= 60
+    } else if clipped > 0.001 {
+        issue = ISSUE_CLIPPING
+        score -= 50
+    } else if seconds < 2.0 {
+        issue = ISSUE_TOO_SHORT
+        score -= 60
+    } else if snr < 20.0 {
+        issue = ISSUE_NOISE
+        score -= 40
+    }
+    score -= (positive(40.0 - snr) * 0.5).to_i64()
+    score -= (positive(4.0 - seconds) * 5.0 + positive(seconds - 15.0) * 2.0).to_i64()
+    let shown: i64 = if score < 0 { 0 } else if score > 100 { 100 } else { score }
+    Quality { seconds, level_db: level, snr_db: snr, clipped, score: shown.to_i32(), issue }
+}
+
+/// Measure a raw take. False, and `out` untouched, when the rate is zero.
+@export("vc_measure")
+pub fn measure(samples: [f32], rate: u32, mut out: Quality) -> bool {
+    if rate == 0 { return false }
+    out = score_take(samples, rate)
+    true
+}
+
+/// The part of `samples` that holds the speech, as `start` and `end` sample positions.
+@export("vc_trim_bounds")
+pub fn trim_bounds(samples: [f32], rate: u32, mut start: u64, mut end: u64) {
+    let (begin, stop) = take_bounds(samples, rate)
+    start = begin
+    end = stop
+}
+
+/// Whether anybody spoke: the 95th percentile of loudness is at least -45 dB.
+@export("vc_speech_present")
+pub fn speech_present(samples: [f32], rate: u32) -> bool {
+    !(percentile(ordered(frame_db(samples, rate)), 95.0) < -45.0f32)
+}
+
+/// Writes the frame loudness to `out`, as much as fits. Returns how many frames there are.
+@export("vc_frame_db")
+pub fn frames(samples: [f32], rate: u32, mut out: [f32]) -> u64 {
+    let db = frame_db(samples, rate)
+    for i in 0..db.len() {
+        if i < out.len() { out[i] = db[i] }
+    }
+    db.len()
+}
+
+/// Straight line resampling, as `np.interp` over `np.arange(0, length, from / to)` does it.
+priv fn interpolate(samples: [f32], position: f64) -> f64 {
+    let last = samples.len() - 1
+    let j = position.to_u64()
+    if j >= last { return samples[last].to_f64() }
+    let here = samples[j].to_f64()
+    if position == j.to_f64() { return here }
+    (samples[j + 1].to_f64() - here) * (position - j.to_f64()) + here
+}
+
+/// Writes `samples`, recorded at `from` hertz, at `to` hertz to `out`, as much as fits. Returns
+/// how many samples there are at the new rate, or 0 when a rate is zero.
+@export("vc_resample")
+pub fn resample(samples: [f32], from: u32, to: u32, mut out: [f32]) -> u64 {
+    if from == 0 || to == 0 || samples.len() == 0 { return 0 }
+    let step = from.to_f64() / to.to_f64()
+    let length = std.f64.ceil(samples.len().to_f64() / step).to_u64()
+    for i in 0..length {
+        if i >= out.len() { break }
+        out[i] = interpolate(samples, i.to_f64() * step).to_f32()
+    }
+    length
+}
