@@ -177,10 +177,12 @@ struct TeachView: View {
                 .textFieldStyle(.roundedBorder)
                 .font(Theme.serif(18))
                 .lineLimit(2...6)
+                .disabled(model.transcribing)
                 HStack {
                     LanguageMenu(languages: model.languages, selected: pending.language) { code in
                         Task { await model.relisten(in: code) }
                     }
+                    .disabled(model.transcribing)  // One request at a time, so no older answer lands last.
                     Spacer()
                     Button("Discard") { model.pending = nil }.linkStyle()
                     Button("Save take") { model.savePending() }

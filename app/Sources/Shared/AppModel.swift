@@ -456,13 +456,21 @@ final class AppModel {
     func relisten(in code: String) async {
         guard var take = pending else { return }
         take.language = code
+        // Words heard in the other language must never be saved under this one.
+        if speechReady { take.text = "" }
         pending = take
+        note = nil
         guard speechReady else { return }
         transcribing = true
         defer { transcribing = false }
         await run {
             let result = try await engine.transcribe(wav: take.wav, language: code, model: model)
-            if !result.busy, !result.text.isEmpty, pending?.wav == take.wav { pending?.text = result.text }
+            guard pending?.wav == take.wav else { return }
+            if result.busy || result.text.isEmpty {
+                note = "No words in \(Language.name(code)) yet. Type them, or choose the language again."
+            } else {
+                pending?.text = result.text
+            }
         }
     }
 
