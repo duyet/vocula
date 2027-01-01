@@ -4,10 +4,16 @@ struct RootView: View {
     @Bindable var model: AppModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            sidebar.frame(width: 224).background(Theme.sidebar)
-            Rectangle().fill(Theme.line).frame(width: 1)
-            main.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
+        Group {
+            if let setup = model.setup {
+                SetupView(model: model, setup: setup)
+            } else {
+                HStack(spacing: 0) {
+                    sidebar.frame(width: 224).background(Theme.sidebar)
+                    Rectangle().fill(Theme.line).frame(width: 1)
+                    main.frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.background)
+                }
+            }
         }
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)

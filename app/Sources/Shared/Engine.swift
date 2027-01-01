@@ -51,7 +51,13 @@ struct EngineError: LocalizedError {
 struct Engine {
     private static let environment = ProcessInfo.processInfo.environment
     static let port = environment["VOCULA_PORT"] ?? "47821"
-    static let home: URL = environment["VOCULA_HOME"].map { URL(fileURLWithPath: $0) }
+    static var home: URL {
+        #if os(macOS)
+        if let granted = DataFolder.granted { return granted }
+        #endif
+        return usualHome
+    }
+    private static let usualHome: URL = environment["VOCULA_HOME"].map { URL(fileURLWithPath: $0) }
         ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Vocula")
 
@@ -87,14 +93,23 @@ struct Engine {
     static let installCommand =
         "uv tool install --python 3.12 \"git+https://github.com/duyet/vocula#subdirectory=engine\""
 
+    /// What the person runs when the sandbox keeps the app from starting the engine.
+    static let startCommand = "~/.local/bin/vocula-service"
+
     static var mcpCommand: String {
-        "claude mcp add --scope user vocula -- '\(program("vocula-mcp") ?? "\(folder)/.venv/bin/vocula-mcp")'"
+        if DataFolder.sandboxed {  // It cannot look for the program, so assume a release install.
+            return "claude mcp add --scope user vocula -- '\(DataFolder.userHome)/.local/bin/vocula-mcp'"
+        }
+        return "claude mcp add --scope user vocula -- '\(program("vocula-mcp") ?? "\(folder)/.venv/bin/vocula-mcp")'"
     }
     #endif
 
     func start() async throws {
         #if os(macOS)
         if (try? await health()) != nil { return }
+        if DataFolder.sandboxed {
+            throw EngineError("The engine is not running. In Terminal, run: \(Self.startCommand)")
+        }
         guard let executable = Self.program("vocula-service").map(URL.init(fileURLWithPath:)) else {
             throw EngineError("The engine is not installed. In Terminal, run: \(Self.installCommand)")
         }
@@ -119,6 +134,24 @@ struct Engine {
         _ = try await health()  // The Mac runs the engine; all the phone can do is reach it.
         #endif
     }
+
+    #if os(macOS)
+    /// What is missing before a sandboxed app can work; nil when nothing is, or outside the sandbox.
+    func missingSetup() async -> Setup? {
+        guard DataFolder.sandboxed else { return nil }
+        let folder = DataFolder.open()
+        do {
+            _ = try await health()
+            return nil
+        } catch is URLError {
+            return Setup(running: false, folder: folder, problem: DataFolder.problem)
+        } catch {
+            // It answered, but refused the token, or there was none to send.
+            let other = "The running engine uses another data folder. Choose that one."
+            return Setup(running: true, folder: false, problem: folder ? other : DataFolder.problem)
+        }
+    }
+    #endif
 
     func health() async throws -> Health { try await send("GET", "/health", timeout: 10) }
     func voices() async throws -> [Voice] { try await send("GET", "/voices") }

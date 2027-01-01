@@ -90,6 +90,8 @@ final class AppModel {
     private var engine = Engine()
     var showingPhoneAccess = false
     var sharing: Sharing?
+    /// Set while the sandboxed app waits for the engine or its data folder.
+    var setup: Setup?
     #else
     private var engine = Engine(pairing: Pairing.saved)
     var pairing = Pairing.saved
@@ -177,6 +179,9 @@ final class AppModel {
         guard pairing != nil else { return }
         unreachable = false
         unpaired = false
+        #else
+        setup = await engine.missingSetup()
+        if setup != nil { return }
         #endif
         await run {
             try await engine.start()
@@ -585,6 +590,11 @@ final class AppModel {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(Engine.mcpCommand, forType: .string)
         note = "Copied. Paste it into a terminal."
+    }
+
+    func chooseDataFolder() {
+        DataFolder.choose()
+        Task { await load() }
     }
 
     func showPhoneAccess() async {
