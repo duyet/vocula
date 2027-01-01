@@ -168,7 +168,6 @@ final class AppModel {
         heard = ""
         heardLanguage = nil
         replacing = nil
-        pending = nil
         note = nil
         refreshListening()
     }
@@ -495,12 +494,17 @@ final class AppModel {
             if let issue = added.quality.issue {
                 note = "Saved but not used. \(issue)"
             } else {
-                var kept = false  // The old take, if removing it fails.
-                if let replaced, updated.takes.contains(where: { $0.id == replaced }) {
-                    do {
-                        updated = try await engine.deleteTake(voice: voiceID, take: replaced)
-                    } catch {
-                        kept = true
+                var kept: String?  // Why the old take is still there, if it is.
+                if let replaced, let old = updated.takes.first(where: { $0.id == replaced }) {
+                    if old.language != added.language {
+                        // A take in one language must not be lost to one in another.
+                        kept = "Saved. The \(Language.name(old.language)) take was kept, as this one is \(Language.name(added.language))."
+                    } else {
+                        do {
+                            updated = try await engine.deleteTake(voice: voiceID, take: replaced)
+                        } catch {
+                            kept = "Saved. The old take could not be removed, so delete it in the list."
+                        }
                     }
                 }
                 if replacing == replaced { replacing = nil }
@@ -509,7 +513,7 @@ final class AppModel {
                 #if os(iOS)
                 if demo { note = "Saved on this device." }
                 #endif
-                if kept { note = "Saved. The old take could not be removed, so delete it in the list." }
+                if let kept { note = kept }
                 // Not if another line or redo was chosen meanwhile.
                 if !lines.isEmpty && line == transcript && replacing == nil {
                     lineIndex = (lineIndex + 1) % lines.count
@@ -597,7 +601,13 @@ final class AppModel {
 
     /// Load a take's line again; the old take is removed once a clean new one arrives.
     func redo(_ take: Take) {
-        if languages.contains(take.language) { choose(language: take.language) }
+        guard languages.contains(take.language) else {
+            replacing = nil
+            let name = selectedModel?.label ?? "This model"
+            note = "\(name) cannot speak \(Language.name(take.language)). Choose another model to record it again."
+            return
+        }
+        choose(language: take.language)
         if let index = lines.firstIndex(of: take.transcript) {
             lineIndex = index
         } else if !lines.isEmpty {

@@ -64,6 +64,23 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(model.lineIndex, 0)
     }
 
+    func testALanguageChangeKeepsATakeWaitingForItsWords() {
+        let model = AppModel()
+        model.pending = Pending(voice: "v", wav: Data(), text: "hello", language: "en", replaces: nil)
+        model.choose(language: "vi")
+        XCTAssertEqual(model.pending?.text, "hello")
+        model.choose(language: "en")
+    }
+
+    func testRedoRefusesALanguageTheModelCannotSpeak() {
+        let model = AppModel()
+        model.selection = "v"
+        model.choose(language: "auto")  // Free speech would take a replacement in any language.
+        model.redo(take(language: "fr", transcript: "Bonjour"))  // No models: English and Vietnamese.
+        XCTAssertNil(model.recorderFor)
+        model.choose(language: "en")
+    }
+
     func testHeardWordsLightUpInOrder() {
         let model = AppModel()
         model.heard = "the quiet river"
