@@ -371,6 +371,19 @@ class SpeechInputTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 speech_input(data.getvalue())
 
+    def test_stored_audio_is_refused_before_it_can_swamp_the_engine(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Library(Path(tmp))
+            voice = library.create("Me", consent=True)["id"]
+            # Tiny files that stand for much more: compressed, or with a rate no microphone has.
+            for rate, kind in ((48000, "FLAC"), (1, "WAV"), (10_000_000, "WAV")):
+                data = io.BytesIO()
+                sf.write(data, np.zeros(100, dtype="float32"), rate, format=kind)
+                for add in (library.add_take, library.add_upload):
+                    with self.subTest(rate=rate, kind=kind, add=add.__name__):
+                        with self.assertRaisesRegex(VoiceError, "not readable WAV"):
+                            add(voice, data.getvalue())
+
 
 class LanguageTest(unittest.TestCase):
     def test_french_is_not_mistaken_for_vietnamese(self):

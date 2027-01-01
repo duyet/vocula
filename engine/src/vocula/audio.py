@@ -13,6 +13,14 @@ MAX_SPEECH_SECONDS = 75
 SPLIT_SECONDS = 10.0
 SPLIT_MAX_SECONDS = 12.0
 SPLIT_PAUSE_SECONDS = 0.3
+# What microphones record at. Outside it, a small file could be resampled into billions of samples.
+MIN_RATE, MAX_RATE = 8000, 384_000
+# Only WAV: a compressed file of a few MB can decode to gigabytes.
+WAV_FORMATS = ("WAV", "WAVEX", "RF64")
+
+
+class TooLong(ValueError):
+    pass
 
 
 @dataclass
@@ -25,9 +33,17 @@ class Quality:
     issue: str | None
 
 
-def read_wav(data: bytes) -> tuple[np.ndarray, int]:
-    """Decode a WAV file to mono float32."""
-    samples, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
+def read_wav(data: bytes, max_seconds: int) -> tuple[np.ndarray, int]:
+    """Decode a WAV file to mono float32, refusing it from its header before decoding."""
+    with sf.SoundFile(io.BytesIO(data)) as file:
+        rate = file.samplerate
+        if file.format not in WAV_FORMATS:
+            raise ValueError(f"It is {file.format}, not WAV.")
+        if not MIN_RATE <= rate <= MAX_RATE:
+            raise ValueError(f"Record at {MIN_RATE} to {MAX_RATE} Hz, not {rate} Hz.")
+        if file.frames > max_seconds * rate:
+            raise TooLong(f"Send at most {max_seconds} seconds of audio.")
+        samples = file.read(dtype="float32", always_2d=True)
     return samples.mean(axis=1), rate
 
 
@@ -43,10 +59,7 @@ def _frame_db(samples: np.ndarray, rate: int) -> np.ndarray:
 
 def speech_input(data: bytes) -> np.ndarray | None:
     """A WAV as 16 kHz mono for speech-to-text, or None when nobody spoke."""
-    samples, rate = read_wav(data)
-    # A tiny stated rate would turn a small file into billions of samples when resampled.
-    if rate < 8000 or len(samples) / rate > MAX_SPEECH_SECONDS:
-        raise ValueError(f"Send at most {MAX_SPEECH_SECONDS} seconds of audio at 8 kHz or more.")
+    samples, rate = read_wav(data, MAX_SPEECH_SECONDS)
     if np.percentile(_frame_db(samples, rate), 95) < -45:
         return None
     return to_speech_rate(samples, rate)

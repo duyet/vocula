@@ -171,9 +171,7 @@ class Library:
             shutil.rmtree(self._folder(voice_id))
 
     def add_take(self, voice_id: str, wav: bytes, transcript: str = "", language: str = "") -> dict:
-        samples, rate = self._read(wav)
-        if len(samples) / rate > MAX_TAKE_SECONDS:
-            raise VoiceError(f"Keep each take under {MAX_TAKE_SECONDS} seconds.")
+        samples, rate = self._read(wav, MAX_TAKE_SECONDS, f"Keep each take under {MAX_TAKE_SECONDS} seconds.")
         quality = audio.measure(samples, rate)
         digest = hashlib.sha256(wav).hexdigest()
         return self._store(voice_id, samples, rate, quality, transcript, language, digest)
@@ -184,9 +182,8 @@ class Library:
         `transcribe(samples, rate)` returns (words, language); without it the takes have no words.
         Returns (takes added, why each other piece was left out).
         """
-        samples, rate = self._read(wav)
-        if len(samples) / rate > MAX_UPLOAD_SECONDS:
-            raise VoiceError(f"Add at most {MAX_UPLOAD_SECONDS // 60} minutes of audio at a time.")
+        too_long = f"Add at most {MAX_UPLOAD_SECONDS // 60} minutes of audio at a time."
+        samples, rate = self._read(wav, MAX_UPLOAD_SECONDS, too_long)
         self._folder(voice_id)  # Refuse an unknown voice before spending time on the audio.
         noise = audio.noise_floor(samples, rate)
         added, left_out = 0, []
@@ -206,9 +203,11 @@ class Library:
             added += 1
         return added, left_out
 
-    def _read(self, wav: bytes):
+    def _read(self, wav: bytes, max_seconds: int, too_long: str):
         try:
-            return audio.read_wav(wav)
+            return audio.read_wav(wav, max_seconds)
+        except audio.TooLong as error:
+            raise VoiceError(too_long) from error
         except (RuntimeError, ValueError) as error:
             raise VoiceError(f"That file is not readable WAV audio: {error}") from error
 
