@@ -32,11 +32,14 @@ A full code review and the fixes that followed.
 | A new recording discarded a take that had not uploaded | All unsent takes are kept |
 | Deleting a take mid-speech removed the reference in use | One temporary reference per request |
 | The demo said it was waiting for the engine | Says "Speaking…" |
+| A retried upload could store a take twice | The engine keeps one |
+| A redo chosen or dropped mid-recording changed which take was replaced | Noted when recording starts |
+| Chinese and Japanese gained spaces when rejoined | No space after their punctuation |
 
 ## Left as is
 
 - A `narrate` that fails partway needs `overwrite` to retry. This protects existing files.
-- Takes already recorded keep the language they were saved with.
+- A retry still replaces the take it was recorded for, even after changing voice or language.
 
 ## To check by hand
 

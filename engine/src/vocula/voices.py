@@ -1,5 +1,6 @@
 """The voice library. A voice is a folder of takes; more takes give a better reference clip."""
 
+import hashlib
 import json
 import re
 import secrets
@@ -82,7 +83,11 @@ class Library:
 
     def _view(self, voice: dict) -> dict:
         folder = self.root / voice["id"]
-        takes = [{**t, "path": str(folder / t["file"])} for t in voice["takes"]]
+        # Language is worked out again, so older takes follow the current detection.
+        takes = [
+            {**t, "path": str(folder / t["file"]), "language": detect_language(t["transcript"])}
+            for t in voice["takes"]
+        ]
         usable = [t for t in takes if t["quality"]["issue"] is None]
         return {
             **voice,
@@ -140,8 +145,16 @@ class Library:
         if len(samples) / rate > MAX_TAKE_SECONDS:
             raise VoiceError(f"Keep each take under {MAX_TAKE_SECONDS} seconds.")
         quality = audio.measure(samples, rate)
+        digest = hashlib.sha256(wav).hexdigest()
         with self._lock:
             voice = self._load(voice_id)
+            for take in voice["takes"]:
+                # A retry after a lost answer: keep one copy, listed last as if just added.
+                if take.get("sha256") == digest and take["transcript"] == transcript.strip():
+                    voice["takes"].remove(take)
+                    voice["takes"].append(take)
+                    self._save(voice)
+                    return self._view(voice)
             take_id = secrets.token_hex(4)
             file = f"{take_id}.wav"
             sf.write(self.root / voice_id / file, audio.trim_silence(samples, rate), rate)
@@ -149,6 +162,7 @@ class Library:
                 {
                     "id": take_id,
                     "file": file,
+                    "sha256": digest,
                     "created": int(time.time()),
                     "transcript": transcript.strip(),
                     "language": detect_language(transcript),

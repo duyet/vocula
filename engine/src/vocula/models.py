@@ -77,6 +77,8 @@ def _pieces(sentence: str, limit: int) -> list[str]:
 def split_text(text: str, limit: int = MAX_CHUNK_CHARS, lead: bool = False) -> list[str]:
     """Break text at sentence ends so long scripts do not drift or run out of memory.
 
+    A sentence over the limit is broken at a comma or space, or mid-word if it has neither.
+
     With `lead`, the first sentence stays on its own so a listener hears something early.
     """
     chunks: list[str] = []
@@ -86,11 +88,13 @@ def split_text(text: str, limit: int = MAX_CHUNK_CHARS, lead: bool = False) -> l
         sentences = re.split(r"(?<=[.!?…])\s+|(?<=[。！？])\s*", paragraph)
         for sentence in (p for s in sentences if s for p in _pieces(s, limit)):
             first = lead and not chunks
-            if current and (first or len(current) + len(sentence) + 1 > limit):
+            # No space after Chinese or Japanese punctuation.
+            gap = "" if current.endswith(tuple("。！？，、；：")) else " "
+            if current and (first or len(current) + len(gap) + len(sentence) > limit):
                 chunks.append(current)
                 current = sentence
             else:
-                current = f"{current} {sentence}".strip()
+                current = f"{current}{gap}{sentence}".strip()
         chunks.append(current)
     return chunks
 

@@ -68,6 +68,7 @@ final class AppModel {
     private var replacing: String?
     private var recordingVoice: String?
     private var recordingLine = ""
+    private var recordingReplaces: String?
     private var take = 0
     private var finishing = false
 
@@ -222,6 +223,7 @@ final class AppModel {
         recording = true
         recordingVoice = selection
         recordingLine = line
+        recordingReplaces = replacing
     }
 
     func stopRecording() {
@@ -251,7 +253,7 @@ final class AppModel {
             error = "The recording could not be read."
             return
         }
-        unsent.append(PendingTake(voice: voiceID, wav: wav, transcript: recordingLine, replaces: replacing))
+        unsent.append(PendingTake(voice: voiceID, wav: wav, transcript: recordingLine, replaces: recordingReplaces))
         sendTake()
     }
 
@@ -268,15 +270,22 @@ final class AppModel {
     private func upload(_ pending: PendingTake) async {
         guard unsent.contains(where: { $0.id == pending.id }) else { return }
         let (voiceID, wav, transcript, replaced) = (pending.voice, pending.wav, pending.transcript, pending.replaces)
+        let mac = engine.pairing
         await run {
             var updated = try await engine.addTake(voice: voiceID, wav: wav, transcript: transcript)
             unsent.removeAll { $0.id == pending.id }
+            guard engine.pairing == mac else { return }  // Nothing more to do on a Mac since left.
             guard let added = updated.takes.last else { return }
             if let issue = added.quality.issue {
                 note = "Saved but not used. \(issue)"
             } else {
+                var kept = false  // The old take, if removing it fails.
                 if let replaced, updated.takes.contains(where: { $0.id == replaced }) {
-                    updated = try await engine.deleteTake(voice: voiceID, take: replaced)
+                    do {
+                        updated = try await engine.deleteTake(voice: voiceID, take: replaced)
+                    } catch {
+                        kept = true
+                    }
                 }
                 if replacing == replaced { replacing = nil }
                 let used = updated.reference[added.language]?.contains(added.id) ?? false
@@ -284,7 +293,8 @@ final class AppModel {
                 #if os(iOS)
                 if demo { note = "Saved on this device." }
                 #endif
-                if line == transcript {  // Not if another line was chosen meanwhile.
+                if kept { note = "Saved. The old take could not be removed, so delete it in the list." }
+                if line == transcript && replacing == nil {  // Not if another line or redo was chosen meanwhile.
                     lineIndex = (lineIndex + 1) % lines.count
                     heard = ""
                 }

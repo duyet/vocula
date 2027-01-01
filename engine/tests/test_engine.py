@@ -5,6 +5,7 @@ import socket
 import ssl
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -70,6 +71,13 @@ class LibraryTest(unittest.TestCase):
             self.library.delete("../..")
 
 
+    def test_a_retried_upload_is_kept_once(self):
+        self.library.add_take(self.voice, wav(), "hello")
+        self.library.add_take(self.voice, wav(seconds=6), "again")
+        view = self.library.add_take(self.voice, wav(), "hello")
+        self.assertEqual([t["transcript"] for t in view["takes"]], ["again", "hello"])
+
+
 class TextTest(unittest.TestCase):
     def test_long_scripts_split_at_sentences_and_lose_nothing(self):
         text = "This is a sentence. " * 40
@@ -79,10 +87,11 @@ class TextTest(unittest.TestCase):
 
 
     def test_text_without_sentence_breaks_is_still_split(self):
-        for text in ["word " * 300, "x" * 900, "你好世界。" * 100]:
+        words = " ".join(["word"] * 300)
+        for text, gap in [(words, " "), ("x" * 900, ""), ("你好世界。" * 100, ""), ("你好，世界" * 100, "")]:
             chunks = split_text(text)
             self.assertTrue(all(0 < len(c) <= 220 for c in chunks))
-            self.assertEqual("".join(chunks).replace(" ", ""), text.replace(" ", ""))
+            self.assertEqual(gap.join(chunks), text)
 
     def test_vietnamese_is_told_apart_from_french(self):
         for text in ["Xin chào", "Chào buổi sáng", "Tôi là Nam", "hôm nay", "anh yêu em", "trên cây"]:
@@ -104,8 +113,8 @@ class SharedStateTest(unittest.TestCase):
 
     def test_queued_requests_keep_their_own_reference(self):
         voice = self.state.library.create("Me", consent=True)["id"]
-        self.state.library.add_take(voice, wav(), "hello there")
-        self.state.library.add_take(voice, wav(), "chào buổi sáng")
+        self.state.library.add_take(voice, wav(level=0.2), "hello there")
+        self.state.library.add_take(voice, wav(level=0.4), "chào buổi sáng")
         gate, heard = threading.Event(), {}
 
         def speak(spec, text, ref, transcript, *rest):
@@ -120,11 +129,13 @@ class SharedStateTest(unittest.TestCase):
         ]
         for thread in threads:
             thread.start()
+        time.sleep(0.5)  # Long enough for a second request to overwrite a shared file.
         gate.set()
         for thread in threads:
             thread.join()
         self.assertTrue(heard["English."][0].startswith("hello"))
         self.assertTrue(heard["Tiếng Việt."][0].startswith("chào"))
+        self.assertNotEqual(heard["English."][1], heard["Tiếng Việt."][1])
 
     def test_deleting_takes_mid_speech_leaves_the_reference_until_it_ends(self):
         voice = self.state.library.create("Me", consent=True)["id"]
