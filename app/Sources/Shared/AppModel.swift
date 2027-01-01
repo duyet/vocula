@@ -223,9 +223,9 @@ final class AppModel {
             try await engine.start()
             voices = try await engine.voices()
             models = try await engine.models()
-            speechModel = try? await engine.speechModel()
             refreshListening()
             if voice == nil { selection = voices.first?.id }
+            speechModel = try await engine.speechModel()  // Last: a failure shows, and can be retried.
         }
     }
 

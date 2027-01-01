@@ -215,7 +215,17 @@ struct Engine {
             "POST", "/voices/\(voice)/uploads", query: ["language": language, "name": name], body: wav, timeout: 600)
     }
 
-    func speechModel() async throws -> SpeechModel { try await send("GET", "/stt") }
+    /// Nil in the demo, which has no engine.
+    func speechModel() async throws -> SpeechModel? {
+        if demo != nil { return nil }
+        do {
+            let found: SpeechModel = try await send("GET", "/stt")
+            return found
+        } catch let error as EngineError where error.errorDescription == "Unknown request." {
+            // An engine from before live words has no such path.
+            throw EngineError("The engine on the Mac is older than this app. Update it, then restart the Mac.")
+        }
+    }
     func downloadSpeechModel() async throws -> SpeechModel { try await send("POST", "/stt") }
 
     /// Nil `language` lets the engine detect it among those the voice model speaks.
