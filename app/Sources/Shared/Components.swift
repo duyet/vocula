@@ -72,7 +72,16 @@ struct LanguageMenu: View {
                 item($0)
             }
         } label: {
+            #if os(macOS)
             Text(Language.name(selected) + suffix)
+            #else
+            // iOS draws no arrow of its own, so the word alone would not read as a drop-down.
+            HStack(spacing: 4) {
+                Text(Language.name(selected) + suffix)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Theme.accent)
+            #endif
         }
         #if os(macOS)
         .menuStyle(.borderlessButton)
