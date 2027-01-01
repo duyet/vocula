@@ -1,0 +1,200 @@
+import SwiftUI
+
+struct SpeakView: View {
+    @Bindable var model: AppModel
+    let voice: Voice
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if model.thread.isEmpty {
+                Spacer()
+                Text(voice.ready ? "What should \(voice.name) say?" : "Record one clean line in Teach first.")
+                    .font(Theme.serif(30))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 30)
+                Spacer()
+            } else {
+                thread
+            }
+            composer.frame(maxWidth: 680).padding(.horizontal, 24).padding(.bottom, 18)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var thread: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(spacing: 22) {
+                    ForEach(model.thread) { turn in
+                        TurnView(model: model, turn: turn).id(turn.id)
+                    }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .frame(maxWidth: 680)
+                .padding(24)
+                .frame(maxWidth: .infinity)
+            }
+            .onAppear { scroll.scrollTo("end") }
+            .onChange(of: model.thread.count) { withAnimation { scroll.scrollTo("end") } }
+            .onChange(of: model.thread.last?.sentences.count) { withAnimation { scroll.scrollTo("end") } }
+        }
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Write what \(voice.name) should say…", text: $model.text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 15))
+                .lineLimit(2...9)
+                .onSubmit { model.send() }
+            if model.showStyle {
+                TextField("Style, for example: calm, a bit slower", text: $model.style)
+                    .textFieldStyle(.roundedBorder)
+                Text("With a style, cloning skips your transcripts and may sound less like you.")
+                    .font(.caption).foregroundStyle(Theme.muted)
+            }
+            HStack(spacing: 10) {
+                Menu {
+                    ForEach(model.models) { item in
+                        Button("\(item.label) · \(String(format: "%.1f", item.downloadGb)) GB\(item.tested ? "" : " · untested")") {
+                            model.model = item.id
+                            if !item.styles { model.style = ""; model.showStyle = false }
+                        }
+                    }
+                } label: {
+                    Text(model.selectedModel?.label ?? "Model")
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                Button(model.showStyle ? "Remove style" : "Add style") {
+                    model.showStyle.toggle()
+                    if !model.showStyle { model.style = "" }
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.muted)
+                .disabled(model.selectedModel?.styles == false)
+                Spacer()
+                Text("⌥Return for a new line").font(.caption).foregroundStyle(Theme.muted)
+                sendButton
+            }
+        }
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
+        .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
+        .animation(.snappy(duration: 0.2), value: model.showStyle)
+    }
+
+    private var sendButton: some View {
+        let empty = model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return Button {
+            if model.generating { Task { await model.cancel() } } else { model.send() }
+        } label: {
+            Image(systemName: model.generating ? "stop.fill" : "arrow.up")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(Theme.accent.opacity(!model.generating && (empty || !voice.ready) ? 0.35 : 1), in: Circle())
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.generating && (empty || !voice.ready))
+        .accessibilityLabel(model.generating ? "Stop after this sentence" : "Generate speech")
+    }
+}
+
+private struct TurnView: View {
+    let model: AppModel
+    let turn: Turn
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(turn.text)
+                .textSelection(.enabled)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 14))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 80)
+            reply
+        }
+    }
+
+    private var reply: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !turn.sentences.isEmpty {
+                sentences
+                Waveform(levels: turn.peaks, slots: 96, fill: true)
+            }
+            if !turn.finished {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(status).shimmering()
+                }
+                .foregroundStyle(Theme.muted)
+            }
+            if let error = turn.error {
+                Text(error).foregroundStyle(Theme.accent).textSelection(.enabled)
+            }
+            actions
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.easeOut(duration: 0.25), value: turn.sentences.count)
+    }
+
+    /// Sentences appear as they are made; the one being heard is marked.
+    private var sentences: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(turn.sentences.enumerated()), id: \.offset) { index, sentence in
+                Text(sentence)
+                    .font(Theme.serif(17))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(
+                        Theme.accent.opacity(turn.playing == index ? 0.18 : 0),
+                        in: RoundedRectangle(cornerRadius: 6))
+                    .transition(.opacity.combined(with: .offset(y: 6)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: turn.playing)
+    }
+
+    @ViewBuilder private var actions: some View {
+        if !turn.clips.isEmpty {
+            HStack(spacing: 4) {
+                let playing = turn.playing.map { $0 < turn.clips.count } ?? false
+                IconButton(symbol: playing ? "stop.fill" : "play.fill", label: playing ? "Stop" : "Play") {
+                    playing ? model.stopPlaying() : model.replay(turn)
+                }
+                if let path = turn.path {
+                    IconButton(symbol: "folder", label: "Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+                    }
+                    IconButton(symbol: "doc.on.doc", label: "Copy file path") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(path, forType: .string)
+                    }
+                }
+                if let duration = turn.duration {
+                    Text("\(turn.voiceName) · \(duration, specifier: "%.1f") s").font(.caption).foregroundStyle(Theme.muted)
+                }
+            }
+        }
+    }
+
+    private var status: String {
+        switch model.progress?.stage {
+        case "downloading": return String(format: "Downloading the model (%.1f GB). This happens once.", model.progress?.gb ?? 0)
+        case "loading": return "Loading the model…"
+        case "speaking": return "Speaking sentence \((model.progress?.done ?? 0) + 1) of \(model.progress?.total ?? 1)…"
+        default: return "Waiting for the engine…"
+        }
+    }
+}
+
+private extension View {
+    /// A slow pulse for text that describes ongoing work.
+    func shimmering() -> some View {
+        phaseAnimator([1.0, 0.45]) { content, opacity in
+            content.opacity(opacity)
+        } animation: { _ in .easeInOut(duration: 0.8) }
+    }
+}

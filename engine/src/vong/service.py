@@ -1,0 +1,255 @@
+"""The one process that holds the model. The Mac app and the MCP server both talk to it."""
+
+import json
+import queue
+import re
+import secrets
+import shutil
+import threading
+import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import soundfile as sf
+
+from . import __version__
+from .models import DEFAULT_MODEL, SPECS, Cancelled, Engine
+from .paths import HOST, PORT, data_dir, token
+from .voices import Library, VoiceError, detect_language
+
+MAX_BODY = 20 * 1024 * 1024
+MAX_TEXT = 8000
+IDLE_UNLOAD_SECONDS = 600
+
+
+class State:
+    def __init__(self):
+        self.library = Library()
+        self.engine = Engine()
+        # One worker: MLX streams belong to a thread, and two generations would not fit in memory.
+        self.worker = ThreadPoolExecutor(max_workers=1)
+        self.busy = 0
+        self.last_used = time.monotonic()
+        self.lock = threading.Lock()
+
+    def speak(self, body: dict, emit=None) -> dict:
+        text = str(body.get("text", "")).strip()
+        if not text:
+            raise VoiceError("There is no text to speak.")
+        if len(text) > MAX_TEXT:
+            raise VoiceError(f"Send at most {MAX_TEXT} characters at a time.")
+        spec = SPECS.get(body.get("model") or DEFAULT_MODEL)
+        if spec is None:
+            raise VoiceError(f"Unknown model. Choose one of: {', '.join(SPECS)}.")
+        style = str(body.get("style") or "").strip()
+        if style and not spec.styles:
+            raise VoiceError(f"{spec.label} does not support style direction.")
+        voice = self.library.get(str(body.get("voice", "")))
+        target = self._target(body.get("out_path"), bool(body.get("overwrite")))
+        ref, transcript = self.library.reference(voice["id"], detect_language(text), data_dir())
+        if spec.needs_transcript and not transcript:
+            raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
+
+        on_chunk = None
+        if emit:
+            stem = secrets.token_hex(6)
+
+            def on_chunk(index, total, sentence, audio, rate):
+                path = data_dir() / "stream" / f"{stem}-{index}.wav"
+                path.parent.mkdir(exist_ok=True)
+                sf.write(path, audio, rate)
+                emit({"event": "audio", "index": index, "total": total, "text": sentence, "path": str(path)})
+
+        with self.lock:
+            self.busy += 1
+        try:
+            started = time.monotonic()
+            samples, rate, segments = self.worker.submit(
+                self.engine.speak, spec, text, str(ref), transcript, style, on_chunk
+            ).result()
+        finally:
+            with self.lock:
+                self.busy -= 1
+                self.last_used = time.monotonic()
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(target, samples, rate)
+        return {
+            "path": str(target),
+            "duration": round(len(samples) / rate, 3),
+            "sample_rate": rate,
+            "segments": segments,
+            "model": spec.id,
+            "voice": voice["name"],
+            "took_seconds": round(time.monotonic() - started, 1),
+        }
+
+    @staticmethod
+    def _target(out_path, overwrite: bool) -> Path:
+        if not out_path:
+            name = f"{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}.wav"
+            return data_dir() / "outputs" / name
+        path = Path(out_path).expanduser()
+        if not path.is_absolute() or path.suffix.lower() != ".wav":
+            raise VoiceError("out_path must be an absolute path ending in .wav.")
+        if path.exists() and not overwrite:
+            raise VoiceError(f"{path} already exists. Pass overwrite to replace it.")
+        return path
+
+    def unload_when_idle(self) -> None:
+        while True:
+            time.sleep(30)
+            with self.lock:
+                idle = not self.busy and time.monotonic() - self.last_used > IDLE_UNLOAD_SECONDS
+            if idle and self.engine.loaded:
+                self.worker.submit(self.engine.unload)
+
+
+def models_view(state: State) -> list[dict]:
+    return [
+        {
+            "id": s.id,
+            "label": s.label,
+            "languages": s.languages,
+            "download_gb": s.download_gb,
+            "tested": s.tested,
+            "styles": s.styles,
+            "default": s.id == DEFAULT_MODEL,
+            "loaded": s.id == state.engine.loaded,
+        }
+        for s in SPECS.values()
+    ]
+
+
+def route(state: State, method: str, path: str, query: dict, body: bytes):
+    def data() -> dict:
+        parsed = json.loads(body or b"{}")
+        if not isinstance(parsed, dict):
+            raise VoiceError("The request body must be a JSON object.")
+        return parsed
+
+    library = state.library
+    if method == "GET" and path == "/health":
+        return {
+            "ok": True,
+            "version": __version__,
+            "loaded": state.engine.loaded,
+            "busy": state.busy,
+            "progress": state.engine.progress,
+        }
+    if method == "POST" and path == "/cancel":
+        state.engine.cancel.set()
+        return {"ok": True}
+    if method == "GET" and path == "/models":
+        return models_view(state)
+    if method == "GET" and path == "/voices":
+        return library.list()
+    if method == "POST" and path == "/voices":
+        request = data()
+        return library.create(str(request.get("name", "")), request.get("consent") is True)
+    if method == "POST" and path == "/speak":
+        return state.speak(data())
+    if match := re.fullmatch(r"/voices/([a-z0-9-]+)", path):
+        if method == "DELETE":
+            library.delete(match[1])
+            return {"ok": True}
+    if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes", path):
+        if method == "POST":
+            return library.add_take(match[1], body, query.get("transcript", [""])[0])
+    if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes/([a-f0-9]{8})", path):
+        if method == "DELETE":
+            return library.delete_take(match[1], match[2])
+    return None
+
+
+def make_handler(state: State, secret: str, port: int):
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    class Handler(BaseHTTPRequestHandler):
+        def _reply(self, status: int, payload) -> None:
+            content = json.dumps(payload, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def _stream(self, body: dict) -> None:
+            """Answer /speak with one JSON line per event while the audio is being made."""
+            events: queue.Queue = queue.Queue()
+
+            def work():
+                try:
+                    events.put({"event": "done", **state.speak(body, events.put)})
+                except Exception as error:
+                    if not isinstance(error, (VoiceError, Cancelled)):
+                        traceback.print_exc()
+                    events.put({"event": "error", "error": str(error)})
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.end_headers()
+            threading.Thread(target=work, daemon=True).start()
+            try:
+                while True:
+                    event = events.get()
+                    self.wfile.write(json.dumps(event, ensure_ascii=False).encode() + b"\n")
+                    self.wfile.flush()
+                    if event["event"] != "audio":
+                        return
+            except (BrokenPipeError, ConnectionResetError):
+                state.engine.cancel.set()  # The listener left; stop working for nobody.
+
+        def _handle(self) -> None:
+            # A web page must never be able to speak in your voice: refuse browser
+            # requests (they carry Origin), DNS rebinding (wrong Host) and missing tokens.
+            if self.headers.get("Origin") or self.headers.get("Host") not in allowed_hosts:
+                return self._reply(403, {"error": "Forbidden."})
+            given = self.headers.get("Authorization", "").encode()
+            if not secrets.compare_digest(given, f"Bearer {secret}".encode()):
+                return self._reply(401, {"error": "Missing or wrong token."})
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= length <= MAX_BODY:
+                    return self._reply(413, {"error": "That upload is too large."})
+                url = urlsplit(self.path)
+                content = self.rfile.read(length)
+                if self.command == "POST" and url.path == "/speak":
+                    request = json.loads(content or b"{}")
+                    if isinstance(request, dict) and request.get("stream"):
+                        return self._stream(request)
+                result = route(state, self.command, url.path, parse_qs(url.query), content)
+                if result is None:
+                    return self._reply(404, {"error": "Unknown request."})
+                self._reply(200, result)
+            except (VoiceError, Cancelled, json.JSONDecodeError) as error:
+                self._reply(400, {"error": str(error)})
+            except Exception as error:
+                traceback.print_exc()
+                self._reply(500, {"error": f"{type(error).__name__}: {error}"})
+
+        do_GET = do_POST = do_DELETE = _handle
+
+        def log_message(self, format, *args):
+            pass
+
+    return Handler
+
+
+def main() -> None:
+    state = State()
+    try:
+        server = ThreadingHTTPServer((HOST, PORT), make_handler(state, token(), PORT))
+    except OSError:
+        return  # Another Vong service already owns the port.
+    # Streamed sentences are only needed while they play.
+    shutil.rmtree(data_dir() / "stream", ignore_errors=True)
+    threading.Thread(target=state.unload_when_idle, daemon=True).start()
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

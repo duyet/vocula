@@ -1,0 +1,41 @@
+#!/bin/bash
+# Build Vong.app into app/build. Pass --install to copy it to /Applications.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# The default build system needs Xcode; "native" also works with only the command line tools.
+flags=(-c release --build-system native)
+swift build "${flags[@]}" -j "${JOBS:-4}"
+
+app=build/Vong.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS"
+cp "$(swift build "${flags[@]}" --show-bin-path)/Vong" "$app/Contents/MacOS/Vong"
+
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Vong</string>
+  <key>CFBundleIdentifier</key><string>net.duyet.vong</string>
+  <key>CFBundleExecutable</key><string>Vong</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>NSMicrophoneUsageDescription</key><string>Vong records the lines you read so it can speak in your voice. Recordings stay on this Mac.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Vong lights up words as you read them. Recognition runs on this Mac.</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>VongEngine</key><string>$(cd ../engine && pwd)</string>
+</dict>
+</plist>
+PLIST
+
+codesign --force --sign - "$app"
+echo "Built $PWD/$app"
+
+if [[ "${1:-}" == "--install" ]]; then
+  rm -rf /Applications/Vong.app
+  cp -R "$app" /Applications/Vong.app
+  echo "Installed /Applications/Vong.app"
+fi
