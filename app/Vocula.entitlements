@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- For the TestFlight build of the Mac app only; build.sh signs without them. -->
+  <key>com.apple.security.app-sandbox</key><true/>
+  <!-- The engine on 127.0.0.1. -->
+  <key>com.apple.security.network.client</key><true/>
+  <key>com.apple.security.device.audio-input</key><true/>
+  <!-- The data folder the person allows once, and the bookmark that remembers it. -->
+  <key>com.apple.security.files.user-selected.read-only</key><true/>
+  <key>com.apple.security.files.bookmarks.app-scope</key><true/>
+</dict>
+</plist>
