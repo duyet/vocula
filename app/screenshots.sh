@@ -14,31 +14,43 @@ xcodebuild -project Vocula.xcodeproj -target Vocula -sdk iphonesimulator -config
 app="$sim/Debug-iphonesimulator/Vocula.app"
 bundle=net.duyet.vocula.ios
 
+# Stop a command that hangs: simulators sometimes never finish booting or launching.
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+
+shot() { # label, launch arguments
+  local label=$1 pid
+  shift
+  xcrun simctl terminate "$device" $bundle >/dev/null 2>&1 || true
+  pid=$(limit 120 xcrun simctl launch "$device" $bundle "$@" | awk '{print $NF}') || return 1
+  sleep 12
+  kill -0 "$pid" || { echo "The app quit on $name ($label)"; return 1; }
+  limit 60 xcrun simctl io "$device" screenshot "$out/$name-$label.png" >/dev/null || return 1
+}
+
+capture() { # every screen on the current device
+  limit 420 xcrun simctl bootstatus "$device" -b >/dev/null || return 1
+  limit 180 xcrun simctl install "$device" "$app" || return 1
+  limit 60 xcrun simctl ui "$device" appearance light || return 1
+  shot connect && shot teach -demo && shot speak -demo -speak || return 1
+  limit 60 xcrun simctl ui "$device" appearance dark || return 1
+  shot speak-dark -demo -speak
+}
+
 # The first installed device type matching each pattern: small, large, small tablet, large tablet.
 for pattern in "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13-inch"; do
   type=$(xcrun simctl list devicetypes | grep -E "$pattern" | tail -1 | sed -E 's/.*\((com\.apple[^)]*)\)$/\1/' || true)
   [[ -n "$type" ]] || { echo "No simulator matches $pattern"; exit 1; }
   name=$(echo "${type##*.}" | tr -cd 'A-Za-z0-9-')
-  device=$(xcrun simctl create "$name" "$type")
-  xcrun simctl bootstatus "$device" -b >/dev/null
-  xcrun simctl install "$device" "$app"
-
-  shot() { # name, launch arguments
-    local label=$1
-    shift
-    xcrun simctl terminate "$device" $bundle >/dev/null 2>&1 || true
-    pid=$(xcrun simctl launch "$device" $bundle "$@" | awk '{print $NF}')
-    sleep 12
-    kill -0 "$pid" || { echo "The app quit on $name ($label)"; exit 1; }
-    xcrun simctl io "$device" screenshot "$out/$name-$label.png" >/dev/null
-  }
-
-  shot connect
-  shot teach -demo
-  shot speak -demo -speak
-  xcrun simctl ui "$device" appearance dark
-  shot speak-dark -demo -speak
-  xcrun simctl shutdown "$device"
-  xcrun simctl delete "$device"
+  # A fresh simulator for a second try. An app that really crashes fails both.
+  for attempt in 1 2; do
+    device=$(xcrun simctl create "$name" "$type")
+    ok=1
+    capture || ok=0
+    xcrun simctl shutdown "$device" >/dev/null 2>&1 || true
+    xcrun simctl delete "$device" || true
+    [[ $ok == 1 ]] && break
+    [[ $attempt == 2 ]] && { echo "$name failed twice"; exit 1; }
+    echo "Retrying $name"
+  done
 done
 ls "$out"
