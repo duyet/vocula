@@ -18,6 +18,21 @@ A full code review and the fixes that followed.
 | A clip vanishing mid-cleanup could stop idle unloading | The error is ignored |
 | "Hear a test sentence" erased the typed draft | The draft is kept |
 
+## Second pass
+
+| Problem | Fix |
+|---|---|
+| A new test expected the wrong clip name | Expectation corrected |
+| Demo recordings stayed after leaving the demo | Removed on leaving and on launch |
+| Stop in the demo showed an error banner | Treated as a cancel |
+| A sentence with nothing to say could stall the demo | Skipped |
+| Vietnamese written only with `â ê ô` read as English | More common words |
+| Unpairing while collecting a dropped job could crash | Generation is cancelled first |
+| Deleting a take being redone broke later recordings | The redo is dropped |
+| A new recording discarded a take that had not uploaded | All unsent takes are kept |
+| Deleting a take mid-speech removed the reference in use | One temporary reference per request |
+| The demo said it was waiting for the engine | Says "Speaking…" |
+
 ## Left as is
 
 - A `narrate` that fails partway needs `overwrite` to retry. This protects existing files.

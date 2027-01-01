@@ -6,7 +6,8 @@ import NaturalLanguage
 @MainActor
 final class Demo {
     private var all = [Demo.voice(id: "demo", name: "Demo voice", takes: [])]
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vocula-demo")
+    private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vocula-demo")
+    private var folder: URL { Self.folder }
     private let synthesizer = AVSpeechSynthesizer()
     private var cancelled: Set<String> = []
 
@@ -16,6 +17,9 @@ final class Demo {
             id: id, name: name, takes: takes, cleanSeconds: takes.reduce(0) { $0 + $1.quality.seconds },
             ready: true, reference: [:])
     }
+
+    /// Remove the recordings and clips of any earlier demo.
+    static func clear() { try? FileManager.default.removeItem(at: folder) }
 
     func voices() -> [Voice] { all }
 
@@ -73,15 +77,18 @@ final class Demo {
         let sentences = Self.sentences(text)
         let voice = AVSpeechSynthesisVoice(language: Self.language(text) == "vi" ? "vi-VN" : "en-US")
         var all: [AVAudioPCMBuffer] = []
-        for (index, sentence) in sentences.enumerated() {
-            if cancelled.contains(job) { throw EngineError("Cancelled.") }
+        var index = 0
+        for sentence in sentences {
+            if cancelled.contains(job) { throw CancellationError() }
             let buffers = try await synthesize(sentence, voice: voice)
+            if buffers.isEmpty { continue }  // Nothing the voice can say, such as punctuation only.
             let file = folder.appendingPathComponent("\(job)-\(index).wav")
             try write(buffers, to: file)
             all += buffers
             try await onEvent(SpeechEvent(
                 event: "audio", index: index, total: sentences.count, text: sentence, path: file.path,
                 duration: nil, error: nil))
+            index += 1
         }
         let whole = folder.appendingPathComponent("\(job).wav")
         try write(all, to: whole)
@@ -102,7 +109,7 @@ final class Demo {
         // An empty buffer marks the end. Give up if the system voice never sends one.
         for _ in 0..<600 {
             let (buffers, finished) = collected.state
-            if finished && !buffers.isEmpty { return buffers }
+            if finished { return buffers }
             try await Task.sleep(for: .milliseconds(50))
         }
         throw EngineError("The system voice is not available on this device.")

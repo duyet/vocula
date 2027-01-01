@@ -6,6 +6,7 @@ import queue
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 import time
 import traceback
@@ -85,12 +86,14 @@ class State:
                 sf.write(path, audio, rate)
                 emit({"event": "audio", "index": index, "total": total, "text": sentence, "path": str(path)})
 
-        # Built on the worker: requests for one voice share the reference file.
+        # Each request gets its own reference clip, which deleting a take cannot pull away.
         def generate():
-            ref, transcript = self.library.reference(voice["id"], detect_language(text), data_dir())
-            if spec.needs_transcript and not transcript:
-                raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
-            return self.engine.speak(spec, text, str(ref), transcript, style, on_chunk, stop)
+            with tempfile.TemporaryDirectory(prefix="reference-", dir=data_dir()) as scratch:
+                language = detect_language(text)
+                ref, transcript = self.library.reference(voice["id"], language, Path(scratch))
+                if spec.needs_transcript and not transcript:
+                    raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
+                return self.engine.speak(spec, text, str(ref), transcript, style, on_chunk, stop)
 
         with self.lock:
             self.busy += 1
@@ -156,9 +159,13 @@ def models_view(state: State) -> list[dict]:
     ]
 
 
-def forget_reference(voice_id: str) -> None:
-    """Remove the joined clip, which would otherwise keep deleted audio."""
-    (data_dir() / f"reference-{voice_id}.wav").unlink(missing_ok=True)
+def remove_leftover_references() -> None:
+    """Remove joined clips left by a crash or an older version: they can keep deleted audio."""
+    for path in data_dir().glob("reference-*"):
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            path.unlink(missing_ok=True)
 
 
 def route(state: State, method: str, path: str, query: dict, body: bytes):
@@ -199,16 +206,13 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)", path):
         if method == "DELETE":
             library.delete(match[1])
-            forget_reference(match[1])
             return {"ok": True}
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes", path):
         if method == "POST":
             return library.add_take(match[1], body, query.get("transcript", [""])[0])
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes/([a-f0-9]{8})", path):
         if method == "DELETE":
-            view = library.delete_take(match[1], match[2])
-            forget_reference(match[1])
-            return view
+            return library.delete_take(match[1], match[2])
     return None
 
 
@@ -343,6 +347,7 @@ def main() -> None:
         server = QuickServer((HOST, PORT), make_handler(state, token(), PORT))
     except OSError:
         return  # Another Vocula service already owns the port.
+    remove_leftover_references()
     # Streamed sentences are only needed while they play.
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()

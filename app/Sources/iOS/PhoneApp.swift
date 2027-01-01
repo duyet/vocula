@@ -16,11 +16,12 @@ struct VoculaPhoneApp: App {
 final class Delegate: NSObject, UIApplicationDelegate {
     let model = AppModel()
 
-    #if DEBUG
-    /// Opens a given screen for CI screenshots: -demo, -speak.
     func application(
         _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        Demo.clear()  // A demo ends when the app does.
+        #if DEBUG
+        // Opens a given screen for CI screenshots: -demo, -speak.
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains("-demo") else { return true }
         model.startDemo()
@@ -32,7 +33,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
                 model.send()
             }
         }
+        #endif
         return true
     }
-    #endif
 }

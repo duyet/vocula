@@ -111,7 +111,7 @@ struct PhoneRootView: View {
         if model.micDenied {
             Banner(text: "Vocula cannot use the microphone.", action: "Open Settings", run: model.openSettings)
         }
-        if model.unsent != nil && !model.sending {
+        if !model.unsent.isEmpty && !model.sending {
             Banner(text: "Your last take was not sent.", action: "Send again", run: model.sendTake)
         }
     }

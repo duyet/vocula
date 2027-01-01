@@ -85,7 +85,7 @@ class TextTest(unittest.TestCase):
             self.assertEqual("".join(chunks).replace(" ", ""), text.replace(" ", ""))
 
     def test_vietnamese_is_told_apart_from_french(self):
-        for text in ["Xin chào", "Chào buổi sáng", "Tôi là Nam"]:
+        for text in ["Xin chào", "Chào buổi sáng", "Tôi là Nam", "hôm nay", "anh yêu em", "trên cây"]:
             self.assertEqual(detect_language(text), "vi", text)
         for text in ["Our château has a crêpe stand.", "Voilà, à côté.", "Hello there"]:
             self.assertEqual(detect_language(text), "en", text)
@@ -125,6 +125,21 @@ class SharedStateTest(unittest.TestCase):
             thread.join()
         self.assertTrue(heard["English."][0].startswith("hello"))
         self.assertTrue(heard["Tiếng Việt."][0].startswith("chào"))
+
+    def test_deleting_takes_mid_speech_leaves_the_reference_until_it_ends(self):
+        voice = self.state.library.create("Me", consent=True)["id"]
+        take = self.state.library.add_take(voice, wav(), "hello")["takes"][0]["id"]
+        seen = []
+
+        def speak(spec, text, ref, *rest):
+            service.route(self.state, "DELETE", f"/voices/{voice}/takes/{take}", {}, b"")
+            seen.extend([Path(ref), Path(ref).is_file()])
+            return np.zeros(100, "float32"), 48000, []
+
+        self.state.engine.speak = speak
+        self.state.speak({"voice": voice, "text": "Hi."})
+        self.assertTrue(seen[1])
+        self.assertFalse(seen[0].exists())
 
     def test_running_jobs_are_never_forgotten(self):
         running = self.state.job("job-running0", remote=True)

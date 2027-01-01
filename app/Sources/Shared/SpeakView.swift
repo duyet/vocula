@@ -226,6 +226,9 @@ private struct TurnView: View {
     }
 
     private var status: String {
+        #if os(iOS)
+        if model.demo { return "Speaking…" }  // The system voice; there is no engine to wait for.
+        #endif
         switch model.progress?.stage {
         case "downloading": return String(format: "Downloading the model (%.1f GB). This happens once.", model.progress?.gb ?? 0)
         case "loading": return "Loading the model…"

@@ -27,7 +27,9 @@ _VIETNAMESE = re.compile(
     "[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE
 )
 # Common words spelled only with the shared letters.
-_VIETNAMESE_WORDS = {"chào", "tôi", "không", "xin", "tên", "gì"}
+_VIETNAMESE_WORDS = set(
+    "chào tôi không xin tên gì hôm yêu ông cô bên cây thân lên trên mình và nhà".split()
+)
 
 
 def detect_language(text: str) -> str:

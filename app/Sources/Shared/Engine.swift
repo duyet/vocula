@@ -229,7 +229,7 @@ struct Engine {
                     delivered += 1
                     if event.event != "audio" { return }
                 }
-            } catch let error as URLError {
+            } catch let error as URLError where error.code != .cancelled {
                 failures += 1
                 if failures == 20 { throw error }
             }

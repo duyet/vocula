@@ -18,7 +18,7 @@ final class PairingTests: XCTestCase {
 
 final class ExportTests: XCTestCase {
     func testClipNamesAreSafeFileNames() {
-        XCTAssertEqual(clipName(voice: "Me", text: "a/b: c? d e f", effect: .cave), "Me - ab c d - Cave")
+        XCTAssertEqual(clipName(voice: "Me", text: "a/b: c? d e f", effect: .cave), "Me - ab c d e - Cave")
     }
 
     /// Every effect in every format makes a readable file at least as long as the speech.
