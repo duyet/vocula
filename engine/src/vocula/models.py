@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import core
 from .refcache import cache_reference_encoding
 from .voices import VoiceError
 
@@ -84,6 +85,10 @@ def split_text(text: str, limit: int = MAX_CHUNK_CHARS, lead: bool = False) -> l
 
     With `lead`, the first sentence stays on its own so a listener hears something early.
     """
+    return (core.split_text if core.loaded else _split_text)(text, limit, lead)
+
+
+def _split_text(text: str, limit: int, lead: bool) -> list[str]:
     chunks: list[str] = []
     for paragraph in filter(None, (p.strip() for p in text.split("\n"))):
         current = ""

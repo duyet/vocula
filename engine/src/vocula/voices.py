@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import audio
+from . import audio, core
 from .paths import data_dir
 
 # VoxCPM2 clones best from 5 to 15 seconds of clean speech.
@@ -45,6 +45,10 @@ _CODE = re.compile(r"^[a-z]{2,3}$")
 
 
 def detect_language(text: str) -> str:
+    return (core.detect_language if core.loaded else _detect_language)(text)
+
+
+def _detect_language(text: str) -> str:
     return next((code for code, pattern in _SCRIPTS if pattern.search(text)), "en")
 
 
@@ -54,6 +58,25 @@ class VoiceError(Exception):
 
 def pick_takes(takes: list[dict], language: str) -> list[dict]:
     """Choose what the model will hear: target language first, transcribed first, best score first."""
+    if not core.loaded:
+        return _pick_takes(takes, language)
+    flags = [
+        (core.USABLE if t["quality"]["issue"] is None else 0)
+        | (core.IN_LANGUAGE if t["language"] == language else 0)
+        | (core.TRANSCRIBED if t["transcript"] else 0)
+        for t in takes
+    ]
+    chosen = core.pick_takes(
+        [t["quality"]["seconds"] for t in takes],
+        [t["quality"]["score"] for t in takes],
+        flags,
+        REFERENCE_MAX_SECONDS,
+        REFERENCE_TARGET_SECONDS,
+    )
+    return [takes[index] for index in chosen]
+
+
+def _pick_takes(takes: list[dict], language: str) -> list[dict]:
     usable = [t for t in takes if t["quality"]["issue"] is None]
     usable.sort(
         key=lambda t: (t["language"] != language, not t["transcript"], -t["quality"]["score"])
@@ -198,9 +221,8 @@ class Library:
                 samples, take_rate = sf.read(take["path"], dtype="float32")
                 if rate is None:
                     rate = take_rate
-                elif take_rate != rate:
-                    positions = np.arange(0, len(samples), take_rate / rate)
-                    samples = np.interp(positions, np.arange(len(samples)), samples).astype("float32")
+                else:
+                    samples = audio.resample(samples, take_rate, rate)
                 clips += [samples, np.zeros(int(rate * 0.25), dtype="float32")]
             path = out_dir / f"reference-{voice_id}.wav"
             sf.write(path, np.concatenate(clips[:-1]), rate)

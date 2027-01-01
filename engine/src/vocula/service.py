@@ -15,7 +15,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import soundfile as sf
 
-from . import __version__, audio
+from . import __version__, audio, core
 from .models import DEFAULT_MODEL, SPECS, STT_GB, STT_REPO, Cancelled, Engine, stt_downloaded
 from .paths import HOST, PORT, data_dir, token
 from .share import QuickServer, Sharing
@@ -228,6 +228,7 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
         return {
             "ok": True,
             "version": __version__,
+            "core": "blood" if core.loaded else "python",
             "loaded": state.engine.loaded,
             "busy": state.busy,
             "progress": state.engine.progress,
