@@ -4,7 +4,7 @@ Lessons for a Swift app (XcodeGen, simulator tests) with a Python engine (uv) on
 
 ## Runners are the limit, not minutes
 
-- Standard runners are free for public repositories, but a Free or Pro account runs only 5 macOS jobs at a time, across all its repositories. Jobs here waited 17 to 40 minutes to start, far longer than most of them ran.
+- Standard runners are free for public repositories, but a Free or Pro account runs only 5 macOS jobs at a time, across all its repositories. Jobs here waited from 5 minutes to nearly two hours to start, far longer than most of them ran.
 - Count macOS jobs per push. Join short jobs into one: each job queues, checks out and sets up on its own. Give each check step `if: ${{ !cancelled() }}` so one failure does not hide the others.
 - Split a job only when the parts need different permissions or secrets, or one must not block the other.
 - Cancel superseded pull request runs with `concurrency`. A new run goes to the back of the queue, so push a batch of commits, not one at a time.
@@ -19,7 +19,7 @@ The biggest delays were not compilation.
 
 - Python's `HTTPServer` looks up the machine's name when it binds. On a macOS runner this took half a minute or more, and the engine tests took 500 s instead of 10 s. Override `server_bind` to skip it.
 - A slow step that does almost nothing is a timeout somewhere. Read the log timestamps inside the step, not only the step time.
-- A first simulator boot took 100 to 160 s. Start it in the first step and build while it boots. `xcrun simctl bootstatus <id> -b` waits later.
+- A first simulator boot took 100 to 160 s. Starting it in the first step, and building while it boots, should hide most of that (not yet measured here). `xcrun simctl bootstatus <id> -b` waits later.
 - Boot one simulator at a time on a 7 GB runner.
 - After the boot, the first `xcodebuild test-without-building` still took 100 to 190 s to start the first test.
 - Build once with `build-for-testing`, then test every device with `test-without-building`.
