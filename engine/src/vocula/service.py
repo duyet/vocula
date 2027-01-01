@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -19,7 +19,7 @@ import soundfile as sf
 from . import __version__
 from .models import DEFAULT_MODEL, SPECS, Cancelled, Engine
 from .paths import HOST, PORT, data_dir, token
-from .share import Sharing
+from .share import QuickServer, Sharing
 from .voices import Library, VoiceError, detect_language
 
 MAX_BODY = 20 * 1024 * 1024
@@ -340,7 +340,7 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
 def main() -> None:
     state = State()
     try:
-        server = ThreadingHTTPServer((HOST, PORT), make_handler(state, token(), PORT))
+        server = QuickServer((HOST, PORT), make_handler(state, token(), PORT))
     except OSError:
         return  # Another Vocula service already owns the port.
     # Streamed sentences are only needed while they play.

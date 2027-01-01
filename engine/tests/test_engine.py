@@ -8,7 +8,6 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
@@ -146,7 +145,7 @@ class ServiceGuardTest(unittest.TestCase):
         patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
         patcher.start()
         self.addCleanup(patcher.stop)
-        server = ThreadingHTTPServer(("127.0.0.1", 0), None)
+        server = share.QuickServer(("127.0.0.1", 0), None)
         port = server.server_address[1]
         server.RequestHandlerClass = service.make_handler(service.State(), "secret", port)
         threading.Thread(target=server.serve_forever, daemon=True).start()
