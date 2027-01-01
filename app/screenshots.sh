@@ -36,9 +36,18 @@ capture() { # every screen on the current device
   shot speak-dark -demo -speak
 }
 
-# The first installed device type matching each pattern: small, large, small tablet, large tablet.
+# The newest installed device type matching each pattern that the current runtime can create:
+# small, large, small tablet, large tablet.
 for pattern in "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13-inch"; do
-  type=$(xcrun simctl list devicetypes | grep -E "$pattern" | tail -1 | sed -E 's/.*\((com\.apple[^)]*)\)$/\1/' || true)
+  type=""
+  for candidate in $(xcrun simctl list devicetypes | grep -E "$pattern" | tail -r | sed -E 's/.*\((com\.apple[^)]*)\)$/\1/'); do
+    # Old models stay listed although no installed runtime runs them.
+    if probe=$(xcrun simctl create probe "$candidate" 2>/dev/null); then
+      xcrun simctl delete "$probe"
+      type=$candidate
+      break
+    fi
+  done
   [[ -n "$type" ]] || { echo "No simulator matches $pattern"; exit 1; }
   name=$(echo "${type##*.}" | tr -cd 'A-Za-z0-9-')
   # A fresh simulator for a second try. An app that really crashes fails both.
