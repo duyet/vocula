@@ -10,7 +10,7 @@ You need an Apple Silicon Mac with macOS 14 or later, the command line tools and
 ./app/build-ios.sh        # unsigned iPhone app, needs Xcode
 ```
 
-CI (`.github/workflows/ci.yml`) runs these on `macos-26` for pull requests and for pushes to `main`.
+CI (`.github/workflows/ci.yml`) runs these on `macos-26` for pull requests and for pushes to `main`, except changes to documents only. [docs/ci.md](docs/ci.md) has the notes on speed and caching.
 
 ## Layout
 
