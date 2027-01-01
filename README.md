@@ -1,8 +1,8 @@
-# Vong
+# Timbre
 
-Clone your own voice on your Mac, then use it to narrate videos. *Vọng* is Vietnamese for echo.
+Clone your own voice on your Mac, then use it to narrate videos. Timbre is the quality that makes a voice recognisably yours.
 
-Read a line while holding the microphone. Vong keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
+Read a line while holding the microphone. Timbre keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 
 ![Speak screen](docs/speak.png)
 
@@ -31,10 +31,26 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 
 ![Teach screen](docs/teach.png)
 
+## iPhone
+
+<img src="docs/iphone-teach.png" width="260" alt="Teach screen on the iPhone layout"> <img src="docs/iphone-speak.png" width="260" alt="Speak screen on the iPhone layout">
+
+The iPhone records and plays. The Mac keeps the voices and generates the speech, so both devices must be on the same network and the Mac must be awake. The model does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
+
+You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
+
+```bash
+cd app && xcodegen generate && open Timbre.xcodeproj
+```
+
+In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
+
+Then in the Mac app choose **iPhone access**, turn it on, and scan the code with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks. Screenshots above are the iPhone code running on a Mac.
+
 ## Claude Code
 
 ```bash
-claude mcp add --scope user vong -- "$PWD/engine/.venv/bin/vong-mcp"
+claude mcp add --scope user timbre -- "$PWD/engine/.venv/bin/timbre-mcp"
 ```
 
 | Tool | What it does |
@@ -48,7 +64,7 @@ Then ask, for example: *"Narrate these five scenes in my voice into /path/to/vid
 
 ## How "learning" works
 
-Vong does not train model weights. Each take is scored for level, clipping, noise and length, and rejected if it has a problem. The best takes in the language of your text are joined into a reference of about 12 seconds. More takes give it better ones to choose from.
+Timbre does not train model weights. Each take is scored for level, clipping, noise and length, and rejected if it has a problem. The best takes in the language of your text are joined into a reference of about 12 seconds. More takes give it better ones to choose from.
 
 ## Models
 
@@ -60,7 +76,7 @@ Vong does not train model weights. Each take is scored for level, clipping, nois
 | `qwen3-tts` | 2.4 GB | Untested, no Vietnamese |
 | `chatterbox` | 2.6 GB | Untested, English |
 
-To add a model, add a `Spec` to [`engine/src/vong/models.py`](engine/src/vong/models.py). Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) model that clones from reference audio fits.
+To add a model, add a `Spec` to [`engine/src/timbre/models.py`](engine/src/timbre/models.py). Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) model that clones from reference audio fits.
 
 ## Speed
 
@@ -68,9 +84,11 @@ On an M2 with 16 GB, the 8-bit model takes about 1.5 to 2 seconds to make 1 seco
 
 ## Privacy
 
-Recordings, voices and generated audio stay in `~/Library/Application Support/Vong`. Speech recognition for the live words runs on-device. The network is used only to download packages and models.
+Recordings, voices and generated audio stay in `~/Library/Application Support/Timbre`. Speech recognition for the live words runs on-device. The network is used only to download packages and models.
 
 The app and MCP server share one local service on `127.0.0.1:47821`, so only one copy of the model is in memory. It needs a token from an owner-only file and refuses browser requests. The model unloads after 10 idle minutes.
+
+**iPhone access** is off until you turn it on. It adds an encrypted port (47822) on your network, with a separate token and a certificate the phone pins from the pairing code. A phone cannot change this setting, choose where files are written, or read anything but Timbre's recordings. Anyone who has the pairing code can use your voices until you turn access off, which closes the port, cuts open connections and discards the token. It stays on across restarts of the service until you turn it off.
 
 ## Responsible use
 
