@@ -92,9 +92,9 @@ class State:
             # Never wait behind a long narration: live words are only useful now.
             if self.busy:
                 return {"text": "", "language": None, "busy": True}
-        text, language = self.worker.submit(
-            self.engine.transcribe, samples, language or None, spec.codes
-        ).result()
+            # Queued under the lock, so speech asked for meanwhile lines up behind it.
+            task = self.worker.submit(self.engine.transcribe, samples, language or None, spec.codes)
+        text, language = task.result()
         with self.lock:
             self.last_used = time.monotonic()
         return {"text": text, "language": language, "busy": False}

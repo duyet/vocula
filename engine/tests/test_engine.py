@@ -434,6 +434,18 @@ class TranscribeTest(unittest.TestCase):
         self.state.busy = 1
         self.assertTrue(self.transcribe(wav())["busy"])
 
+    def test_a_narration_cannot_slip_in_ahead_of_live_words(self):
+        submit, held = self.state.worker.submit, []
+
+        def watch(*task):
+            held.append(self.state.lock.locked())  # Speech takes this lock before it queues.
+            return submit(*task)
+
+        with mock.patch.object(self.state.worker, "submit", watch):
+            with mock.patch.object(self.state.engine, "transcribe", return_value=("hi", "en")):
+                self.transcribe(wav())
+        self.assertEqual(held, [True])
+
     def test_detection_is_limited_to_what_the_voice_can_speak(self):
         with mock.patch.object(self.state.engine, "transcribe", return_value=("hola", "es")) as heard:
             self.assertEqual(self.transcribe(wav())["language"], "es")
