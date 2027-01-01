@@ -100,6 +100,21 @@ jobs:
           screencapture -x shots/mac.png || echo "::warning::no picture of the Mac screen"
           pkill -x Vocula
 
+      # The app only says "can't reach your Mac", so check the runner's side before blaming it.
+      - name: Call the engine by its network name, as the phone does
+        run: |
+          cat > "$RUNNER_TEMP/reach.sh" <<'EOF'
+          echo "local host name: $(scutil --get LocalHostName)"
+          lsof -nP -iTCP:47821 -iTCP:47822 -sTCP:LISTEN | awk 'NR > 1 {print $1, $9}' || true
+          token=$(printf '%s' "$TEST_RUNNER_VOCULA_LINK" | sed -E 's/.*[?&]token=([^&]*).*/\1/')
+          echo "::add-mask::$token"
+          for path in health voices models; do
+            curl -ksS -m 30 -o /dev/null -w "$path: %{http_code} in %{time_total}s\n" \
+              -H "Authorization: Bearer $token" "https://vocula-ci.local:47822/$path" || true
+          done
+          EOF
+          bash "$RUNNER_TEMP/reach.sh"
+
       - name: Build the iPhone app and its tests
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -122,7 +137,15 @@ jobs:
             xcrun simctl bootstatus "$udid" -b
             xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
               -destination "id=$udid" -derivedDataPath app/build/sim \
-              -resultBundlePath "app/build/$kind.xcresult" || failed=1
+              -resultBundlePath "app/build/$kind.xcresult" || {
+              failed=1
+              echo "::group::$kind: the app's network errors"
+              xcrun simctl spawn "$udid" log show --last 5m --style compact --predicate 'process == "Vocula"' |
+                grep -E 'rror|-10[0-9]{2}|TLS|nw_(connection|path|resolver)|esolv' |
+                sed -E 's/token=[^& ]+/token=***/g' | cut -c1-400 | tail -60 || true
+              echo "::endgroup::"
+              bash "$RUNNER_TEMP/reach.sh"
+            }
             # Also after a failure: the pictures show where it stopped.
             xcrun xcresulttool export attachments --path "app/build/$kind.xcresult" --output-path "shots/$kind"
             xcrun simctl shutdown "$udid"
