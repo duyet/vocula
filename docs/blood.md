@@ -56,17 +56,15 @@ run it again when they change.
 | macOS x86_64 | Executable and dynamic library: **run** under Rosetta. Static library: **not offered** | |
 | Mac Catalyst arm64 | Static library: **run**, linked into a C program (iOS 17.4 minimum) | |
 | WebAssembly (`wasm32-unknown`, `wasm32-wasi`) | Library and WASI executable: **run** in JavaScriptCore | A host for the buffers |
-| iOS arm64 and simulator | **Not built**: `error: no iphoneos SDK found; install Xcode or set BLOOD_IOS_SDK` (also for `--emit ir`) | A runner with Xcode |
+| iOS arm64 and simulator | Without Xcode: refused (`no iphoneos SDK found`). On a GitHub macOS runner with Xcode: both static libraries **built**, not linked or run | Wiring into the Xcode project |
 | tvOS, visionOS, watchOS | **Not built**: same message for their SDKs | A runner with Xcode |
 | Linux x86_64 and arm64 | Static library: built (ELF objects), **not run**. Executable and shared library fail: `ld.lld: error: cannot open crti.o` | A Linux sysroot or runner |
 | Linux x86_64 musl | Static library: built, **not run** | A musl system |
 | Windows x86_64 and arm64 | **Fails** to link: `clang: error: unable to execute command: posix_spawn failed` | Windows with LLVM and the MSVC tools (upstream calls it experimental) |
 | Android arm64 | **Not built**: `error: no complete Android NDK found` | The Android NDK |
 
-For iOS, one probe went further: with `BLOOD_IOS_SDK` pointed at the **macOS** SDK, the compiler
-wrote LLVM IR for `arm64-apple-ios17.4` and Apple clang turned all of it into arm64 objects. That
-shows the code generator works for the target. It is not an iOS build: nothing was linked or run.
-CI tries the real iOS build in a step that may fail without failing the run.
+The iOS result is from CI run 53180587314. That step is allowed to fail without failing the run, so
+read its log (`ok: built vocula_core -> build/ios-arm64.a`) and not its green mark.
 
 ## Speed
 
@@ -101,7 +99,7 @@ toolchain 227 MB on disk.
 
 ## What blocks the rest
 
-- **iPhone and iPad:** needs Xcode to build, which this Mac lacks, so nothing is wired. The
+- **iPhone and iPad:** the libraries build in CI, but nothing is wired into the app. The
   compiler's minimum is iOS 17.4 and the app's is 17.0, so wiring it drops iOS 17.0 to 17.3. The
   Xcode project would also need the library added for each platform slice.
 - **Mac minimum:** the compiler's floor is macOS 14.4, so the Mac app built by `app/build.sh` moved
@@ -133,6 +131,6 @@ toolchain 227 MB on disk.
 ## Recommendation
 
 Keep it as an experiment. It works on the Mac and matches the existing behaviour, but it does not
-make the app noticeably faster and does not yet reach iPhone, so the price (a second copy of each
+make the app noticeably faster and is not yet used on iPhone, so the price (a second copy of each
 rule, a pre-alpha compiler in the release build, a higher minimum macOS) is more than the gain.
-Look again when an iOS build has passed in CI and the language has a stable release.
+Look again when the language has a stable release.
