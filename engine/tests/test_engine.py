@@ -385,6 +385,12 @@ class SpeechInputTest(unittest.TestCase):
                             add(voice, data.getvalue())
 
 
+    def test_a_few_words_in_a_long_pause_are_still_heard(self):
+        self.assertIsNotNone(speech_input(recording(("rest", 20), ("say", 0.5), ("rest", 20))))
+        # A click is not speech.
+        self.assertIsNone(speech_input(recording(("rest", 20), ("say", 0.1), ("rest", 20))))
+
+
 class LanguageTest(unittest.TestCase):
     def test_french_is_not_mistaken_for_vietnamese(self):
         self.assertEqual(detect_language("Nous sommes peut-être prêts."), "en")

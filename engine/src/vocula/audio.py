@@ -60,7 +60,9 @@ def _frame_db(samples: np.ndarray, rate: int) -> np.ndarray:
 def speech_input(data: bytes) -> np.ndarray | None:
     """A WAV as 16 kHz mono for speech-to-text, or None when nobody spoke."""
     samples, rate = read_wav(data, MAX_SPEECH_SECONDS)
-    if np.percentile(_frame_db(samples, rate), 95) < -45:
+    db = _frame_db(samples, rate)
+    # 0.3 s of sound is speech however long the silence around it; in a short clip, 5% of it.
+    if np.count_nonzero(db >= -45) < min(0.3 / FRAME_SECONDS, len(db) * 0.05):
         return None
     return to_speech_rate(samples, rate)
 
