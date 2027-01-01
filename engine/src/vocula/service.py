@@ -1,10 +1,12 @@
 """The one process that holds the model. The Mac app and the MCP server both talk to it."""
 
+import contextlib
 import json
 import queue
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 import time
 import traceback
@@ -129,11 +131,13 @@ class State:
         """Start tracking a streamed request under the name its caller chose."""
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,64}", name):
             return None
-        job = {"events": [], "stop": threading.Event(), "remote": remote}
+        job = {"events": [], "stop": threading.Event(), "remote": remote, "done": False}
         with self.lock:
             self.jobs[name] = job
-            while len(self.jobs) > KEPT_JOBS:
-                del self.jobs[next(iter(self.jobs))]
+            # Only finished jobs are forgotten: a running one must stay stoppable.
+            finished = [key for key, other in self.jobs.items() if other["done"]]
+            for key in finished[: max(0, len(self.jobs) - KEPT_JOBS)]:
+                del self.jobs[key]
         return job
 
     def speak(self, body: dict, emit=None, stop=None) -> dict:
@@ -150,11 +154,6 @@ class State:
             raise VoiceError(f"{spec.label} does not support style direction.")
         voice = self.library.get(str(body.get("voice", "")))
         target = self._target(body.get("out_path"), bool(body.get("overwrite")))
-        language = str(body.get("language") or "") or detect_language(text)
-        ref, transcript = self.library.reference(voice["id"], language, data_dir())
-        if spec.needs_transcript and not transcript:
-            raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
-
         on_chunk = None
         if emit:
             stem = secrets.token_hex(6)
@@ -165,13 +164,20 @@ class State:
                 sf.write(path, audio, rate)
                 emit({"event": "audio", "index": index, "total": total, "text": sentence, "path": str(path)})
 
+        # Each request gets its own reference clip, which deleting a take cannot pull away.
+        def generate():
+            with tempfile.TemporaryDirectory(prefix="reference-", dir=data_dir()) as scratch:
+                language = str(body.get("language") or "") or detect_language(text)
+                ref, transcript = self.library.reference(voice["id"], language, Path(scratch))
+                if spec.needs_transcript and not transcript:
+                    raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
+                return self.engine.speak(spec, text, str(ref), transcript, style, on_chunk, stop)
+
         with self.lock:
             self.busy += 1
         try:
             started = time.monotonic()
-            samples, rate, segments = self.worker.submit(
-                self.engine.speak, spec, text, str(ref), transcript, style, on_chunk, stop
-            ).result()
+            samples, rate, segments = self.worker.submit(generate).result()
         finally:
             with self.lock:
                 self.busy -= 1
@@ -206,8 +212,9 @@ class State:
             time.sleep(30)
             # Streamed sentences hold the voice; keep them only while a phone may still collect them.
             for clip in (data_dir() / "stream").glob("*.wav"):
-                if time.time() - clip.stat().st_mtime > STREAM_KEEP_SECONDS:
-                    clip.unlink(missing_ok=True)
+                with contextlib.suppress(FileNotFoundError):  # Removed since it was listed.
+                    if time.time() - clip.stat().st_mtime > STREAM_KEEP_SECONDS:
+                        clip.unlink()
             with self.lock:
                 idle = not self.busy and time.monotonic() - self.last_used > IDLE_UNLOAD_SECONDS
             if idle and self.engine.holding:
@@ -231,11 +238,19 @@ def models_view(state: State) -> list[dict]:
     ]
 
 
-def forget_reference(state: State, voice_id: str) -> None:
-    """Remove the joined clip and its encoding, which would otherwise keep deleted audio."""
-    (data_dir() / f"reference-{voice_id}.wav").unlink(missing_ok=True)
+def forget_encodings(state: State) -> None:
+    """Drop cached reference encodings, which would otherwise keep deleted audio in memory."""
     # On the model's thread, after whatever it is speaking now.
     state.worker.submit(state.engine.forget_references)
+
+
+def remove_leftover_references() -> None:
+    """Remove joined clips left by a crash or an older version: they can keep deleted audio."""
+    for path in data_dir().glob("reference-*"):
+        if path.is_dir():
+            shutil.rmtree(path, ignore_errors=True)
+        else:
+            path.unlink(missing_ok=True)
 
 
 def route(state: State, method: str, path: str, query: dict, body: bytes):
@@ -283,7 +298,7 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)", path):
         if method == "DELETE":
             library.delete(match[1])
-            forget_reference(state, match[1])
+            forget_encodings(state)
             return {"ok": True}
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/uploads", path):
         if method == "POST":
@@ -295,11 +310,11 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/takes/([a-f0-9]{8})", path):
         if method == "POST" and "transcript" in query:
             view = library.set_transcript(match[1], match[2], query["transcript"][0])
-            forget_reference(state, match[1])  # Encoded with the old words.
+            forget_encodings(state)  # Encoded with the old words.
             return view
         if method == "DELETE":
             view = library.delete_take(match[1], match[2])
-            forget_reference(state, match[1])
+            forget_encodings(state)
             return view
     return None
 
@@ -352,6 +367,9 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
                     if not isinstance(error, (VoiceError, Cancelled)):
                         traceback.print_exc()
                     emit({"event": "error", "error": str(error)})
+                finally:
+                    if job:
+                        job["done"] = True
 
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
@@ -440,6 +458,7 @@ def main() -> None:
         server = QuickServer((HOST, PORT), make_handler(state, token(), PORT))
     except OSError:
         return  # Another Vocula service already owns the port.
+    remove_leftover_references()
     # Streamed sentences are only needed while they play.
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()

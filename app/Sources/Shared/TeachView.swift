@@ -22,7 +22,12 @@ struct TeachView: View {
                     add
                     if let note = model.uploadNote, note.voice == voice.id { uploaded(note) }
                 }
-                used
+                if isDemo {
+                    Text("Practice takes stay on this device. With a Mac, your best takes become your voice.")
+                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                } else {
+                    used
+                }
                 takes
             }
             .frame(maxWidth: 760)
@@ -75,6 +80,14 @@ struct TeachView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var isDemo: Bool {
+        #if os(iOS)
+        model.demo
+        #else
+        false
+        #endif
     }
 
     private var reader: some View {
@@ -269,7 +282,9 @@ struct TeachView: View {
                     #if os(macOS)
                     if used { Text("in reference").font(.caption).foregroundStyle(Theme.muted) }
                     #endif
-                    Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
+                    if !isDemo {
+                        Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
+                    }
                     IconButton(symbol: "arrow.counterclockwise", label: "Record this line again") { model.redo(take) }
                     IconButton(symbol: "trash", label: "Delete take") { Task { await model.delete(take) } }
                 }

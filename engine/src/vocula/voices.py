@@ -1,11 +1,13 @@
 """The voice library. A voice is a folder of takes; more takes give a better reference clip."""
 
+import hashlib
 import json
 import re
 import secrets
 import shutil
 import threading
 import time
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 
@@ -25,9 +27,9 @@ MAX_UPLOAD_SECONDS = 300  # Also keeps a 24 kHz mono file under the service's up
 
 _ID = re.compile(r"^[a-z0-9-]{1,64}$")
 # Enough to pick reference takes when the caller names no language. Order matters: Japanese
-# mixes kana with Chinese characters. Vietnamese leaves out â, ê and ô, which French shares.
+# mixes kana with Chinese characters.
 _SCRIPTS = [
-    (code, re.compile(pattern, re.IGNORECASE))
+    (code, re.compile(pattern))
     for code, pattern in [
         ("ja", "[\u3040-\u30ff]"),
         ("zh", "[\u4e00-\u9fff]"),
@@ -41,14 +43,24 @@ _SCRIPTS = [
         ("ar", "[\u0600-\u06ff]"),
         ("hi", "[\u0900-\u097f]"),
         ("ru", "[\u0400-\u04ff]"),
-        ("vi", "[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]"),
     ]
 ]
+# Letters that French and Portuguese do not use, so "â ê ô" and plain accents are left out.
+_VIETNAMESE = re.compile("[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]")
+# Common words spelled only with the shared letters.
+_VIETNAMESE_WORDS = set(
+    "chào tôi không xin tên gì hôm yêu ông cô bên cây thân lên trên mình và nhà".split()
+)
 _CODE = re.compile(r"^[a-z]{2,3}$")
 
 
 def detect_language(text: str) -> str:
-    return next((code for code, pattern in _SCRIPTS if pattern.search(text)), "en")
+    text = unicodedata.normalize("NFC", text).lower()
+    for code, pattern in _SCRIPTS:
+        if pattern.search(text):
+            return code
+    words = set(re.findall(r"\w+", text))
+    return "vi" if _VIETNAMESE.search(text) or words & _VIETNAMESE_WORDS else "en"
 
 
 class VoiceError(Exception):
@@ -95,7 +107,15 @@ class Library:
 
     def _view(self, voice: dict) -> dict:
         folder = self.root / voice["id"]
-        takes = [{**t, "path": str(folder / t["file"])} for t in voice["takes"]]
+        # Language is worked out again, so older takes follow the current detection.
+        takes = [
+            {
+                **t,
+                "path": str(folder / t["file"]),
+                "language": t["language"] if t.get("chosen") else detect_language(t["transcript"]),
+            }
+            for t in voice["takes"]
+        ]
         usable = [t for t in takes if t["quality"]["issue"] is None]
         return {
             **voice,
@@ -155,7 +175,8 @@ class Library:
         if len(samples) / rate > MAX_TAKE_SECONDS:
             raise VoiceError(f"Keep each take under {MAX_TAKE_SECONDS} seconds.")
         quality = audio.measure(samples, rate)
-        return self._store(voice_id, samples, rate, quality, transcript, language)
+        digest = hashlib.sha256(wav).hexdigest()
+        return self._store(voice_id, samples, rate, quality, transcript, language, digest)
 
     def add_upload(self, voice_id: str, wav: bytes, language: str = "", source: str = "", transcribe=None):
         """Cut a recording into takes and keep the ones that pass the checks a recorded take gets.
@@ -170,12 +191,18 @@ class Library:
         noise = audio.noise_floor(samples, rate)
         added, left_out = 0, []
         for piece in audio.split_speech(samples, rate):
+            digest = hashlib.sha256(piece.tobytes()).hexdigest()
+            with self._lock:
+                known = any(take.get("sha256") == digest for take in self._load(voice_id)["takes"])
+            if known:
+                left_out.append("Already added.")
+                continue
             quality = audio.measure(piece, rate, noise)
             if quality.issue:
                 left_out.append(quality.issue)
                 continue
             words, heard = transcribe(piece, rate) if transcribe else ("", "")
-            self._store(voice_id, piece, rate, quality, words, heard or language, source)
+            self._store(voice_id, piece, rate, quality, words, heard or language, digest, source)
             added += 1
         return added, left_out
 
@@ -185,9 +212,16 @@ class Library:
         except (RuntimeError, ValueError) as error:
             raise VoiceError(f"That file is not readable WAV audio: {error}") from error
 
-    def _store(self, voice_id, samples, rate, quality, transcript, language, source="") -> dict:
+    def _store(self, voice_id, samples, rate, quality, transcript, language, digest, source="") -> dict:
         with self._lock:
             voice = self._load(voice_id)
+            for take in voice["takes"]:
+                # A retry after a lost answer: keep one copy, listed last as if just added.
+                if take.get("sha256") == digest and take["transcript"] == transcript.strip():
+                    voice["takes"].remove(take)
+                    voice["takes"].append(take)
+                    self._save(voice)
+                    return self._view(voice)
             take_id = secrets.token_hex(4)
             file = f"{take_id}.wav"
             sf.write(self.root / voice_id / file, audio.trim_silence(samples, rate), rate)
@@ -195,9 +229,11 @@ class Library:
                 {
                     "id": take_id,
                     "file": file,
+                    "sha256": digest,
                     "created": int(time.time()),
                     "transcript": transcript.strip(),
                     "language": language if _CODE.match(language) else detect_language(transcript),
+                    **({"chosen": True} if _CODE.match(language) else {}),
                     "quality": asdict(quality),
                     **({"source": source[:80]} if source else {}),
                 }

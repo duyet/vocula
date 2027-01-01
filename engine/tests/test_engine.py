@@ -74,6 +74,12 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaises(VoiceError):
             self.library.delete("../..")
 
+    def test_a_retried_upload_is_kept_once(self):
+        self.library.add_take(self.voice, wav(), "hello")
+        self.library.add_take(self.voice, wav(seconds=6), "again")
+        view = self.library.add_take(self.voice, wav(), "hello")
+        self.assertEqual([t["transcript"] for t in view["takes"]], ["again", "hello"])
+
 
 def recording(*parts, rate=24000, noise=0.0005) -> bytes:
     """Tones and pauses in turn: ("say", 4) is four seconds of voice, ("rest", 1) one of room."""
@@ -133,6 +139,19 @@ class UploadTest(unittest.TestCase):
         )
         self.assertEqual((self.takes()[0]["transcript"], self.takes()[0]["language"]), ("Xin chào.", "vi"))
 
+    def test_the_same_file_twice_is_kept_once(self):
+        clip = recording(("rest", 1), ("say", 5), ("rest", 1))
+        self.library.add_upload(self.voice, clip)
+        self.assertEqual(self.library.add_upload(self.voice, clip), (0, ["Already added."]))
+        self.assertEqual(len(self.takes()), 1)
+
+    def test_a_picked_language_is_not_overruled_by_the_words(self):
+        self.library.add_upload(
+            self.voice, recording(("rest", 1), ("say", 5), ("rest", 1)), "fr", "a.wav",
+            lambda samples, rate: ("Bonjour.", ""),
+        )
+        self.assertEqual(self.takes()[0]["language"], "fr")
+
     def test_the_words_of_a_take_can_be_corrected(self):
         self.library.add_upload(self.voice, recording(("rest", 1), ("say", 5), ("rest", 1)))
         take = self.takes()[0]["id"]
@@ -183,6 +202,82 @@ class TextTest(unittest.TestCase):
         chunks = split_text(text)
         self.assertTrue(all(len(c) <= 220 and c.endswith(".") for c in chunks))
         self.assertEqual(" ".join(chunks), text.strip())
+
+
+    def test_text_without_sentence_breaks_is_still_split(self):
+        words = " ".join(["word"] * 300)
+        for text, gap in [(words, " "), ("x" * 900, ""), ("你好世界。" * 100, ""), ("你好，世界" * 100, "")]:
+            chunks = split_text(text)
+            self.assertTrue(all(0 < len(c) <= 220 for c in chunks))
+            self.assertEqual(gap.join(chunks), text)
+
+    def test_vietnamese_is_told_apart_from_french(self):
+        for text in ["Xin chào", "Chào buổi sáng", "Tôi là Nam", "hôm nay", "anh yêu em", "trên cây"]:
+            self.assertEqual(detect_language(text), "vi", text)
+        for text in ["Our château has a crêpe stand.", "Voilà, à côté.", "Hello there"]:
+            self.assertEqual(detect_language(text), "en", text)
+
+
+class SharedStateTest(unittest.TestCase):
+    """The app, a phone and Claude Code can all ask at once."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = service.State()
+
+    def test_queued_requests_keep_their_own_reference(self):
+        voice = self.state.library.create("Me", consent=True)["id"]
+        self.state.library.add_take(voice, wav(level=0.2), "hello there")
+        self.state.library.add_take(voice, wav(level=0.4), "chào buổi sáng")
+        gate, heard = threading.Event(), {}
+
+        def speak(spec, text, ref, transcript, *rest):
+            gate.wait(5)
+            heard[text] = (transcript, sf.read(ref)[0].tobytes())
+            return np.zeros(100, "float32"), 48000, []
+
+        self.state.engine.speak = speak
+        threads = [
+            threading.Thread(target=self.state.speak, args=({"voice": voice, "text": text},))
+            for text in ("English.", "Tiếng Việt.")
+        ]
+        for thread in threads:
+            thread.start()
+        time.sleep(0.5)  # Long enough for a second request to overwrite a shared file.
+        gate.set()
+        for thread in threads:
+            thread.join()
+        self.assertTrue(heard["English."][0].startswith("hello"))
+        self.assertTrue(heard["Tiếng Việt."][0].startswith("chào"))
+        self.assertNotEqual(heard["English."][1], heard["Tiếng Việt."][1])
+
+    def test_deleting_takes_mid_speech_leaves_the_reference_until_it_ends(self):
+        voice = self.state.library.create("Me", consent=True)["id"]
+        take = self.state.library.add_take(voice, wav(), "hello")["takes"][0]["id"]
+        seen = []
+
+        def speak(spec, text, ref, *rest):
+            service.route(self.state, "DELETE", f"/voices/{voice}/takes/{take}", {}, b"")
+            seen.extend([Path(ref), Path(ref).is_file()])
+            return np.zeros(100, "float32"), 48000, []
+
+        self.state.engine.speak = speak
+        self.state.speak({"voice": voice, "text": "Hi."})
+        self.assertTrue(seen[1])
+        self.assertFalse(seen[0].exists())
+
+    def test_running_jobs_are_never_forgotten(self):
+        running = self.state.job("job-running0", remote=True)
+        for number in range(service.KEPT_JOBS * 2):
+            self.state.job(f"job-done-{number:03d}")["done"] = True
+        self.state.job("job-latest00")
+        self.assertLessEqual(len(self.state.jobs), service.KEPT_JOBS)
+        self.state.stop_remote_jobs()
+        self.assertTrue(running["stop"].is_set())
 
 
 class ServiceGuardTest(unittest.TestCase):

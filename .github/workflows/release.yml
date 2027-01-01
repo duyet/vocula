@@ -13,7 +13,7 @@ jobs:
   release:
     needs: test
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write # to create the release
     steps:
@@ -24,6 +24,10 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
           enable-cache: false
+      - name: Check the engine version matches the tag
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" engine/pyproject.toml
+          grep -qx "__version__ = \"${GITHUB_REF_NAME#v}\"" engine/src/vocula/__init__.py
       - name: Build the Mac app, the iPhone app and the engine
         run: |
           export VERSION="${GITHUB_REF_NAME#v}"

@@ -32,7 +32,7 @@ jobs:
   # The checks after it have `!cancelled()`, so one failure does not hide the result of the others.
   check:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 110
     env:
       # A release (a tag) calls this workflow and skips the device test.
       DEVICES: ${{ github.ref_type != 'tag' }}
@@ -66,13 +66,19 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - name: Test the engine
         run: |
-          uv sync --locked
+          # Downloads from package hosts fail now and then.
+          for attempt in 1 2 3; do uv sync --locked && break; sleep $((attempt * 20)); done
           uv run python -m unittest discover -s tests
         working-directory: engine
 
       - name: Build the Mac app
         if: ${{ !cancelled() }}
         run: ./app/build.sh
+
+      - name: Test the Mac app
+        if: ${{ !cancelled() }}
+        run: swift test
+        working-directory: app
 
       - name: Prepare
         if: env.DEVICES == 'true'
@@ -178,6 +184,16 @@ jobs:
             xcrun simctl shutdown "$udid"
           done
           exit $failed
+
+      # The demo on the smallest and largest phone and tablet; fails if the app does not stay running.
+      - name: Screenshots in four sizes
+        if: ${{ !cancelled() && env.DEVICES == 'true' }}
+        timeout-minutes: 50
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          ./app/screenshots.sh
+          mkdir -p shots/sizes
+          cp app/build/screenshots/*.png shots/sizes/
 
       - name: Engine log
         if: failure() && env.DEVICES == 'true'

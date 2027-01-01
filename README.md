@@ -23,6 +23,8 @@ You need [uv](https://docs.astral.sh/uv/) for the engine:
 uv tool install --python 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"
 ```
 
+That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.1#subdirectory=engine`.
+
 Then download `Vocula-<version>-macos-arm64.zip` from [Releases](https://github.com/duyet/vocula/releases/latest), unzip it and move `Vocula.app` to Applications. The app is not notarized by Apple, so macOS blocks the first start: open *System Settings, Privacy & Security* and choose **Open Anyway**.
 
 ## Build from source
@@ -65,7 +67,7 @@ You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew inst
 cd app && xcodegen generate && open Vocula.xcodeproj
 ```
 
-The app runs on iPhone and iPad. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md).
+The app runs on iPhone and iPad. Without a Mac, **Try without a Mac** runs a demo with the system voice. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md). Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
 
 Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 
@@ -134,6 +136,8 @@ Clone only your own voice, or one whose owner has agreed. Say so when audio is g
 (cd engine && uv run python -m unittest discover -s tests)
 ./app/build.sh       # Mac app
 ./app/build-ios.sh   # unsigned iPhone app, needs Xcode
+(cd app && swift test)        # app tests, needs Xcode
+./app/screenshots.sh # simulator screenshots in four sizes, needs Xcode
 ```
 
 To release, push a tag such as `v0.1.0`; GitHub Actions tests, builds and publishes it.

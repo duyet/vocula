@@ -2,7 +2,7 @@ import Foundation
 
 struct Quality: Decodable { let seconds: Double; let score: Int; let issue: String? }
 /// `source` names the file an uploaded take was cut from.
-struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; let source: String? }
+struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; var source: String? }
 struct Voice: Decodable, Identifiable {
     let id: String
     let name: String
@@ -12,8 +12,8 @@ struct Voice: Decodable, Identifiable {
     let reference: [String: [String]]
     /// Under `min` the voice sounds much less like itself; past `best` the model uses no more.
     /// Absent from an engine older than the app.
-    let minSeconds: Double?
-    let bestSeconds: Double?
+    var minSeconds: Double?
+    var bestSeconds: Double?
 }
 struct Model: Decodable, Identifiable {
     let id: String
@@ -76,9 +76,12 @@ struct Engine {
     /// The Mac this iPhone is paired with. Always nil on the Mac itself.
     let pairing: Pairing?
     private let session: URLSession
+    /// Set when the iPhone app runs without a Mac.
+    let demo: Demo?
 
-    init(pairing: Pairing? = nil) {
+    init(pairing: Pairing? = nil, demo: Demo? = nil) {
         self.pairing = pairing
+        self.demo = demo
         session = pairing.map {
             URLSession(configuration: .ephemeral, delegate: PinnedCertificate($0.cert), delegateQueue: nil)
         } ?? .shared
@@ -117,6 +120,7 @@ struct Engine {
     #endif
 
     func start() async throws {
+        if demo != nil { return }
         #if os(macOS)
         if (try? await health()) != nil { return }
         if DataFolder.sandboxed {
@@ -165,9 +169,20 @@ struct Engine {
     }
     #endif
 
-    func health() async throws -> Health { try await send("GET", "/health", timeout: 10) }
-    func voices() async throws -> [Voice] { try await send("GET", "/voices") }
-    func models() async throws -> [Model] { try await send("GET", "/models") }
+    func health() async throws -> Health {
+        if demo != nil { return Health(loaded: nil, busy: 0, progress: nil) }
+        return try await send("GET", "/health", timeout: 10)
+    }
+
+    func voices() async throws -> [Voice] {
+        if let demo { return await demo.voices() }
+        return try await send("GET", "/voices")
+    }
+
+    func models() async throws -> [Model] {
+        if demo != nil { return [] }
+        return try await send("GET", "/models")
+    }
     func sharing() async throws -> Sharing { try await send("GET", "/share") }
 
     func setSharing(_ enabled: Bool) async throws -> Sharing {
@@ -175,21 +190,28 @@ struct Engine {
     }
 
     func createVoice(name: String) async throws -> Voice {
-        try await send("POST", "/voices", body: json(["name": name, "consent": true]))
+        if let demo { return await demo.createVoice(name: name) }
+        return try await send("POST", "/voices", body: json(["name": name, "consent": true]))
     }
 
     func deleteVoice(_ id: String) async throws {
+        if let demo { return await demo.deleteVoice(id) }
         let _: Empty = try await send("DELETE", "/voices/\(id)")
     }
 
     func addTake(voice: String, wav: Data, transcript: String, language: String) async throws -> Voice {
-        try await send(
+        if let demo { return try await demo.addTake(voice: voice, wav: wav, transcript: transcript) }
+        return try await send(
             "POST", "/voices/\(voice)/takes", query: ["transcript": transcript, "language": language], body: wav)
     }
 
     /// A long file is cut into takes by the engine, which writes their words down if it can.
     func upload(voice: String, wav: Data, language: String, name: String) async throws -> Upload {
-        try await send(
+        if let demo {
+            _ = try await demo.addTake(voice: voice, wav: wav, transcript: name)
+            return Upload(added: 1, leftOut: [], words: false)
+        }
+        return try await send(
             "POST", "/voices/\(voice)/uploads", query: ["language": language, "name": name], body: wav, timeout: 600)
     }
 
@@ -204,11 +226,13 @@ struct Engine {
     }
 
     func setWords(voice: String, take: String, words: String) async throws -> Voice {
-        try await send("POST", "/voices/\(voice)/takes/\(take)", query: ["transcript": words])
+        if let demo { return try await demo.setWords(voice: voice, take: take, words: words) }
+        return try await send("POST", "/voices/\(voice)/takes/\(take)", query: ["transcript": words])
     }
 
     func deleteTake(voice: String, take: String) async throws -> Voice {
-        try await send("DELETE", "/voices/\(voice)/takes/\(take)")
+        if let demo { return try await demo.deleteTake(voice: voice, take: take) }
+        return try await send("DELETE", "/voices/\(voice)/takes/\(take)")
     }
 
     private static var cache: URL {
@@ -225,7 +249,7 @@ struct Engine {
 
     /// A file this device can play: the Mac's own path, or a copy fetched from the paired Mac.
     func file(_ path: String) async throws -> URL {
-        guard pairing != nil else { return URL(fileURLWithPath: path) }
+        guard pairing != nil else { return URL(fileURLWithPath: path) }  // Also the demo's files.
         let copy = Self.copy(of: path)
         if FileManager.default.fileExists(atPath: copy.path) { return copy }
         let content = try await data("GET", "/audio", query: ["path": path])
@@ -240,6 +264,7 @@ struct Engine {
         voice: String, text: String, language: String, model: String?, style: String, job: String,
         onEvent: @MainActor (SpeechEvent) async throws -> Void
     ) async throws {
+        if let demo { return try await demo.speak(text: text, job: job, onEvent: onEvent) }
         var request = try self.request("POST", "/speak", timeout: 1800)
         var body: [String: Any] = [
             "voice": voice, "text": text, "language": language, "style": style, "stream": true, "job": job,
@@ -282,7 +307,7 @@ struct Engine {
                     delivered += 1
                     if event.event != "audio" { return }
                 }
-            } catch let error as URLError {
+            } catch let error as URLError where error.code != .cancelled {
                 failures += 1
                 if failures == 20 { throw error }
             }
@@ -291,6 +316,7 @@ struct Engine {
 
     /// Stop one request, leaving anything Claude Code is generating alone.
     func cancel(job: String) async throws {
+        if let demo { return await demo.cancel(job: job) }
         let _: Empty = try await send("POST", "/cancel", body: json(["job": job]))
     }
 
