@@ -189,7 +189,7 @@ final class AppModel {
     }
 
     private func refreshListening() {
-        appleListens = language != Language.auto && Language.recognizer(language) != nil
+        appleListens = language != Language.auto && Language.recognizer(language) != nil && !Recorder.recognitionRefused
     }
 
     /// How many words of the shown line have been heard, in order. Small misses are skipped over.
@@ -289,7 +289,10 @@ final class AppModel {
         switch Recorder.permission {
         case .notDetermined:
             // Ask now; the next press records.
-            Task { micDenied = !(await Recorder.requestPermission()) }
+            Task {
+                micDenied = !(await Recorder.requestPermission())
+                refreshListening()
+            }
             return
         case .denied, .restricted:
             micDenied = true

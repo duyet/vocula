@@ -27,6 +27,7 @@ final class Recorder {
     private let lock = NSLock()
 
     static var permission: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
+    static var recognitionRefused: Bool { [.denied, .restricted].contains(SFSpeechRecognizer.authorizationStatus()) }
 
     static func requestPermission() async -> Bool {
         let microphone = await AVCaptureDevice.requestAccess(for: .audio)
