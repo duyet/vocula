@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/duyet/vocula/actions/workflows/ci.yml/badge.svg)](https://github.com/duyet/vocula/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/duyet/vocula)](https://github.com/duyet/vocula/releases/latest)
 
-Give Claude your voice. Vocula clones your voice on your own Mac, so Claude Code can narrate videos in it, and your recordings stay on your devices. Vocula is Latin for a small voice.
+Clone your voice locally. Vocula clones your voice on your own Mac, so Claude Code can narrate videos in it, and your recordings stay on your devices. Vocula is Latin for a small voice.
 
 Read a line while holding the microphone. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 

@@ -7,7 +7,8 @@ struct ConnectView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Connect to your Mac").font(Theme.serif(28)).padding(.top, 40)
+            Text("Clone your voice locally").font(Theme.serif(28)).padding(.top, 40)
+            Text("Connect to your Mac").font(Theme.serif(20))
             Text("1. On the Mac, open Vocula and choose **iPhone access**.")
             Text("2. Turn it on.")
             Text("3. Scan the code with the \(UIDevice.current.model) Camera.")

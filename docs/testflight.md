@@ -60,6 +60,12 @@ Builds expire after 90 days.
 
 The app is useless without a Mac running Vocula. For external testing, say so in the review notes, explain how to pair, and expect that a reviewer may ask for a video of it working.
 
+## Test information
+
+External testers need a description of the app. Paste this into **Test Information**:
+
+> Clone your voice locally. Vocula clones your voice on your own Mac. This app records lines and plays speech on your iPhone or iPad, over an encrypted connection to that Mac, where your voices are stored. It needs a Mac running Vocula on the same network.
+
 ## What the app declares
 
 - **Encryption:** `ITSAppUsesNonExemptEncryption` is false. The app uses the system's TLS and hashes the Mac's certificate; both are exempt.

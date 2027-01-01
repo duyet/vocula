@@ -113,7 +113,7 @@ struct PhoneRootView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             Spacer()
-            Text("Teach me your voice").font(Theme.serif(28)).multilineTextAlignment(.center)
+            Text("Clone your voice locally").font(Theme.serif(28)).multilineTextAlignment(.center)
             Text("Name it, then read a few lines aloud. Voices made on your Mac appear here too.")
                 .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             Button("New voice") { model.beginNewVoice() }.buttonStyle(.borderedProminent).controlSize(.large)
