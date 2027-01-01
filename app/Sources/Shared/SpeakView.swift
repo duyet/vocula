@@ -50,6 +50,15 @@ struct SpeakView: View {
                 .font(.system(size: 15))
                 .lineLimit(2...9)
                 .onSubmit { model.send() }
+            if !model.text.isEmpty {
+                LanguageMenu(
+                    languages: model.languages, selected: model.textLanguage,
+                    suffix: model.spoken == nil ? ", detected" : ""
+                ) { model.spoken = $0 }
+                .font(.caption)
+            } else if let note = model.note {
+                Text(note).font(.caption).foregroundStyle(Theme.muted)
+            }
             if model.showStyle {
                 TextField("Style, for example: calm, a bit slower", text: $model.style)
                     .textFieldStyle(.roundedBorder)
@@ -61,8 +70,7 @@ struct SpeakView: View {
                 Menu {
                     ForEach(model.models) { item in
                         Button("\(item.label) · \(String(format: "%.1f", item.downloadGb)) GB\(item.tested ? "" : " · untested")") {
-                            model.model = item.id
-                            if !item.styles { model.style = ""; model.showStyle = false }
+                            model.choose(model: item.id)
                         }
                     }
                 } label: {
@@ -90,6 +98,7 @@ struct SpeakView: View {
                 #if os(macOS)
                 Text("⌥Return for a new line").font(.caption).foregroundStyle(Theme.muted)
                 #endif
+                micButton
                 sendButton
             }
         }
@@ -98,6 +107,20 @@ struct SpeakView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
         .shadow(color: .black.opacity(0.06), radius: 10, y: 3)
         .animation(.snappy(duration: 0.2), value: model.showStyle)
+    }
+
+    /// Hold to dictate the script; the words land in the box as they are heard.
+    private var micButton: some View {
+        Image(systemName: model.dictating ? "mic.fill" : "mic")
+            .font(.system(size: 15))
+            .foregroundStyle(model.dictating ? Theme.accent : Theme.muted)
+            .frame(width: 30, height: 30)
+            .background(Theme.accent.opacity(model.dictating ? 0.18 : 0), in: Circle())
+            .contentShape(Circle())
+            .holdToRecord(start: { model.startRecording(for: .dictation) }, stop: model.stopRecording)
+            .accessibilityLabel(model.dictating ? "Stop dictating" : "Dictate the script")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.dictating ? model.stopRecording() : model.startRecording(for: .dictation) }
     }
 
     private var sendButton: some View {

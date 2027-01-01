@@ -5,7 +5,7 @@ struct TeachView: View {
     let voice: Voice
 
     private var reference: [Take] {
-        (voice.reference[model.language] ?? []).compactMap { id in voice.takes.first { $0.id == id } }
+        (voice.reference[model.language] ?? voice.reference[""] ?? []).compactMap { id in voice.takes.first { $0.id == id } }
     }
 
     var body: some View {
@@ -24,17 +24,24 @@ struct TeachView: View {
     private var reader: some View {
         VStack(spacing: 16) {
             HStack {
-                Text("Line \(model.lineIndex + 1) of \(model.lines.count)").foregroundStyle(Theme.muted)
-                Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
-                Spacer()
-                Picker("Language", selection: $model.language) {
-                    Text("English").tag("en")
-                    Text("Tiếng Việt").tag("vi")
+                if !model.lines.isEmpty {
+                    Text("Line \(model.lineIndex + 1) of \(model.lines.count)").foregroundStyle(Theme.muted)
+                    Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(model.recording)
-                .onChange(of: model.language) { model.lineIndex = 0; model.heard = "" }
+                Spacer()
+                LanguageMenu(languages: model.languages, selected: model.language, offersAuto: true) {
+                    model.choose(language: $0)
+                }
+                .disabled(model.recording || model.transcribing)
             }
-            line
+            SpeechModelNotice(model: model)
+            if model.pending != nil {
+                review
+            } else if model.lines.isEmpty {
+                freeSpeech
+            } else {
+                line
+            }
             Waveform(levels: model.levels)
             Circle()
                 .fill(Theme.accent)
@@ -45,11 +52,58 @@ struct TeachView: View {
                         .frame(width: 68, height: 68)
                         .scaleEffect(model.recording ? 1.2 + CGFloat(model.levels.last ?? 0) * 0.5 : 1))
                 .animation(.easeOut(duration: 0.1), value: model.levels)
-                .holdToRecord(start: model.startRecording, stop: model.stopRecording)
+                .holdToRecord(start: { model.startRecording() }, stop: model.stopRecording)
                 .accessibilityLabel(model.recording ? "Stop recording" : "Record")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { model.recording ? model.stopRecording() : model.startRecording() }
             Text(hint).font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+        }
+    }
+
+    /// No set line: the words appear as they are said.
+    private var freeSpeech: some View {
+        VStack(spacing: 12) {
+            Text("Say anything for a few seconds.").font(Theme.serif(28)).multilineTextAlignment(.center)
+            Text(model.heard.isEmpty ? " " : model.heard)
+                .font(Theme.serif(18))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 52)
+                .animation(.easeInOut(duration: 0.18), value: model.heard)
+            Text(status).font(.caption).foregroundStyle(Theme.muted)
+        }
+    }
+
+    private var status: String {
+        guard model.recording else { return " " }
+        let language = model.heardLanguage.map { Language.name($0) + " · " } ?? ""
+        return language + "\(model.secondsLeft ?? 0) s left"
+    }
+
+    /// A free take is saved only once its words are right, because the voice model learns from them.
+    @ViewBuilder private var review: some View {
+        if let pending = model.pending {
+            VStack(spacing: 12) {
+                Text("Check the words before saving.").foregroundStyle(Theme.muted)
+                TextField(
+                    "Type what you said",
+                    text: Binding(get: { model.pending?.text ?? "" }, set: { model.pending?.text = $0 }),
+                    axis: .vertical
+                )
+                .textFieldStyle(.roundedBorder)
+                .font(Theme.serif(18))
+                .lineLimit(2...6)
+                HStack {
+                    LanguageMenu(languages: model.languages, selected: pending.language) { code in
+                        Task { await model.relisten(in: code) }
+                    }
+                    Spacer()
+                    Button("Discard") { model.pending = nil }.linkStyle()
+                    Button("Save take") { model.savePending() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(Theme.accent)
+                        .disabled(pending.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.transcribing)
+                }
+            }
         }
     }
 
@@ -71,8 +125,14 @@ struct TeachView: View {
     }
 
     private var hint: String {
+        if model.transcribing { return model.liveStatus ?? "Writing down what you said…" }
         if model.recording {
-            return model.liveWords ? "Listening… let go to save" : "Recording… live words are off for this language"
+            if let status = model.liveStatus { return status }
+            if model.liveWords { return "Listening… let go to save" }
+            #if os(macOS)
+            if model.speechReady { return "Listening… let go to save" }
+            #endif
+            return model.speechReady ? "Recording… words appear when you let go" : "Recording… let go to save"
         }
         #if os(macOS)
         return model.note ?? "Hold the microphone, or ⌃⌥R from any app."
@@ -106,7 +166,7 @@ struct TeachView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 6))  // The 12 s to fill.
-                .animation(.snappy, value: voice.reference[model.language])
+                .animation(.snappy, value: reference.map(\.id))
             }
             .frame(height: 26)
         }
@@ -149,7 +209,7 @@ struct TeachView: View {
     }
 }
 
-private extension View {
+extension View {
     /// Record for as long as the finger or mouse button stays down.
     func holdToRecord(start: @escaping () -> Void, stop: @escaping () -> Void) -> some View {
         #if os(macOS)

@@ -27,6 +27,12 @@ struct Turn: Identifiable {
     var finished = false
 }
 
+/// A free-speech take, waiting for its words to be checked before it is saved.
+struct Pending { let voice: String; let wav: Data; var text: String; var language: String }
+
+/// What a recording is for.
+enum Use { case take, dictation }
+
 @MainActor @Observable
 final class AppModel {
     var voices: [Voice] = []
@@ -42,7 +48,23 @@ final class AppModel {
     var consent = false
     var deleting: String?
 
-    var language = "en"
+    /// The language picked in the drop-down, or "auto"; empty until someone picks one.
+    private var choice = UserDefaults.standard.string(forKey: "language") ?? ""
+    /// Whether Apple can turn speech in the chosen language into words on this device.
+    var appleListens = false
+    var speechModel: SpeechModel?
+    var pending: Pending?
+    var transcribing = false
+    var heardLanguage: String?
+    var liveStatus: String?
+    var secondsLeft: Int?
+    /// The person's own choice for the typed text, over what was detected.
+    var spoken: String?
+    private(set) var use = Use.take
+    private var locked: String?
+    private var typed = ""
+    private var clock: Task<Void, Never>?
+    private var listening: Task<Void, Never>?
     var lineIndex = 0
     var recording = false
     var liveWords = true
@@ -50,7 +72,7 @@ final class AppModel {
     var levels: [Float] = []
     var micDenied = Recorder.permission == .denied
     /// A take that has not reached the engine, kept so it is not lost with the connection.
-    var unsent: (voice: String, wav: Data, transcript: String)?
+    var unsent: (voice: String, wav: Data, transcript: String, language: String)?
     private var replacing: String?
     private var recordingVoice: String?
     private var take = 0
@@ -87,8 +109,50 @@ final class AppModel {
     var voice: Voice? { voices.first { $0.id == selection } }
     var selectedModel: Model? { models.first { $0.id == model } }
     var thread: [Turn] { turns.filter { $0.voiceID == selection } }
+    var languages: [String] { selectedModel?.codes ?? ["en", "vi"] }  // Also before the models load.
+    var language: String {
+        choice == Language.auto || languages.contains(choice) ? choice : Language.device(among: languages)
+    }
+    /// A language without practice lines is taught by saying anything.
     var lines: [String] { Lines.all[language] ?? [] }
-    var line: String { lines[lineIndex % max(lines.count, 1)] }
+    var line: String { lines.isEmpty ? "" : lines[lineIndex % lines.count] }
+    var speechReady: Bool { speechModel?.state == "ready" }
+    var needsSpeechModel: Bool { !appleListens && speechModel != nil && !speechReady }
+    var dictating: Bool { recording && use == .dictation }
+    var textLanguage: String {
+        if let spoken, languages.contains(spoken) { return spoken }
+        return Language.detect(text, among: languages)
+            ?? (language == Language.auto ? Language.device(among: languages) : language)
+    }
+
+    func choose(language code: String) {
+        choice = code
+        UserDefaults.standard.set(code, forKey: "language")
+        lineIndex = 0
+        heard = ""
+        heardLanguage = nil
+        replacing = nil
+        pending = nil
+        note = nil
+        refreshListening()
+    }
+
+    func choose(model id: String) {
+        let before = language
+        model = id
+        if selectedModel?.styles == false {
+            style = ""
+            showStyle = false
+        }
+        refreshListening()
+        if before != Language.auto, !languages.contains(before) {
+            note = "\(selectedModel?.label ?? "This model") cannot speak \(Language.name(before))."
+        }
+    }
+
+    private func refreshListening() {
+        appleListens = language != Language.auto && Language.recognizer(language) != nil
+    }
 
     /// How many words of the shown line have been heard, in order. Small misses are skipped over.
     var wordsHeard: Int {
@@ -118,6 +182,8 @@ final class AppModel {
             try await engine.start()
             voices = try await engine.voices()
             models = try await engine.models()
+            speechModel = try? await engine.speechModel()
+            refreshListening()
             if voice == nil { selection = voices.first?.id }
         }
     }
@@ -148,15 +214,28 @@ final class AppModel {
         }
     }
 
+    func downloadSpeechModel() async {
+        await run { speechModel = try await engine.downloadSpeechModel() }
+        while speechModel?.state == "downloading" {
+            try? await Task.sleep(for: .seconds(2))
+            if let now = try? await engine.speechModel() { speechModel = now }
+        }
+    }
+
     func skipLine() {
+        guard !lines.isEmpty else { return }
         lineIndex = (lineIndex + 1) % lines.count
         replacing = nil
         heard = ""
         note = nil
     }
 
-    func startRecording() {
+    func startRecording(for use: Use = .take) {
         guard !recording, !finishing, selection != nil else { return }
+        if use == .dictation, !appleListens, !speechReady {
+            note = "Dictation in \(Language.name(language)) needs the speech model. Get it in Teach."
+            return
+        }
         switch Recorder.permission {
         case .notDetermined:
             // Ask now; the next press records.
@@ -172,7 +251,13 @@ final class AppModel {
             micDenied = false
         }
         stopPlaying()  // Also keeps sentences still being generated out of the microphone.
+        self.use = use
+        typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        pending = nil
         heard = ""
+        heardLanguage = nil
+        locked = nil
+        liveStatus = nil
         levels = []
         note = nil
         take += 1
@@ -189,7 +274,7 @@ final class AppModel {
                 onWords: { [weak self] words in
                     MainActor.assumeIsolated {
                         guard let self, self.take == current else { return }
-                        self.heard = words
+                        self.show(words)
                     }
                 })
         } catch {
@@ -198,6 +283,42 @@ final class AppModel {
         }
         recording = true
         recordingVoice = selection
+        // A long take would swamp the reference clip, so free speech stops by itself.
+        let limit: Double = use == .dictation ? 60 : lines.isEmpty ? 18 : 30
+        secondsLeft = Int(limit)
+        clock = Task {
+            while !Task.isCancelled, take == current, recording {
+                secondsLeft = max(0, Int((limit - recorder.seconds).rounded(.up)))
+                if recorder.seconds >= limit { return stopRecording() }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        // Where Apple cannot listen, the Mac's speech model reads the recording again and again.
+        // A phone does not send its growing recording over the network; it waits for the release.
+        #if os(macOS)
+        if !liveWords, speechReady { listening = Task { await listen(current) } }
+        #endif
+    }
+
+    private func listen(_ current: Int) async {
+        while !Task.isCancelled, take == current, recording {
+            try? await Task.sleep(for: .seconds(1))
+            guard recorder.seconds >= 1.5, take == current, recording else { continue }
+            let asked = language == Language.auto ? locked : language
+            guard let result = try? await engine.transcribe(wav: recorder.snapshot(), language: asked, model: model),
+                  take == current, recording
+            else { continue }
+            liveStatus = result.busy ? "Busy speaking, words follow" : nil
+            guard !result.busy, let code = result.language else { continue }
+            heardLanguage = code
+            if recorder.seconds >= 3 { locked = code }  // Stop it flipping between passes.
+            show(result.text)
+        }
+    }
+
+    private func show(_ words: String) {
+        heard = words
+        if use == .dictation { text = [typed, words].filter { !$0.isEmpty }.joined(separator: " ") }
     }
 
     func stopRecording() {
@@ -205,37 +326,94 @@ final class AppModel {
         let seconds = recorder.seconds
         recording = false
         finishing = true
+        clock?.cancel()
+        listening?.cancel()
+        secondsLeft = nil
         Task {
             // Keep capturing briefly so the last syllable is not cut off at release.
             try? await Task.sleep(for: .milliseconds(250))
-            save(recorder.stop(), seconds: seconds)
+            let wav = recorder.snapshot()
+            if let url = recorder.stop() { try? FileManager.default.removeItem(at: url) }  // Nothing stays on disk.
+            await finish(wav, seconds: seconds)
+            liveStatus = nil
             finishing = false
         }
     }
 
-    private func save(_ url: URL?, seconds: Double) {
-        guard let url, let voiceID = recordingVoice else { return }
+    private func finish(_ wav: Data, seconds: Double) async {
+        guard let voiceID = recordingVoice else { return }
         if seconds < 0.8 {
-            try? FileManager.default.removeItem(at: url)
-            note = "Hold the button for the whole line."
+            note = use == .dictation ? "Hold the button while you talk." : "Hold the button for the whole line."
             return
         }
-        // Read now: the next take overwrites the temporary file.
-        let wav = try? Data(contentsOf: url)
-        try? FileManager.default.removeItem(at: url)  // Recordings live only in the voice library.
-        guard let wav else {
-            error = "The recording could not be read."
+        if use == .take, !lines.isEmpty {
+            unsent = (voiceID, wav, line, language)
+            await sendTake()
             return
         }
-        unsent = (voiceID, wav, line)
+        guard let (words, code) = await words(of: wav) else {
+            note = "No speech heard."
+            return
+        }
+        if use == .dictation {
+            show(words)
+            spoken = code
+        } else {
+            pending = Pending(voice: voiceID, wav: wav, text: words, language: code)
+        }
+    }
+
+    /// The words of a finished recording: Apple's if it was listening, else the speech model's.
+    /// Without either, the words are left for the person to type. Nil means nobody spoke.
+    private func words(of wav: Data) async -> (String, String)? {
+        let chosen = language == Language.auto ? nil : language
+        let fallback = chosen ?? Language.device(among: languages)
+        if liveWords, !heard.isEmpty, let chosen { return (heard, chosen) }
+        guard speechReady else { return (heard, fallback) }
+        transcribing = true
+        defer { transcribing = false }
+        for _ in 0..<60 {
+            do {
+                let result = try await engine.transcribe(wav: wav, language: chosen, model: model)
+                if !result.busy { return result.language.map { (result.text, $0) } }
+                liveStatus = "Busy speaking, words follow"
+                try? await Task.sleep(for: .seconds(2))
+            } catch {
+                report(error)
+                break
+            }
+        }
+        return (heard, fallback)
+    }
+
+    /// The person corrected the language of a take they have not saved: listen again in it.
+    func relisten(in code: String) async {
+        guard var take = pending else { return }
+        take.language = code
+        pending = take
+        guard speechReady else { return }
+        transcribing = true
+        defer { transcribing = false }
+        await run {
+            let result = try await engine.transcribe(wav: take.wav, language: code, model: model)
+            if !result.busy, !result.text.isEmpty, pending?.wav == take.wav { pending?.text = result.text }
+        }
+    }
+
+    func savePending() {
+        guard let take = pending else { return }
+        let words = take.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return }
+        pending = nil
+        unsent = (take.voice, take.wav, words, take.language)
         Task { await sendTake() }
     }
 
     func sendTake() async {
-        guard let (voiceID, wav, transcript) = unsent else { return }
+        guard let (voiceID, wav, transcript, language) = unsent else { return }
         let replaced = replacing
         await run {
-            var updated = try await engine.addTake(voice: voiceID, wav: wav, transcript: transcript)
+            var updated = try await engine.addTake(voice: voiceID, wav: wav, transcript: transcript, language: language)
             unsent = nil
             guard let added = updated.takes.last else { return }
             if let issue = added.quality.issue {
@@ -245,7 +423,7 @@ final class AppModel {
                 replacing = nil
                 let used = updated.reference[added.language]?.contains(added.id) ?? false
                 note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
-                lineIndex = (lineIndex + 1) % lines.count
+                if !lines.isEmpty { lineIndex = (lineIndex + 1) % lines.count }
                 heard = ""
             }
             voices = try await engine.voices()
@@ -254,11 +432,11 @@ final class AppModel {
 
     /// Load a take's line again; the old take is removed once a clean new one arrives.
     func redo(_ take: Take) {
-        language = take.language
+        if languages.contains(take.language) { choose(language: take.language) }
         if let index = lines.firstIndex(of: take.transcript) { lineIndex = index }
         replacing = take.id
         heard = ""
-        note = "Read the line again to replace that take."
+        note = lines.isEmpty ? "Record it again to replace that take." : "Read the line again to replace that take."
     }
 
     func delete(_ take: Take) async {
@@ -313,13 +491,16 @@ final class AppModel {
 
     func hearTest() {
         tab = .speak
-        text = Lines.test[language] ?? ""
+        spoken = Lines.test[language] != nil ? language : "en"
+        text = Lines.test[spoken ?? "en"] ?? ""
         send()
     }
 
     func send() {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !generating, !request.isEmpty, let voice, voice.ready else { return }
+        guard !generating, !recording, !request.isEmpty, let voice, voice.ready else { return }
+        let said = textLanguage
+        spoken = nil
         generating = true
         text = ""
         stopPlaying()
@@ -327,10 +508,10 @@ final class AppModel {
         turn.playing = 0
         turns.append(turn)
         job = turn.id.uuidString
-        Task { await generate(turn.id, voice: voice.id, text: request) }
+        Task { await generate(turn.id, voice: voice.id, text: request, language: said) }
     }
 
-    private func generate(_ id: UUID, voice: String, text: String) async {
+    private func generate(_ id: UUID, voice: String, text: String, language: String) async {
         let poll = Task {
             while !Task.isCancelled {
                 progress = try? await engine.health().progress
@@ -345,7 +526,9 @@ final class AppModel {
             #else
             let chosen: String? = nil
             #endif
-            try await engine.speak(voice: voice, text: text, model: chosen, style: style, job: id.uuidString) { event in
+            try await engine.speak(
+                voice: voice, text: text, language: language, model: chosen, style: style, job: id.uuidString
+            ) { event in
                 try await self.apply(event, to: id)
             }
         } catch {
@@ -456,6 +639,8 @@ final class AppModel {
         turns = []
         selection = nil
         unsent = nil
+        pending = nil
+        speechModel = nil
         error = nil
         unreachable = false
         unpaired = false
@@ -466,7 +651,9 @@ final class AppModel {
     }
 
     /// Never offered over text the person wrote.
-    var canSurprise: Bool { text.isEmpty || Lines.surprise.values.joined().contains(text) }
+    var canSurprise: Bool {
+        Lines.surprise[language] != nil && (text.isEmpty || Lines.surprise.values.joined().contains(text))
+    }
 
     func surprise() {
         if let line = Lines.surprise[language]?.filter({ $0 != text }).randomElement() { text = line }

@@ -59,7 +59,7 @@ private struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(model.line).font(Theme.serif(18)).multilineTextAlignment(.center)
+            Text(model.line.isEmpty ? "Say anything" : model.line).font(Theme.serif(18)).multilineTextAlignment(.center)
             Waveform(levels: model.levels, slots: 48)
         }
         .padding(20)

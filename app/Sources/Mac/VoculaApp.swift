@@ -27,6 +27,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             onPress: { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self else { return }
+                    self.model.tab = .teach  // Where a free take is checked before saving.
                     self.model.startRecording()
                     if self.model.recording { self.panel.show(self.model) }
                 }
@@ -35,6 +36,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 MainActor.assumeIsolated {
                     self?.model.stopRecording()
                     self?.panel.hide()
+                    if self?.model.lines.isEmpty == true { NSApp.activate(ignoringOtherApps: true) }
                 }
             })
     }

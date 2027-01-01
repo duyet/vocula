@@ -21,6 +21,10 @@ final class Recorder {
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognition: SFSpeechRecognitionTask?
     private var started = Date()
+    // The samples are also kept in memory: the file cannot be read while it is still being written.
+    private var samples: [Float] = []
+    private var rate = 0.0
+    private let lock = NSLock()
 
     static var permission: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
 
@@ -34,8 +38,8 @@ final class Recorder {
 
     private var url: URL { FileManager.default.temporaryDirectory.appendingPathComponent("vocula-take.wav") }
 
-    /// Returns false when this device cannot recognise the language on-device; recording still works.
-    /// Audio is never sent to a server for recognition.
+    /// Returns false when Apple cannot recognise the language on this device (or it is still to be
+    /// detected); recording still works. Audio is never sent to a server for recognition.
     func start(language: String, onLevels: @escaping ([Float]) -> Void, onWords: @escaping (String) -> Void) throws -> Bool {
         #if os(iOS)
         try activateAudioSession(recording: true)
@@ -52,10 +56,10 @@ final class Recorder {
             AVLinearPCMIsFloatKey: false,
         ], commonFormat: format.commonFormat, interleaved: format.isInterleaved)
 
-        let recognizer = SFSpeechRecognizer(locale: Locale(identifier: language == "vi" ? "vi-VN" : "en-US"))
+        samples = []
+        rate = format.sampleRate
         var live = false
-        if let recognizer, recognizer.supportsOnDeviceRecognition,
-           SFSpeechRecognizer.authorizationStatus() == .authorized {
+        if let recognizer = Language.recognizer(language), SFSpeechRecognizer.authorizationStatus() == .authorized {
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.requiresOnDeviceRecognition = true
             request.shouldReportPartialResults = true
@@ -70,6 +74,7 @@ final class Recorder {
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             try? self?.file?.write(from: buffer)
             self?.request?.append(buffer)
+            self?.keep(buffer)
             let levels = Self.levels(buffer)
             DispatchQueue.main.async { onLevels(levels) }
         }
@@ -82,6 +87,31 @@ final class Recorder {
         }
         started = Date()
         return live
+    }
+
+    private func keep(_ buffer: AVAudioPCMBuffer) {
+        guard let data = buffer.floatChannelData?[0] else { return }
+        lock.lock()
+        samples.append(contentsOf: UnsafeBufferPointer(start: data, count: Int(buffer.frameLength)))
+        lock.unlock()
+    }
+
+    /// What has been said so far, as a mono WAV.
+    func snapshot() -> Data {
+        lock.lock()
+        let pcm = samples.map { Int16(max(-1, min(1, $0)) * 32767) }
+        lock.unlock()
+        var wav = Data()
+        func text(_ value: String) { wav.append(contentsOf: value.utf8) }
+        func number<T: FixedWidthInteger>(_ value: T) {
+            withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) }
+        }
+        text("RIFF"); number(UInt32(36 + pcm.count * 2)); text("WAVE")
+        text("fmt "); number(UInt32(16)); number(UInt16(1)); number(UInt16(1))
+        number(UInt32(rate)); number(UInt32(rate) * 2); number(UInt16(2)); number(UInt16(16))
+        text("data"); number(UInt32(pcm.count * 2))
+        pcm.withUnsafeBytes { wav.append(contentsOf: $0) }
+        return wav
     }
 
     func stop() -> URL? {

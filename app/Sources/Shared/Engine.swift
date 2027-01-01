@@ -14,12 +14,17 @@ struct Model: Decodable, Identifiable {
     let id: String
     let label: String
     let languages: String
+    let codes: [String]?  // Absent from an engine older than the app.
     let downloadGb: Double
     let tested: Bool
     let styles: Bool
 }
 struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double? }
 struct Health: Decodable { let loaded: String?; let busy: Int; let progress: Progress? }
+/// What the engine heard. `busy` means it is generating speech and cannot listen yet.
+struct Transcript: Decodable { let text: String; let language: String?; let busy: Bool }
+/// The speech-to-text model on the Mac: "ready", "missing", "downloading" or "failed".
+struct SpeechModel: Decodable { let state: String; let gb: Double; let error: String? }
 /// Whether an iPhone may connect, and the link that pairs one.
 struct Sharing: Decodable { let enabled: Bool; let link: String? }
 /// One line of the streamed /speak answer: "audio", "done" or "error".
@@ -132,8 +137,19 @@ struct Engine {
         let _: Empty = try await send("DELETE", "/voices/\(id)")
     }
 
-    func addTake(voice: String, wav: Data, transcript: String) async throws -> Voice {
-        try await send("POST", "/voices/\(voice)/takes", query: ["transcript": transcript], body: wav)
+    func addTake(voice: String, wav: Data, transcript: String, language: String) async throws -> Voice {
+        try await send(
+            "POST", "/voices/\(voice)/takes", query: ["transcript": transcript, "language": language], body: wav)
+    }
+
+    func speechModel() async throws -> SpeechModel { try await send("GET", "/stt") }
+    func downloadSpeechModel() async throws -> SpeechModel { try await send("POST", "/stt") }
+
+    /// Nil `language` lets the engine detect it among those the voice model speaks.
+    func transcribe(wav: Data, language: String?, model: String) async throws -> Transcript {
+        var query = ["model": model]
+        query["language"] = language
+        return try await send("POST", "/transcribe", query: query, body: wav, timeout: 120)
     }
 
     func deleteTake(voice: String, take: String) async throws -> Voice {
@@ -166,11 +182,13 @@ struct Engine {
     /// Speak, handing over each sentence as soon as the engine has made it.
     /// `job` names the request, so it can be stopped, or collected after a dropped connection.
     func speak(
-        voice: String, text: String, model: String?, style: String, job: String,
+        voice: String, text: String, language: String, model: String?, style: String, job: String,
         onEvent: @MainActor (SpeechEvent) async throws -> Void
     ) async throws {
         var request = try self.request("POST", "/speak", timeout: 1800)
-        var body: [String: Any] = ["voice": voice, "text": text, "style": style, "stream": true, "job": job]
+        var body: [String: Any] = [
+            "voice": voice, "text": text, "language": language, "style": style, "stream": true, "job": job,
+        ]
         if let model { body["model"] = model }
         request.httpBody = try json(body)
         var accepted = false
