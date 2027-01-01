@@ -83,7 +83,7 @@ targets:
         ARCHS: arm64  # The engine needs Apple Silicon.
     scheme: {}
 
-  # Drives the app on a simulator against a real engine; see .github/workflows/devices.yml.
+  # Drives the app on a simulator against a real engine; see .github/workflows/ci.yml.
   VoculaUITests:
     type: bundle.ui-testing
     platform: iOS

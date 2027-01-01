@@ -2,7 +2,7 @@ import XCTest
 
 /// Pairs with a real engine, as a person would, and looks at both screens.
 /// `VOCULA_LINK`, `VOCULA_VOICE` and `VOCULA_LINE` describe what that engine holds;
-/// .github/workflows/devices.yml sets it up and passes them in.
+/// .github/workflows/ci.yml sets it up and passes them in.
 final class PairingTests: XCTestCase {
     private let app = XCUIApplication()
 

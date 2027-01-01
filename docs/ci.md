@@ -6,6 +6,7 @@ Lessons for a Swift app (XcodeGen, simulator tests) with a Python engine (uv) on
 
 - Standard runners are free for public repositories, but a Free or Pro account runs only 5 macOS jobs at a time, across all its repositories. Jobs here waited from 5 minutes to nearly two hours to start, far longer than most of them ran.
 - Count macOS jobs per push. Join short jobs into one: each job queues, checks out and sets up on its own. Give each check step `if: ${{ !cancelled() }}` so one failure does not hide the others.
+- This repository runs every check, the simulator tests included, in one job. Steps that share a machine can trip over each other, so stop the apps and servers a test leaves running before the next check.
 - Split a job only when the parts need different permissions or secrets, or one must not block the other.
 - Cancel superseded pull request runs with `concurrency`. A new run goes to the back of the queue, so push a batch of commits, not one at a time.
 - `cancel-in-progress: false` still cancels the *waiting* run when a third one arrives. Do not rely on it to run every commit.
