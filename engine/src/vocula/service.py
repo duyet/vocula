@@ -26,6 +26,7 @@ MAX_TEXT = 8000
 IDLE_UNLOAD_SECONDS = 600
 STREAM_KEEP_SECONDS = 3600
 KEPT_JOBS = 8
+HEARTBEAT_SECONDS = 15
 
 
 class State:
@@ -327,7 +328,13 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
             threading.Thread(target=work, daemon=True).start()
             try:
                 while True:
-                    event = events.get()
+                    try:
+                        event = events.get(timeout=HEARTBEAT_SECONDS)
+                    except queue.Empty:
+                        # A download sends nothing for minutes: a blank line stops the app giving up.
+                        self.wfile.write(b"\n")
+                        self.wfile.flush()
+                        continue
                     self.wfile.write(json.dumps(event, ensure_ascii=False).encode() + b"\n")
                     self.wfile.flush()
                     if event["event"] != "audio":

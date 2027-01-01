@@ -3,14 +3,19 @@
 import gc
 import re
 import threading
+import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from .voices import VoiceError
+
 MAX_CHUNK_CHARS = 220
 PAUSE_SECONDS = 0.25
+STALE_SECONDS = 600
 
 # The model that turns speech into text for the languages Apple cannot recognise on this Mac.
 STT_REPO = "mlx-community/whisper-large-v3-turbo-asr-fp16"
@@ -107,6 +112,18 @@ def stt_downloaded() -> bool:
     return (Path(folder) / "model.safetensors").exists()
 
 
+def drop_stale_partials(repo: str) -> None:
+    """Delete half-downloaded files that nothing is writing. The library never resumes them after a restart."""
+    from huggingface_hub.constants import HF_HUB_CACHE
+
+    for partial in Path(HF_HUB_CACHE, f"models--{repo.replace('/', '--')}", "blobs").glob("*.incomplete"):
+        try:
+            if time.time() - partial.stat().st_mtime > STALE_SECONDS:
+                partial.unlink()
+        except OSError:
+            pass  # Someone else finished or removed it.
+
+
 class Engine:
     """Holds at most one speech model and one speech-to-text model. Every call must come from the same thread (MLX requirement)."""
 
@@ -143,10 +160,40 @@ class Engine:
             # Offline first: once downloaded, nothing about a generation leaves the Mac.
             model = load(snapshot_download(spec.repo, local_files_only=True))
         except Exception:
-            self.progress = {"stage": "downloading", "model": spec.id, "gb": spec.download_gb}
-            model = load(snapshot_download(spec.repo))
+            model = load(self._download(spec))
         self._model, self.loaded = model, spec.id
         return model
+
+    def _download(self, spec: Spec) -> str:
+        """Fetch a model, keeping `progress` up to date. Files that finished are not fetched again."""
+        from huggingface_hub import snapshot_download
+        from huggingface_hub.utils import tqdm
+
+        drop_stale_partials(spec.repo)
+
+        progress = self.progress = {"stage": "downloading", "model": spec.id, "gb": spec.download_gb}
+
+        class Meter(tqdm):
+            """Counts the bytes written, which the library reports on one of its progress bars."""
+
+            def __init__(self, *args, **kwargs):
+                self.written = kwargs.get("initial", 0)
+                self.counts_bytes = str(kwargs.get("desc", "")).startswith("Reconstructing")
+                super().__init__(*args, **kwargs)
+
+            def update(self, n=1):
+                if self.counts_bytes:
+                    self.written += n or 0
+                    progress["done_gb"] = round(self.written / 1e9, 2)
+                return super().update(n)
+
+        try:
+            return snapshot_download(spec.repo, tqdm_class=Meter)
+        except Exception as error:
+            traceback.print_exc()
+            raise VoiceError(
+                f"Could not download {spec.label}. Check the internet connection and try again."
+            ) from error
 
     def transcribe(self, samples: np.ndarray, language: str | None, allowed: tuple[str, ...]):
         """Return (text, language) for 16 kHz mono speech. Never downloads."""

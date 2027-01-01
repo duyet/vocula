@@ -1,10 +1,12 @@
 import hashlib
 import io
 import json
+import os
 import socket
 import ssl
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -17,7 +19,7 @@ import numpy as np
 import soundfile as sf
 
 from vocula import share, service
-from vocula.models import split_text
+from vocula.models import SPECS, Engine, drop_stale_partials, split_text
 from vocula.voices import Library, VoiceError, detect_language
 
 
@@ -110,6 +112,56 @@ class ServiceGuardTest(unittest.TestCase):
         self.assertEqual(self.status(**good, Origin="https://example.com"), 403)
         self.assertEqual(self.status(**good, Host="attacker.example"), 403)
 
+    def test_a_silent_stream_sends_blank_lines_until_the_result(self):
+        def slow(state, body, emit=None, stop=None):
+            time.sleep(0.3)
+            return {"path": "clip.wav"}
+
+        request = urllib.request.Request(
+            self.url.replace("/voices", "/speak"),
+            data=b'{"stream": true}',
+            headers={"Authorization": "Bearer secret"},
+        )
+        with mock.patch.object(service.State, "speak", slow), mock.patch.object(service, "HEARTBEAT_SECONDS", 0.05):
+            with urllib.request.urlopen(request) as response:
+                lines = response.read().split(b"\n")
+        self.assertIn(b"", lines[:2])
+        self.assertEqual(json.loads([line for line in lines if line][-1])["event"], "done")
+
+
+
+class DownloadTest(unittest.TestCase):
+    def test_progress_counts_the_bytes_already_on_disk_and_those_that_arrive(self):
+        engine = Engine()
+
+        def fetch(repo, tqdm_class):
+            bar = tqdm_class(desc="Reconstructing", total=3_000_000_000, initial=1_000_000_000, unit="B")
+            bar.update(500_000_000)
+            # The network's own bar counts other bytes and must not be added.
+            tqdm_class(desc="Downloading bytes", total=0, unit="B").update(900_000_000)
+            return "folder"
+
+        with mock.patch("huggingface_hub.snapshot_download", fetch):
+            self.assertEqual(engine._download(SPECS["voxcpm2-8bit"]), "folder")
+        self.assertEqual(engine.progress["done_gb"], 1.5)
+
+    def test_a_failed_download_says_what_to_do(self):
+        with mock.patch("huggingface_hub.snapshot_download", side_effect=OSError("HF_HUB_OFFLINE")):
+            with self.assertRaisesRegex(VoiceError, "internet connection"):
+                Engine()._download(SPECS["voxcpm2-8bit"])
+
+
+    def test_only_abandoned_partial_files_are_deleted(self):
+        with tempfile.TemporaryDirectory() as cache:
+            blobs = Path(cache, "models--org--name", "blobs")
+            blobs.mkdir(parents=True)
+            for name in ("old.incomplete", "active.incomplete", "finished"):
+                (blobs / name).touch()
+            for name in ("old.incomplete", "finished"):
+                os.utime(blobs / name, (0, 0))
+            with mock.patch("huggingface_hub.constants.HF_HUB_CACHE", cache):
+                drop_stale_partials("org/name")
+            self.assertEqual(sorted(p.name for p in blobs.iterdir()), ["active.incomplete", "finished"])
 
 
 class LanguageTest(unittest.TestCase):
