@@ -47,8 +47,8 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -o pipefail
-          umask 077
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          # Only for the key: the exported packages must stay readable by everyone.
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8")
           options="$RUNNER_TEMP/export.plist"
           plutil -create xml1 "$options"
           plutil -insert method -string app-store-connect "$options"
@@ -102,8 +102,8 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -o pipefail
-          umask 077
-          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8"
+          # Only for the key: the exported packages must stay readable by everyone.
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc.p8")
           options="$RUNNER_TEMP/export.plist"
           plutil -create xml1 "$options"
           plutil -insert method -string app-store-connect "$options"
@@ -125,6 +125,7 @@ jobs:
           export_archive package
           pkgutil --expand-full "$RUNNER_TEMP"/package/*.pkg "$RUNNER_TEMP/expanded"
           app=$(find "$RUNNER_TEMP/expanded" -name Vocula.app -type d | head -1)
+          [[ -z "$(find "$app" ! -type l ! -perm -004)" ]] || { echo "::error::The package has files only their owner can read"; exit 1; }
           test -f "$app/Contents/embedded.provisionprofile" || { echo "::error::The package has no provisioning profile"; exit 1; }
           codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/signed.plist"
           entitlement() { /usr/libexec/PlistBuddy -c "Print :$1" "$RUNNER_TEMP/signed.plist"; }
