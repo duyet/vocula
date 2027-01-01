@@ -25,7 +25,7 @@ A full code review and the fixes that followed.
 
 ## To check by hand
 
-There are no Swift tests. On a Mac and an iPhone:
+Swift tests cover pairing links, export effects, redo and the demo model, not the screens. On a Mac and an iPhone:
 
 1. Record a line, then press record again at once: it should ask you to wait.
 2. In Teach, redo a take in the other language: its own line should show.

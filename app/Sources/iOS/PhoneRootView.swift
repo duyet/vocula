@@ -6,7 +6,7 @@ struct PhoneRootView: View {
 
     var body: some View {
         Group {
-            if model.pairing == nil { ConnectView(model: model) } else { paired }
+            if model.pairing == nil && !model.demo { ConnectView(model: model) } else { paired }
         }
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
@@ -34,6 +34,7 @@ struct PhoneRootView: View {
                     ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .frame(maxWidth: 680)  // Not stretched across an iPad.
                 .padding(.horizontal, 24)
                 if model.tab == .teach {
                     TeachView(model: model, voice: voice)
@@ -76,7 +77,12 @@ struct PhoneRootView: View {
             }
             Spacer()
             Menu {
-                Button("Unpair from \(model.pairing?.host ?? "Mac")", role: .destructive) { model.unpair() }
+                Link("Privacy policy", destination: privacyPolicy)
+                if model.demo {
+                    Button("Leave the demo") { model.unpair() }
+                } else {
+                    Button("Unpair from \(model.pairing?.host ?? "Mac")", role: .destructive) { model.unpair() }
+                }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
@@ -86,6 +92,11 @@ struct PhoneRootView: View {
     }
 
     @ViewBuilder private var banners: some View {
+        if model.demo {
+            Banner(
+                text: "Demo: you hear the system voice, not yours. Your own voice needs the free Vocula Mac app.",
+                action: "Connect a Mac", run: model.unpair)
+        }
         if model.unpaired {
             Banner(text: "This iPhone is no longer paired.", action: "Pair again", run: model.unpair)
         } else if model.unreachable {

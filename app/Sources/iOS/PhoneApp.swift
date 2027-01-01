@@ -15,4 +15,24 @@ struct VoculaPhoneApp: App {
 @MainActor
 final class Delegate: NSObject, UIApplicationDelegate {
     let model = AppModel()
+
+    #if DEBUG
+    /// Opens a given screen for CI screenshots: -demo, -speak.
+    func application(
+        _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains("-demo") else { return true }
+        model.startDemo()
+        if arguments.contains("-speak") {
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                model.tab = .speak
+                model.text = "Good morning! This is the Vocula demo. Try an effect, then export the clip."
+                model.send()
+            }
+        }
+        return true
+    }
+    #endif
 }

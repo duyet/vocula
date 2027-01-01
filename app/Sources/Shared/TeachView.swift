@@ -12,13 +12,26 @@ struct TeachView: View {
         ScrollView {
             VStack(spacing: 26) {
                 reader
-                used
+                if isDemo {
+                    Text("Practice takes stay on this device. With a Mac, your best takes become your voice.")
+                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                } else {
+                    used
+                }
                 takes
             }
             .frame(maxWidth: 680)
             .padding(24)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    private var isDemo: Bool {
+        #if os(iOS)
+        model.demo
+        #else
+        false
+        #endif
     }
 
     private var reader: some View {
@@ -138,7 +151,9 @@ struct TeachView: View {
                     #if os(macOS)
                     if used { Text("in reference").font(.caption).foregroundStyle(Theme.muted) }
                     #endif
-                    Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
+                    if !isDemo {
+                        Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
+                    }
                     IconButton(symbol: "arrow.counterclockwise", label: "Record this line again") { model.redo(take) }
                     IconButton(symbol: "trash", label: "Delete take") { Task { await model.delete(take) } }
                 }

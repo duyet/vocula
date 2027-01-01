@@ -59,6 +59,8 @@ You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew inst
 cd app && xcodegen generate && open Vocula.xcodeproj
 ```
 
+Without a Mac, **Try without a Mac** runs a demo with the system voice. The app also runs on iPad. Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
+
 Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 
 In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
@@ -126,6 +128,8 @@ Clone only your own voice, or one whose owner has agreed. Say so when audio is g
 (cd engine && uv run python -m unittest discover -s tests)
 ./app/build.sh       # Mac app
 ./app/build-ios.sh   # unsigned iPhone app, needs Xcode
+(cd app && swift test)        # app tests, needs Xcode
+./app/screenshots.sh # simulator screenshots in four sizes, needs Xcode
 ```
 
 To release, push a tag such as `v0.1.0`; GitHub Actions tests, builds and publishes it.

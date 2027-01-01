@@ -29,6 +29,8 @@ jobs:
         with:
           persist-credentials: false
       - run: ./app/build.sh
+      - run: swift test
+        working-directory: app
 
   ios:
     runs-on: macos-26
@@ -37,3 +39,8 @@ jobs:
         with:
           persist-credentials: false
       - run: ./app/build-ios.sh
+      - run: ./app/screenshots.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: screenshots
+          path: app/build/screenshots

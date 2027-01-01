@@ -76,6 +76,8 @@ final class AppModel {
     #else
     private var engine = Engine(pairing: Pairing.saved)
     var pairing = Pairing.saved
+    /// Running without a Mac.
+    var demo = false
     /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
     var offer: Pairing?
     var link = ""
@@ -115,7 +117,7 @@ final class AppModel {
 
     func load() async {
         #if os(iOS)
-        guard pairing != nil else { return }
+        guard pairing != nil || demo else { return }
         unreachable = false
         unpaired = false
         #endif
@@ -263,6 +265,9 @@ final class AppModel {
                 if replacing == replaced { replacing = nil }
                 let used = updated.reference[added.language]?.contains(added.id) ?? false
                 note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
+                #if os(iOS)
+                if demo { note = "Saved on this device." }
+                #endif
                 if line == transcript {  // Not if another line was chosen meanwhile.
                     lineIndex = (lineIndex + 1) % lines.count
                     heard = ""
@@ -475,13 +480,20 @@ final class AppModel {
         switchMac(nil)
     }
 
-    private func switchMac(_ new: Pairing?) {
+    func startDemo() {
+        switchMac(nil, demo: Demo())
+        demo = true
+        Task { await load() }
+    }
+
+    private func switchMac(_ new: Pairing?, demo stand: Demo? = nil) {
         stopPlaying()
         Pairing.save(new)
         engine.close()
         Engine.clearCache()
         try? FileManager.default.removeItem(at: exportFolder)
-        engine = Engine(pairing: new)
+        engine = Engine(pairing: new, demo: stand)
+        demo = false
         pairing = new
         offer = nil
         voices = []
