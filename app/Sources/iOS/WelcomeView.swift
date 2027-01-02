@@ -14,7 +14,7 @@ struct WelcomeView: View {
                     Text("Type it, hear it, share it").font(Theme.serif(34))
                     point("text.bubble", "Speaks right away", "Write anything and your \(device) says it aloud. No account and nothing to set up.")
                     point("slider.horizontal.3", "Sounds the way you like", "Make it Chipmunk, Deep, Cave or Radio, then export the clip.")
-                    point("lock", "Stays with you", "Your words and recordings stay on this \(device).")
+                    point("lock", "Stays with you", "Your words and recordings stay on this \(device), unless you pair your own Mac.")
                 }
                 .padding(24)
                 .padding(.top, 16)
@@ -23,13 +23,13 @@ struct WelcomeView: View {
             }
             VStack(spacing: 12) {
                 Button { model.finishWelcome() } label: {
-                    Text("Start").fontWeight(.semibold).frame(maxWidth: .infinity)
+                    Text("Start").fontWeight(.semibold).foregroundStyle(.white).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 Text("You will hear the \(device)'s built-in voice. Speaking in your own voice needs a Mac, which you can add later in Settings.")
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                Link("Privacy policy", destination: privacyPolicy).font(.footnote)
+                Link("Privacy policy", destination: privacyPolicy).font(.footnote).foregroundStyle(Theme.accent)
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)

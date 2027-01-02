@@ -17,7 +17,7 @@ As of 2027-01-02.
 |---|---|
 | Mac (Apple Silicon, macOS 14 or later) | Main app. Not notarized. |
 | Mac, sandboxed for TestFlight | Needs the engine installed and started by hand; see [TestFlight](testflight.md#the-mac-app). |
-| iPhone and iPad (iOS 17 or later) | Client of a Mac on the same network. Tested in the simulator, not on a physical device. |
+| iPhone and iPad (iOS 17 or later) | Works on its own with the built-in voice; pairs with a Mac for the person's own voice. Tested in the simulator, not on a physical device. |
 
 ## Checked by CI
 
@@ -37,6 +37,7 @@ On a Mac (M2, 16 GB):
 
 - Microphone, live words and dictation in the running app.
 - Uploading real recordings.
+- Moving recordings from an iPhone to a Mac after pairing.
 - The global hot key.
 - Choosing the data folder in the open panel of the sandboxed Mac app.
 - Any physical iPhone or iPad, including the `.local` lookup when pairing.

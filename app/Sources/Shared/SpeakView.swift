@@ -56,7 +56,7 @@ struct SpeakView: View {
                         }
                     }
                     if model.standalone {
-                        Text("Spoken by the built-in voice, on this device.")
+                        Text("Tap a line to hear it in the built-in voice.")
                             .font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
@@ -108,7 +108,7 @@ struct SpeakView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Write what \(name) should say…", text: $model.text, axis: .vertical)
+            TextField(model.standalone ? "Type something…" : "Write what \(name) should say…", text: $model.text, axis: .vertical)
                 .textFieldStyle(.plain)
                 #if os(macOS)
                 .font(.system(size: 15))

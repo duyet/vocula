@@ -67,13 +67,13 @@ Apple then processes the build for some minutes before it appears under the app'
 
 Builds expire after 90 days.
 
-The iPhone and iPad app is useless without a Mac running Vocula. For external testing, say so in the review notes, explain how to pair, and expect that a reviewer may ask for a video of it working.
+The iPhone and iPad app works without a Mac, in the built-in voice. Speaking in the person's own voice needs a Mac running Vocula. For external testing, say so in the review notes, explain how to pair, and expect that a reviewer may ask for a video of it working.
 
 ## Test information
 
 External testers need a description of the app. Paste this into **Test Information**:
 
-> Clone your voice locally. Vocula clones your voice on your own Mac. This app records lines and plays speech on your iPhone or iPad, over an encrypted connection to that Mac, where your voices are stored. It needs a Mac running Vocula on the same network.
+> Type something, hear it, change how it sounds and export it. Vocula works on its own with the voice built into your iPhone or iPad, and keeps the lines you record on the device. To hear your own voice, pair a Mac running Vocula on the same network, in Settings: it copies your voice there, over an encrypted connection.
 
 ## The Mac app
 

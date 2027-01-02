@@ -37,14 +37,14 @@ struct ClipControls: View {
 
     private var effects: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(VoiceEffect.allCases, id: \.self) { effect in
                     let chosen = effect == turn.effect
                     Button { model.choose(effect, for: turn.id) } label: {
                         Text(effect.rawValue)
                             .font(.callout)
                             .foregroundStyle(chosen ? .white : Theme.ink)
-                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
                             .background(chosen ? Theme.accent : Theme.bubble, in: Capsule())
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())

@@ -42,8 +42,9 @@ struct TeachView: View {
     @ViewBuilder private var add: some View {
         if narrow {
             VStack(spacing: 10) {
-                meter(compact: true)
+                if !model.standalone { meter(compact: true) }
                 source
+                if model.standalone { meter(compact: true) }  // Only a hint there, so it comes second.
             }
         } else {
             HStack(alignment: .top, spacing: 14) {
@@ -89,9 +90,9 @@ struct TeachView: View {
     /// What the recordings are good for, said before anyone records twelve lines and expects a voice.
     private var macNote: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Your recordings stay on this \(UIDevice.current.model). Turning them into your voice needs a Mac, and you can move them to one later.")
+            Text("Your recordings stay on this \(UIDevice.current.model). Speaking in your own voice needs a Mac, and you can move them to one later.")
                 .font(.callout).foregroundStyle(Theme.muted)
-            Button("How that works") { model.showMac() }.linkStyle().font(.callout)
+            Button("About your own voice") { model.showMac() }.linkStyle().font(.callout)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -201,7 +202,7 @@ struct TeachView: View {
                     .disabled(model.transcribing)  // One request at a time, so no older answer lands last.
                     Spacer()
                     Button("Discard") { model.pending = nil }.linkStyle()
-                    Button("Save take") { model.savePending() }
+                    Button { model.savePending() } label: { Text("Save take").foregroundStyle(.white) }
                         .buttonStyle(.borderedProminent)
                         .tint(Theme.accent)
                         .disabled(pending.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.transcribing)

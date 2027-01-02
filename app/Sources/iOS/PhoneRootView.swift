@@ -125,12 +125,16 @@ struct PhoneRootView: View {
                 Image(systemName: "mic").font(.largeTitle).foregroundStyle(Theme.accent)
                 Text("Record your voice").font(Theme.serif(28)).multilineTextAlignment(.center)
                 Text(model.standalone
-                    ? "Read a few short lines. They stay on this \(device) until you choose to move them to a Mac, which can copy your voice from them."
+                    ? "Read a few short lines. They stay on this \(device). Speaking in your own voice needs a Mac, which is optional."
                     : "Name it, then read a few lines aloud. Voices made on your Mac appear here too.")
                     .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                Button("New voice") { model.beginNewVoice() }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button { model.beginNewVoice() } label: {
+                    Text(model.standalone ? "Record lines" : "New voice").foregroundStyle(.white)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 if model.standalone {
-                    Button("What a Mac adds") { model.showMac() }.linkStyle().font(.callout)
+                    Button("About your own voice") { model.showMac() }.linkStyle().font(.callout)
                 }
             }
             .frame(maxWidth: 420)

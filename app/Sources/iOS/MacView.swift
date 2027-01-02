@@ -28,7 +28,7 @@ struct MacView: View {
         Section {
             fact("person.wave.2", "Speaks in your own voice, copied from your recordings")
             fact("checkmark.seal", "Checks each recording and uses the best ones")
-            fact("text.quote", "Writes down speech in more languages")
+            fact("text.quote", "Writes down what you say in more languages")
         } header: {
             Text("What a Mac adds")
         } footer: {
@@ -37,7 +37,9 @@ struct MacView: View {
         Section("Pair") {
             step(1, "On the Mac, open Vocula and choose **iPhone access**.")
             step(2, "Turn it on.")
-            step(3, "Scan the code with the \(device) Camera.")
+            step(3, "Scan the code with the \(device) Camera app.")
+        }
+        Section {
             Link("Get Vocula for the Mac", destination: URL(string: "https://github.com/duyet/vocula#readme")!)
         }
         Section {

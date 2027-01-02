@@ -57,9 +57,22 @@ Words appear while you speak, using Apple's on-device recognition where this dev
 
 <img src="docs/iphone-teach.png" width="260" alt="Teach screen on the iPhone layout"> <img src="docs/iphone-speak.png" width="260" alt="Speak screen on the iPhone layout">
 
+The app works without a Mac. It speaks what you type with the device's built-in voice, in every language that has one, and keeps the lines you record on the device. **Settings, Use with a Mac** pairs one, which is optional:
+
+| | Without a Mac | With a Mac |
+|---|---|---|
+| Voice you hear | Built into the device | Your own, copied from your recordings |
+| Effects and export | Yes | Yes |
+| Record lines, add audio files | Kept on the device, not checked | Checked and scored, the best are used |
+| Words of your recordings, dictation | Languages Apple recognises on the device | All of them, with the speech model |
+| Style directions | No | Yes |
+| Network | Not used | Same network as the Mac, which must be awake |
+
+After pairing, the app offers to move your recordings to the Mac.
+
 Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, which includes *Save to Files*. **Surprise me** fills the box with a random line.
 
-The iPhone records and plays. The Mac keeps the voices and generates the speech, so both devices must be on the same network and the Mac must be awake. The model does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
+The model that copies a voice does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
 
 You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
 
@@ -67,13 +80,13 @@ You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew inst
 cd app && xcodegen generate && open Vocula.xcodeproj
 ```
 
-The app runs on iPhone and iPad. Without a Mac, **Try without a Mac** runs a demo with the system voice. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md). Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
+The app runs on iPhone and iPad. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md). Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
 
 Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 
 In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
 
-Then in the Mac app choose **iPhone access**, turn it on, and scan the code with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks. Screenshots above are the iPhone code running on a Mac.
+To pair, in the Mac app choose **iPhone access**, turn it on, and scan the code with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks. Screenshots above are the iPhone code running on a Mac.
 
 ## Claude Code
 
