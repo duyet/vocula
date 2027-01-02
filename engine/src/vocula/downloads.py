@@ -6,6 +6,7 @@ by name gets the copy checked here. See `keep_libraries_offline`.
 
 import hashlib
 import http.client
+import json
 import os
 import shutil
 import ssl
@@ -13,7 +14,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -112,9 +113,24 @@ def folder(part: Part) -> Path | None:
     except FileNotFoundError:
         return None
     here = home / "snapshots" / revision
-    if revision == part.revision:
-        return here if all(_is_here(here / file.path, file) for file in part.files) else None
-    return here if here.is_dir() else None
+    files = part.files if revision == part.revision else _files(home, revision)
+    return here if files and all(_is_here(here / file.path, file) for file in files) else None
+
+
+def _files(home: Path, revision: str) -> tuple[File, ...]:
+    """What a revision that was fetched once consists of. The registry may list a newer one by now."""
+    try:
+        return tuple(File(*file) for file in json.loads((home / "lists" / f"{revision}.json").read_text()))
+    except FileNotFoundError:
+        return ()
+
+
+def _write(path: Path, text: str) -> None:
+    """The whole text, or what was there before."""
+    path.parent.mkdir(exist_ok=True)
+    draft = path.with_suffix(".new")
+    draft.write_text(text)
+    draft.replace(path)
 
 
 def fetch(parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda stage, done: None) -> None:
@@ -141,12 +157,11 @@ def fetch(parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda
                     draft.unlink(missing_ok=True)
             done += file.size
             progress("downloading", done)
-        # Last: this is what makes the files count.
-        ref = home / "refs" / "main"
-        ref.parent.mkdir(exist_ok=True)
-        draft = ref.with_suffix(".incomplete")
-        draft.write_text(part.revision)
-        draft.replace(ref)
+    # Last: this is what makes the files count. All parts change together, as a model cannot run on old and new ones.
+    for part in parts:
+        _write(root() / part.name / "lists" / f"{part.revision}.json", json.dumps([astuple(file) for file in part.files]))
+    for part in parts:
+        _write(root() / part.name / "refs" / "main", part.revision)
 
 
 def _reuse(part: Part, file: File, draft: Path, checking: Callable[[], None]) -> bool:

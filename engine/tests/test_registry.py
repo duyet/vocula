@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import hashlib
 import json
 import os
@@ -204,6 +205,26 @@ class DownloadTest(ServerTest):
         self.publish(OLD)
         fetch((part(OLD),))
         self.assertEqual(folder(part(NEW)).name, OLD)
+        (folder(part(NEW)) / "model.safetensors").unlink()
+        self.assertIsNone(folder(part(NEW)))  # An older one has to be whole too.
+
+    def test_the_parts_of_a_model_are_installed_and_changed_together(self):
+        def both(revision):
+            return part(revision), Part("mlx-community/Second", revision, (listed("second.json", CONFIG),))
+
+        spec = dataclasses.replace(registry.Registry().specs["chatterbox"], parts=both(OLD))
+        self.publish(OLD)
+        with self.assertRaises(OSError):
+            fetch(both(OLD))
+        self.assertIsNone(spec.folder())
+        self.files[f"/mlx-community/Second/resolve/{OLD}/second.json"] = CONFIG
+        fetch(both(OLD))
+        self.assertTrue(spec.folder())
+        with self.assertRaises(OSError):  # The first part of the new version is there, the second is not.
+            fetch(both(NEW))
+        self.assertEqual([folder(one).name for one in both(NEW)], [OLD, OLD])
+        (folder(both(OLD)[1]) / "second.json").unlink()
+        self.assertIsNone(spec.folder())  # The first part alone is no model.
 
     def test_half_downloaded_files_are_deleted(self):
         ours = downloads.root() / part().name / "snapshots" / NEW / "model.safetensors.incomplete"
