@@ -11,6 +11,7 @@ As of 2027-01-02.
 | 0.1.2 | Never tagged; 0.1.3 has all of it. The iPhone and iPad app works on its own by default, in a new design. Pairing with a Mac is a page in Settings. |
 | 0.1.3 | The Mac app in the same design: voices in a sidebar, one page to speak, one page to add audio, and Settings. |
 | 0.1.4 | Pairing no longer fails when a device is slow to judge the Mac's certificate. Texts and pictures for the App Store. |
+| 0.1.5 | One flowing text to read, which stops by itself. Five free clips a day on iPhone and iPad, with a purchase that lifts the limit once the App Store offers it. |
 | TestFlight | 0.1.3 build 3.1 for iPhone, iPad and Mac; recording tried by a tester on an iPhone. 0.1.4 follows. Nothing submitted for App Review. |
 | Dependency updates | Renovate runs weekly and groups updates into one pull request. |
 
@@ -27,6 +28,8 @@ As of 2027-01-02.
 - Engine tests, Swift unit tests, and the Mac app starting its engine.
 - The iPhone and iPad app pairing with a real engine in the simulator, over loopback: the simulator on
   GitHub runners cannot look up the Mac's `.local` name.
+- On an iPhone and an iPad alone: making a clip, effects, sharing, recording and deleting a voice with a
+  stand-in microphone, every page of Settings, the daily limit, and both purchases in Xcode's test store.
 - The sandboxed Mac app launching, and both archives.
 
 ## Checked by hand

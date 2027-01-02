@@ -8,7 +8,7 @@ xcodegen generate
 out="$PWD/build/ios-out"
 rm -rf "$out"
 xcodebuild -project Vocula.xcodeproj -target Vocula -sdk iphoneos -configuration Release \
-  CODE_SIGNING_ALLOWED=NO SYMROOT="$out" MARKETING_VERSION="${VERSION:-0.1.4}" -quiet build
+  CODE_SIGNING_ALLOWED=NO SYMROOT="$out" MARKETING_VERSION="${VERSION:-0.1.5}" -quiet build
 
 mkdir -p "$out/Payload"
 cp -R "$out/Release-iphoneos/Vocula.app" "$out/Payload/"
