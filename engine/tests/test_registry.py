@@ -1,5 +1,6 @@
 import copy
 import dataclasses
+import errno
 import hashlib
 import json
 import os
@@ -40,7 +41,7 @@ class ServerTest(unittest.TestCase):
         test = self
         self.files: dict[str, bytes] = {}
         self.asked: list = []
-        self.status, self.headers = 200, {}
+        self.status, self.headers, self.ranges = 200, {}, True
         self.breaks_after: list[int] = []  # Bytes to send before the connection breaks, one for each request.
 
         class Handler(BaseHTTPRequestHandler):
@@ -49,7 +50,7 @@ class ServerTest(unittest.TestCase):
                 content = test.files.get(self.path)
                 status = test.status if content is not None else 404
                 start = self.headers.get("Range")
-                if start:
+                if start and test.ranges:
                     content, status = content[int(start.removeprefix("bytes=").rstrip("-")) :], 206
                 self.send_response(status)
                 for name, value in test.headers.items():
@@ -131,10 +132,6 @@ class DownloadTest(ServerTest):
                 fetch((part(),))
             self.assertIsNone(folder(part()))
             self.assertEqual(self.kept(), ["config.json"])
-        self.publish(NEW, weights=WEIGHTS[:-1])
-        with self.assertRaises(OSError):
-            fetch((part(),))
-        self.assertEqual(self.kept(), ["config.json"])
 
     def test_a_broken_connection_goes_on_where_it_stopped(self):
         whole = len(CONFIG)
@@ -148,9 +145,66 @@ class DownloadTest(ServerTest):
         self.assertEqual(heard, sorted(heard))
         self.assertEqual(heard[-1][1], part().size)
 
+    def interrupt(self, after=1_200_000):
+        """The connection ends in the middle of the large file, and does not come back."""
+        self.breaks_after = [len(CONFIG), after] + [0] * (downloads.TRIES)
+        with self.assertRaisesRegex(VoiceError, "Nothing is broken"):
+            fetch((part(),))
+        self.breaks_after = []
+        self.asked.clear()
+        return downloads.root() / part().name / "snapshots" / NEW / "model.safetensors.incomplete"
+
+    def test_a_download_goes_on_after_a_failure_and_a_restart(self):
+        partial = self.interrupt()
+        self.assertEqual(partial.read_bytes(), WEIGHTS[:1_200_000])
+        downloads.drop_partials([part()])
+        heard = []
+        fetch((part(),), lambda stage, done: heard.append((stage, done)))
+        self.assertEqual((folder(part()) / "model.safetensors").read_bytes(), WEIGHTS)
+        self.assertEqual([headers.get("Range") for _, headers in self.asked], ["bytes=1200000-"])
+        self.assertEqual(heard[1], ("checking", len(CONFIG)))
+        self.assertGreater(heard[2][1], 1_200_000)
+        self.assertEqual(self.kept(), [f"{NEW}.json", "config.json", "main", "model.safetensors"])
+
+    def test_what_is_left_of_a_download_is_checked_too(self):
+        partial = self.interrupt()
+        partial.write_bytes(b"x" + WEIGHTS[1:1_200_000])
+        with self.assertRaisesRegex(VoiceError, "not what Vocula expected"):
+            fetch((part(),))
+        self.assertIsNone(folder(part()))
+        fetch((part(),))
+        self.assertEqual((folder(part()) / "model.safetensors").read_bytes(), WEIGHTS)
+
+    def test_a_server_that_cannot_go_on_sends_all_of_it_again(self):
+        self.interrupt()
+        self.ranges = False
+        fetch((part(),))
+        self.assertEqual((folder(part()) / "model.safetensors").read_bytes(), WEIGHTS)
+
+    def test_nothing_is_added_to_a_file_of_another_program(self):
+        """A service that was killed between linking and checking could leave such a link."""
+        partial = self.interrupt()
+        for link in (os.link, os.symlink):
+            other = self.home / f"other-{link.__name__}"
+            other.write_bytes(WEIGHTS[:500_000])
+            partial.unlink(missing_ok=True)
+            link(other, partial)
+            self.breaks_after = [0] * downloads.TRIES
+            with self.assertRaises(VoiceError):
+                fetch((part(),))
+            self.breaks_after = [700_000] + [0] * downloads.TRIES
+            with self.assertRaises(VoiceError):
+                fetch((part(),))
+            self.assertEqual(other.read_bytes(), WEIGHTS[:500_000])
+
+    def test_a_full_disk_is_called_a_full_disk(self):
+        with mock.patch.object(downloads.os, "fsync", side_effect=OSError(errno.ENOSPC, "No space left on device")):
+            with self.assertRaisesRegex(VoiceError, "no space left"):
+                fetch((part(),))
+
     def test_progress_counts_the_files_already_here(self):
         self.files.pop(f"/mlx-community/Model/resolve/{NEW}/model.safetensors")
-        with self.assertRaises(OSError):
+        with self.assertRaisesRegex(VoiceError, "error 404"):
             fetch((part(),))
         self.publish(NEW)
         heard = []
@@ -165,6 +219,9 @@ class DownloadTest(ServerTest):
         self.assertEqual(self.asked, [])
         self.assertIn("checking", heard)
         self.assertTrue((folder(part()) / "model.safetensors").samefile(blob))  # It takes no space twice.
+        config = self.shared / part().name / "snapshots" / OLD / "config.json"
+        config.write_bytes(CONFIG[::-1])  # In place, as an editor does.
+        self.assertEqual((folder(part()) / "config.json").read_bytes(), CONFIG)
 
     def test_a_damaged_file_of_another_program_is_neither_used_nor_changed(self):
         damaged = b"x" + WEIGHTS[1:]
@@ -214,29 +271,35 @@ class DownloadTest(ServerTest):
 
         spec = dataclasses.replace(registry.Registry().specs["chatterbox"], parts=both(OLD))
         self.publish(OLD)
-        with self.assertRaises(OSError):
+        with self.assertRaises(VoiceError):
             fetch(both(OLD))
         self.assertIsNone(spec.folder())
         self.files[f"/mlx-community/Second/resolve/{OLD}/second.json"] = CONFIG
         fetch(both(OLD))
         self.assertTrue(spec.folder())
-        with self.assertRaises(OSError):  # The first part of the new version is there, the second is not.
+        with self.assertRaises(VoiceError):  # The first part of the new version is there, the second is not.
             fetch(both(NEW))
         self.assertEqual([folder(one).name for one in both(NEW)], [OLD, OLD])
         (folder(both(OLD)[1]) / "second.json").unlink()
         self.assertIsNone(spec.folder())  # The first part alone is no model.
 
-    def test_half_downloaded_files_are_deleted(self):
-        ours = downloads.root() / part().name / "snapshots" / NEW / "model.safetensors.incomplete"
+    def test_only_a_download_that_nothing_lists_any_more_is_given_up(self):
+        self.publish(OLD)
+        fetch((part(OLD),))
+        self.interrupt()
+        downloads.drop_partials([part(NEW)])
+        self.assertIn("model.safetensors.incomplete", self.kept())
+        downloads.drop_partials([])
+        self.assertNotIn("model.safetensors.incomplete", self.kept())
+        self.assertEqual(folder(part()).name, OLD)  # A whole model stays, whatever is listed.
+
+    def test_half_downloaded_files_of_an_older_version_are_deleted(self):
         blobs = self.shared / part().name / "blobs"
-        for folder_ in (ours.parent, blobs):
-            folder_.mkdir(parents=True)
-        for path in (ours, blobs / "old.incomplete", blobs / "active.incomplete", blobs / "finished"):
+        blobs.mkdir(parents=True)
+        for path in (blobs / "old.incomplete", blobs / "active.incomplete", blobs / "finished"):
             path.touch()
         for name in ("old.incomplete", "finished"):
             os.utime(blobs / name, (0, 0))
-        downloads.drop_partials()
-        self.assertFalse(ours.exists())
         fetch((part(),))
         self.assertEqual(sorted(path.name for path in blobs.iterdir()), ["active.incomplete", "finished"])
 
@@ -274,7 +337,7 @@ print(snapshot_download("mlx-community/Model", allow_patterns=["*.safetensors"])
             engine._download(spec)
         self.assertEqual(seen, [{"stage": "downloading", "model": "model", "gb": 0.1, "done_gb": 1.5}])
         self.files.clear()
-        with self.assertRaisesRegex(VoiceError, "internet connection"), mock.patch("traceback.print_exc"):
+        with self.assertRaisesRegex(VoiceError, "error 404"):
             engine._download(spec)
 
 

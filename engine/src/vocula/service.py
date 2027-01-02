@@ -495,7 +495,7 @@ def main() -> None:
     except OSError:
         return  # Another Vocula service already owns the port.
     remove_leftover_references()
-    downloads.drop_partials()
+    downloads.drop_partials(part for spec in state.registry.specs.values() for part in spec.parts)
     # Streamed sentences are only needed while they play.
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()

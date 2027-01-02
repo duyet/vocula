@@ -4,16 +4,19 @@ They lie as the Hugging Face library lays out its own cache, so a model library 
 by name gets the copy checked here. See `keep_libraries_offline`.
 """
 
+import contextlib
+import errno
 import hashlib
 import http.client
 import json
 import os
 import shutil
 import ssl
+import stat
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import astuple, dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -148,83 +151,125 @@ def fetch(parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda
                 raise ValueError(f"{file.path} is outside the model folder.")
             if not _is_here(target, file):
                 target.parent.mkdir(parents=True, exist_ok=True)
-                draft = target.with_name(f"{target.name}.incomplete")
+                checking = lambda: progress("checking", done)
                 try:
-                    if not _reuse(part, file, draft, lambda: progress("checking", done)):
-                        _download(part, file, draft, lambda more: progress("downloading", done + more))
-                    draft.replace(target)
-                finally:
-                    draft.unlink(missing_ok=True)
+                    if not _reuse(part, file, target, checking):
+                        _download(part, file, target, checking, lambda more: progress("downloading", done + more))
+                except OSError as error:
+                    if error.errno not in (errno.ENOSPC, errno.EDQUOT):
+                        raise
+                    raise VoiceError(
+                        "This Mac has no space left. Free some and try again: the download goes on where it stopped."
+                    ) from error
             done += file.size
             progress("downloading", done)
     # Last: this is what makes the files count. All parts change together, as a model cannot run on old and new ones.
     for part in parts:
-        _write(root() / part.name / "lists" / f"{part.revision}.json", json.dumps([astuple(file) for file in part.files]))
+        files = json.dumps([astuple(file) for file in part.files])
+        _write(root() / part.name / "lists" / f"{part.revision}.json", files)
     for part in parts:
         _write(root() / part.name / "refs" / "main", part.revision)
 
 
-def _reuse(part: Part, file: File, draft: Path, checking: Callable[[], None]) -> bool:
-    """Take the same file from another program's downloads, or an older Vocula's. A link needs no space."""
+def _reuse(part: Part, file: File, target: Path, checking: Callable[[], None]) -> bool:
+    """Take the same file from another program's downloads, or an older Vocula's."""
+    draft = target.with_name(f"{target.name}.reused")
     for known in SHARED.glob(f"{part.name}/snapshots/*/{file.path}"):
         if not _is_here(known, file):
             continue
         checking()
-        draft.unlink(missing_ok=True)
         try:
-            os.link(known.resolve(), draft)
-        except OSError:  # On another disk.
-            shutil.copyfile(known, draft)
-        with open(draft, "rb") as content:
-            if hashlib.file_digest(content, "sha256").hexdigest() == file.sha256:
-                return True
+            draft.unlink(missing_ok=True)
+            # A link needs no space. Small files are copied: an edit over there would change a link too.
+            if file.path.endswith(".safetensors"):
+                with contextlib.suppress(OSError):  # On another disk.
+                    os.link(known.resolve(), draft)
+            if not draft.exists():
+                shutil.copyfile(known, draft)
+            with open(draft, "rb") as content:
+                if hashlib.file_digest(content, "sha256").hexdigest() == file.sha256:
+                    draft.replace(target)
+                    return True
+        finally:
+            draft.unlink(missing_ok=True)
     return False
 
 
-def _download(part: Part, file: File, draft: Path, progress: Callable[[int], None]) -> None:
-    digest, done = hashlib.sha256(), 0
-    draft.unlink(missing_ok=True)  # It may be a link to a file of another program.
-    with open(draft, "xb") as out:
-        for data in _stream(f"{ADDRESS}/{part.repo}/resolve/{part.revision}/{file.path}", file.size):
-            done += len(data)
-            if done > file.size:
-                break
+def _download(
+    part: Part, file: File, target: Path, checking: Callable[[], None], progress: Callable[[int], None]
+) -> None:
+    """Fetch a file, or the rest of one. What has arrived stays when the connection or this service ends."""
+    draft = target.with_name(f"{target.name}.incomplete")
+    digest, done = _begun(draft, file, checking)
+    with open(draft, "ab") as out:
+        for start, data in _stream(f"{ADDRESS}/{part.repo}/resolve/{part.revision}/{file.path}", done, file.size):
+            if start < done:  # The server cannot go on, and sends all of it again.
+                out.truncate(0)
+                digest, done = hashlib.sha256(), 0
             out.write(data)
             digest.update(data)
+            done += len(data)
             progress(done)
         out.flush()
         os.fsync(out.fileno())  # Or a power cut could leave a file of the right size without its content.
     if done != file.size or digest.hexdigest() != file.sha256:
+        draft.unlink()
         raise VoiceError("A file is not what Vocula expected, so it was removed. Try again.")
+    draft.replace(target)
 
 
-def _stream(url: str, size: int) -> Iterator[bytes]:
-    """The bytes at `url`, going on where the connection broke."""
-    done, failures = 0, 0
+def _begun(draft: Path, file: File, checking: Callable[[], None]) -> tuple["hashlib._Hash", int]:
+    """The hash and the size of what an earlier try left."""
+    digest = hashlib.sha256()
+    try:
+        left = draft.lstat()
+    except FileNotFoundError:
+        return digest, 0
+    # Never write into a link: the other end may belong to another program.
+    if not stat.S_ISREG(left.st_mode) or left.st_nlink > 1 or left.st_size > file.size:
+        draft.unlink()
+        return digest, 0
+    checking()
+    with open(draft, "rb") as content:
+        while data := content.read(CHUNK):
+            digest.update(data)
+    return digest, left.st_size
+
+
+def _stream(url: str, done: int, size: int) -> Iterator[tuple[int, bytes]]:
+    """The bytes at `url` from `done` on, each with its place, going on where the connection broke."""
+    failures = 0
     while done < size:
         try:
             request = urllib.request.Request(url, headers=WHO | ({"Range": f"bytes={done}-"} if done else {}))
             with _opener.open(request, timeout=TIMEOUT_SECONDS) as answer:
-                if done and answer.status != 206:
-                    raise ConnectionError("The server cannot go on with a download.")
-                while data := answer.read(CHUNK):
+                if answer.status != 206:
+                    done = 0
+                while done <= size and (data := answer.read(CHUNK)):
+                    yield done, data
                     done += len(data)
                     failures = 0
-                    yield data
             if done < size:
                 raise ConnectionError("The connection was lost.")
         except (OSError, http.client.HTTPException) as error:
             failures += 1
-            refused = isinstance(error, urllib.error.HTTPError) and error.code < 500
-            if refused or failures == TRIES:
-                raise
+            if isinstance(error, urllib.error.HTTPError) and error.code < 500:
+                raise VoiceError(f"Hugging Face did not give a file (error {error.code}). Try again later.") from error
+            if failures == TRIES:
+                raise VoiceError(
+                    "The connection was lost. Nothing is broken. Try again, and the download goes on where it stopped."
+                ) from error
             time.sleep(failures)
 
 
-def drop_partials() -> None:
-    """Delete what a service that was stopped left half done. Only at its start, when nothing is being fetched."""
-    for partial in root().rglob("*.incomplete"):
-        partial.unlink()
+def drop_partials(parts: Iterable[Part]) -> None:
+    """Delete half-done downloads that none of `parts` asks for. Only at the start, when nothing is being fetched."""
+    wanted = {root() / part.name / "snapshots" / part.revision for part in parts}
+    for snapshot in root().glob("models--*/snapshots/*"):
+        if snapshot not in wanted and not _files(snapshot.parents[1], snapshot.name):
+            shutil.rmtree(snapshot)
+    for left in root().rglob("*.reused"):
+        left.unlink()
 
 
 def drop_stale_partials(repo: str) -> None:

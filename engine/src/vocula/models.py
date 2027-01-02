@@ -179,9 +179,7 @@ class Engine:
             raise
         except Exception as error:
             traceback.print_exc()
-            raise VoiceError(
-                f"Could not download {spec.label}. Check the internet connection and try again."
-            ) from error
+            raise VoiceError(f"Could not download {spec.label}: {type(error).__name__}.") from error
         self.progress = {"stage": "loading", "model": spec.id}
 
     def transcribe(self, samples: np.ndarray, language: str | None, allowed: tuple[str, ...], spec: Spec):
