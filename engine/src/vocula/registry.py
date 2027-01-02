@@ -55,10 +55,14 @@ def read(content: str) -> dict:
     builds = [build for model in data["models"] for build in model["builds"]]
     if len({build["id"] for build in builds}) < len(builds):
         raise ValueError("Two builds have the same id.")
+    known: dict[str, dict] = {}
     for part in (part for build in builds for part in build["parts"]):
         # A Mac's disk does not tell A from a.
         if len({file["path"].lower() for file in part["files"]}) < len(part["files"]):
             raise ValueError(f"A file of {part['repo']} is listed twice.")
+        # A repository has one folder on a Mac, so a second build would get the files of the first.
+        if known.setdefault(part["repo"].lower(), part) != part:
+            raise ValueError(f"{part['repo']} is listed at two commits, or with other files.")
     return data
 
 
@@ -98,8 +102,8 @@ def specs(data: dict) -> dict[str, Spec]:
                 offered=model["status"] == "offered",
             )
     for needed, kind in ((DEFAULT_MODEL, "voice"), (STT_MODEL, "listening")):
-        if needed not in found or found[needed].adapter.kind != kind:
-            raise ValueError(f"It has no {needed} that this version can run.")
+        if needed not in found or found[needed].adapter.kind != kind or not found[needed].offered:
+            raise ValueError(f"It offers no {needed} that this version can run.")
     return found
 
 

@@ -399,6 +399,13 @@ class RegistryTest(ServerTest):
         def part_of(**fields):
             return lambda data: data["models"][0]["builds"][0]["parts"][0].update(fields)
 
+        def again(data, **fields):
+            """The first build once more, with its files from elsewhere in the same repository."""
+            build = copy.deepcopy(data["models"][0]["builds"][0])
+            build["parts"][0].update(fields)
+            data["models"][1]["builds"].append(build | {"id": "another"})
+
+        withdrawn = {"status": "withdrawn", "withdrawn": {"date": "2027-01-02", "reason": "Licence."}}
         wrong = {
             "up": change(path="../evil.json"),
             "up inside": change(path="a/../../evil.json"),
@@ -421,6 +428,11 @@ class RegistryTest(ServerTest):
             "version": lambda data: data.update(schema=2),
             "no default": lambda data: data["models"].pop(0),
             "twice": lambda data: data["models"].append(data["models"][0]),
+            # A new person would have no model that works.
+            "no default offered": lambda data: data["models"][0].update(withdrawn),
+            "no speech model offered": lambda data: data["models"][-1].update(withdrawn),
+            "two commits": lambda data: again(data, revision=NEW),
+            "two lists of files": lambda data: again(data, files=data["models"][0]["builds"][0]["parts"][0]["files"][:1]),
         }
         for name, apply in wrong.items():
             with self.subTest(name):
@@ -452,6 +464,45 @@ class RegistryTest(ServerTest):
         )
         # Apps that are already installed cannot read the answer without this text.
         self.assertIsInstance(view["chatterbox"]["languages"], str)
+
+
+class CheckTest(unittest.TestCase):
+    """What stops a wrong file before it is merged."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.old = Path(tmp.name, "old.json")
+        self.data = json.loads(registry.SHIPPED.read_text())
+        self.data["serial"] -= 1
+
+    def check(self, old=None) -> str:
+        """What it says about the repository's file, as a change of `old`. Empty if it is right."""
+        script = Path(__file__).parents[2] / "registry" / "check.py"
+        self.old.write_text(json.dumps(self.data) if old is None else old)
+        return subprocess.run([sys.executable, script, self.old], capture_output=True, text=True).stderr
+
+    def part(self):
+        return self.data["models"][0]["builds"][0]["parts"][0]
+
+    def test_a_right_change_passes(self):
+        self.assertEqual(self.check(), "")
+        self.assertEqual(self.check(registry.SHIPPED.read_text()), "")
+
+    def test_a_change_without_a_higher_serial_is_refused(self):
+        self.data["serial"] += 1
+        self.assertIn("serial has to be higher", self.check())
+
+    def test_people_who_have_a_model_keep_its_entry_and_its_files(self):
+        listed_ = self.part()["files"].pop()
+        self.assertIn("but not its commit", self.check())
+        self.part()["revision"] = OLD
+        self.assertEqual(self.check(), "")  # An update.
+        self.part()["files"].append(listed_)
+        self.part()["repo"] = "mlx-community/Another"
+        self.assertIn("a build of their own", self.check())
+        self.data["models"][0]["builds"][0]["id"] = "gone"
+        self.assertIn("withdraw its model instead", self.check())
 
 
 if __name__ == "__main__":

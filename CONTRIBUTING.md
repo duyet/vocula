@@ -54,10 +54,11 @@ All platforms (Mac, iPhone and iPad) share the bundle id `net.duyet.vocula`.
 To change it:
 
 1. Take the commit, sizes and SHA-256 from Hugging Face's own answer, `https://huggingface.co/api/models/<owner>/<name>?blobs=true`. It gives the SHA-256 of large files; download small ones at that commit and compute it. Read what you add: a hash proves which file it is, not that it is good.
-2. List only files the model needs. Data only: no Python and no pickle.
+2. List only files the model needs. Data only: no Python and no pickle. The files of a commit that is already listed never change: a Mac that has them would count the model as missing. Use a newer commit.
 3. Put a number under `measured` only if Vocula measured it, with method, device and date. What others say goes to `reported`, with who said it.
 4. Raise `serial` and set `updated`. Apps refuse a lower serial.
-5. Copy both files to the engine, and run the check, as CI does:
+5. Keep every entry. A model that is no longer offered gets `"status": "withdrawn"` and a reason, so that people who have it can read why and remove it.
+6. Copy both files to the engine, and run the check, as CI does:
 
 ```bash
 cp registry/v1.json engine/src/vocula/registry.json
