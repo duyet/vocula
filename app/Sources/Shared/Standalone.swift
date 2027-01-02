@@ -45,17 +45,8 @@ final class Standalone {
     }
 
     private func save(_ voices: [Voice]) throws {
-        try makeFolder()
+        try makePrivateFolder(folder)
         try JSONEncoder().encode(voices).write(to: index, options: .atomic)
-    }
-
-    private func makeFolder() throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // The app promises that recordings stay on the device, so they are kept out of iCloud backups.
-        var folder = self.folder
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try folder.setResourceValues(values)
     }
 
     private func change(_ id: String, _ work: ([Take]) -> [Take]) throws -> Voice {
@@ -85,7 +76,7 @@ final class Standalone {
     }
 
     func addTake(voice id: String, wav: Data, transcript: String, language: String, source: String? = nil) throws -> Voice {
-        try makeFolder()
+        try makePrivateFolder(folder)
         let take = UUID().uuidString
         let file = folder.appendingPathComponent("\(take).wav")
         try wav.write(to: file, options: .atomic)
@@ -135,7 +126,7 @@ final class Standalone {
             let (buffers, marks) = try await synthesize(sentence, voice: voice)
             if buffers.isEmpty { continue }  // Nothing the voice can say, such as punctuation only.
             let file = folder.appendingPathComponent("\(job)-\(index).wav")
-            try write(buffers, to: file)
+            try writeAudio(buffers, to: file)
             all += buffers
             try await onEvent(SpeechEvent(
                 event: "audio", index: index, total: sentences.count, text: sentence, path: file.path,
@@ -143,7 +134,7 @@ final class Standalone {
             index += 1
         }
         let whole = folder.appendingPathComponent("\(job).wav")
-        try write(all, to: whole)
+        try writeAudio(all, to: whole)
         let frames = all.reduce(0) { $0 + Double($1.frameLength) }
         try await onEvent(SpeechEvent(
             event: "done", index: nil, total: nil, text: nil, path: whole.path,
@@ -167,16 +158,6 @@ final class Standalone {
             }
         }
         return collected.speech
-    }
-
-    private func write(_ buffers: [AVAudioPCMBuffer], to url: URL) throws {
-        guard let format = buffers.first?.format else { throw EngineError("There is nothing to speak.") }
-        try? FileManager.default.removeItem(at: url)
-        // Released when this function returns, which finishes the file.
-        let file = try AVAudioFile(
-            forWriting: url, settings: format.settings, commonFormat: format.commonFormat,
-            interleaved: format.isInterleaved)
-        for buffer in buffers { try file.write(from: buffer) }
     }
 
     /// Buffers arrive on the synthesizer's own thread, and the rest on the main one. The times of the

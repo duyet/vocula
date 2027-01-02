@@ -5,7 +5,6 @@ import SwiftUI
 struct MacView: View {
     @Bindable var model: AppModel
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
-    private let device = UIDevice.current.model
 
     var body: some View {
         List {

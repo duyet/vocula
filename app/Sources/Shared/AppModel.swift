@@ -23,11 +23,13 @@ struct PendingTake: Identifiable {
 
 /// One request in the Speak thread and the audio that answered it.
 struct Turn: Identifiable {
-    let id = UUID()
+    var id = UUID()
     let voiceID: String
     let voiceName: String
     let text: String
+    var made = Date()
     var sentences: [String] = []
+    /// The sound of each sentence. Empty for a clip of another day until it is played.
     var clips: [AVAudioPCMBuffer] = []
     /// Where the words of each sentence start, if the voice tells.
     var marks: [[Mark]] = []
@@ -68,7 +70,7 @@ struct UploadNote { let voice: String; let text: String; let takes: [String] }
 enum Use { case take, dictation }
 
 #if os(iOS)
-enum MenuPage { case settings, unlock, advanced, mac }
+enum MenuPage { case unlock, advanced, mac }
 #endif
 
 @MainActor @Observable
@@ -139,12 +141,16 @@ final class AppModel {
     var text = ""
     var model = "voxcpm2-8bit"
     var style = ""
+    /// The person describes the style in their own words.
+    var writingStyle = false
     /// What the next clips get. An iPhone chooses it for each clip instead.
     private(set) var effect = VoiceEffect.normal
     var generating = false
     var progress: Progress?
+    /// When the download of a model was first seen, and how much was there by then.
+    private var downloading: (since: Date, from: Double)?
     var turns: [Turn] = []
-    /// The earlier clip that was brought back, if any.
+    /// The clip on screen: the last one made or played since the app opened.
     private var shown: UUID?
     /// The clip whose effect or export is being made.
     var rendering: UUID?
@@ -154,7 +160,6 @@ final class AppModel {
     private var engine = Engine()
     /// The mark being struck, over the first screen.
     var opening = true
-    var showingOptions = false
     var showingSettings = false
     var sharing: Sharing?
     /// Set while the sandboxed app waits for the engine or its data folder.
@@ -171,13 +176,18 @@ final class AppModel {
     /// Reaching for the Mac, or reading the recordings on this device.
     private(set) var loading = false
     private var loadAgain = false
-    /// The menu behind the voice's name: voices, and Settings as its last row.
+    /// Settings is open.
     var showingMenu = false
+    private let store = ClipStore()
+    /// What clips are shared as.
+    var shareFormat = AudioFormat(rawValue: UserDefaults.standard.string(forKey: "shareFormat") ?? "") ?? .m4a {
+        didSet { UserDefaults.standard.set(shareFormat.rawValue, forKey: "shareFormat") }
+    }
     let unlock = Unlock()
     /// The day's free clips are used up.
     var showingUnlock = false
     var menuPath: [MenuPage] = []
-    /// An iPad lists the voices beside the screen, so its menu is Settings alone.
+    /// An iPad: the voices are beside the screen.
     var wide = false
     /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
     var offer: Pairing?
@@ -205,6 +215,14 @@ final class AppModel {
     var speaker: Voice? { standalone ? .builtIn : voice }
     /// The voice whose recordings are on the page, which may not be made yet.
     var taught: Voice? { creating ? .new(newName) : voice }
+    /// What goes with it: "The voice, its 4 recordings and its 2 clips."
+    var belongings: String {
+        guard let doomed else { return "" }
+        let clips = turns.filter { $0.voiceID == doomed.id }.count
+        func count(_ number: Int, _ what: String) -> String { number == 1 ? "its \(what)" : "its \(number) \(what)s" }
+        return clips == 0 ? "The voice and \(count(doomed.takes.count, "recording"))."
+            : "The voice, \(count(doomed.takes.count, "recording")) and \(count(clips, "clip"))."
+    }
     /// The voice that will be deleted once the person says so.
     var doomed: Voice? { voices.first { $0.id == deleting } }
     var thread: [Turn] { turns.filter { $0.voiceID == speaker?.id } }
@@ -276,6 +294,7 @@ final class AppModel {
 
     func load() async {
         #if os(iOS)
+        if turns.isEmpty { turns = store.turns() }
         loadAgain = true
         guard !loading else { return }  // The one under way starts over, as the Mac may have changed.
         loading = true
@@ -352,6 +371,7 @@ final class AppModel {
             voices = try await engine.voices()
             selection = voices.first?.id
             #if os(iOS)
+            deleteClips { $0.voiceID == id }
             tab = .speak  // The page of a voice that is gone.
             #else
             if voices.isEmpty { beginNewVoice() }
@@ -518,6 +538,17 @@ final class AppModel {
             liveStatus = nil
             finishing = false
         }
+    }
+
+    /// Forget what was read so far, and read the same text from its start.
+    func restartRecording() {
+        guard recording, use == .take else { return }
+        take += 1  // Nothing late from the first try counts for the second.
+        recording = false
+        clock?.cancel()
+        listening?.cancel()
+        if let url = recorder.stop() { try? FileManager.default.removeItem(at: url) }
+        startRecording()
     }
 
     private func finish(_ wav: Data, seconds: Double) async {
@@ -798,6 +829,9 @@ final class AppModel {
         clearPlaying()
         guard let index = turns.firstIndex(where: { $0.id == turn.id }) else { return }
         shown = turn.id
+        #if os(iOS)
+        if turns[index].clips.isEmpty { turns[index].clips = (try? store.sounds(of: turn)) ?? [] }
+        #endif
         turns[index].playing = 0
         for (sentence, clip) in turns[index].clips.enumerated() {
             queue(clip, sentence: sentence, turn: turn.id)
@@ -849,7 +883,7 @@ final class AppModel {
         turn.effect = effect
         turn.playing = effect == .normal ? 0 : nil  // An effect is added to the finished clip.
         turns.append(turn)
-        shown = nil
+        shown = turn.id
         job = turn.id.uuidString
         let quiet = playRequest
         generation = Task {
@@ -863,6 +897,7 @@ final class AppModel {
         let poll = Task {
             while !Task.isCancelled {
                 progress = try? await engine.health().progress
+                watchDownload()
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
@@ -921,10 +956,41 @@ final class AppModel {
                 turn.duration = event.duration
                 turn.finished = true
             }
+            keep(id)
         default:
             update(id) { $0.error = event.error ?? "Generation failed." }
         }
     }
+
+    /// Save a finished clip, or its new effect. It stays on screen if it cannot be saved.
+    private func keep(_ id: UUID) {
+        #if os(iOS)
+        guard let turn = turns.first(where: { $0.id == id }), turn.file != nil else { return }
+        do {
+            let file = try store.keep(turn)
+            update(id) { $0.file = file }
+        } catch {
+            update(id) { $0.error = "This clip could not be kept. Share it before you close Vocula." }
+        }
+        #endif
+    }
+
+    /// Take a clip off the list, and its sound off this device.
+    func delete(_ turn: Turn) {
+        if turn.playing != nil { stopPlaying() }
+        turns.removeAll { $0.id == turn.id }
+        #if os(iOS)
+        store.delete(turn.id)
+        #endif
+    }
+
+    #if os(iOS)
+    /// Every clip of the voices that `gone` names.
+    private func deleteClips(where gone: (Turn) -> Bool) {
+        for turn in turns where gone(turn) { store.delete(turn.id) }
+        turns.removeAll(where: gone)
+    }
+    #endif
 
     private func update(_ id: UUID, _ change: (inout Turn) -> Void) {
         if let index = turns.firstIndex(where: { $0.id == id }) { change(&turns[index]) }
@@ -937,6 +1003,7 @@ final class AppModel {
         var turn = Turn(voiceID: voice.id, voiceName: voice.name, text: text)
         turn.playing = 0
         turns.append(turn)
+        shown = turn.id
         let id = turn.id
         let stage = Standalone(folder: FileManager.default.temporaryDirectory.appendingPathComponent("vocula-rehearsal"))
         try? await stage.speak(text: text, language: "en", job: id.uuidString) { try await self.apply($0, to: id) }
@@ -948,14 +1015,22 @@ final class AppModel {
     var stage: String {
         if standalone { return "Speaking…" }  // There is no engine to wait for.
         switch progress?.stage {
-        case "downloading":
-            let size = progress?.gb ?? 0
-            guard let done = progress?.doneGb else { return String(format: "Downloading the model (%.1f GB). This happens once.", size) }
-            return String(format: "Downloading the model: %.1f of %.1f GB. This happens once.", min(done, size), size)
         case "loading": return "Loading the model…"
         case "speaking": return "Speaking sentence \((progress?.done ?? 0) + 1) of \(progress?.total ?? 1)…"
         default: return "Waiting for the engine…"
         }
+    }
+
+    /// The voice model comes with the first clip, and only once.
+    var download: (done: Double, size: Double, left: String)? {
+        guard let progress, progress.stage == "downloading", let size = progress.gb else { return nil }
+        let done = min(progress.doneGb ?? 0, size)
+        return (done, size, downloading.map { timeLeft(from: $0.from, to: done, of: size, in: Date().timeIntervalSince($0.since)) } ?? "")
+    }
+
+    private func watchDownload() {
+        guard let progress, progress.stage == "downloading" else { return downloading = nil }
+        if downloading == nil { downloading = (Date(), progress.doneGb ?? 0) }
     }
 
     func cancel() async {
@@ -965,7 +1040,7 @@ final class AppModel {
     }
 
     /// The clip on screen, and the others, newest first.
-    var onStage: Turn? { thread.first { $0.id == shown } ?? thread.last }
+    var onStage: Turn? { thread.first { $0.id == shown } }
     var earlier: [Turn] { thread.filter { $0.id != onStage?.id }.reversed() }
 
     /// Put a clip's words back in the box, to change them and speak again.
@@ -1024,6 +1099,7 @@ final class AppModel {
             turn.effect = effect
             turn.error = nil
         }
+        keep(id)
         if let turn = turns.first(where: { $0.id == id }) { play(turn) }
     }
 
@@ -1061,6 +1137,7 @@ final class AppModel {
     func open(_ voice: Voice) {
         stopRecording()  // It belongs to the voice on the page.
         selection = voice.id
+        if creating { tab = .speak }  // Away from the page of a voice that is not made.
         creating = false
         note = nil
     }
@@ -1100,13 +1177,13 @@ final class AppModel {
     }
     #else
     func showSettings() {
-        menuPath = wide ? [] : [.settings]
+        menuPath = []
         showingMenu = true
     }
 
     /// Opens Settings at the page about the Mac.
     func showMac() {
-        menuPath = wide ? [.advanced, .mac] : [.settings, .advanced, .mac]
+        menuPath = [.advanced, .mac]
         showingMenu = true
     }
 
@@ -1268,7 +1345,7 @@ final class AppModel {
         UserDefaults.standard.removeObject(forKey: "usesMac")
         UserDefaults.standard.removeObject(forKey: "voice")
         offer = nil
-        turns = []
+        deleteClips { $0.voiceID != Voice.builtIn.id }  // Made by the Mac that is left.
         linkProblem = nil
         return true
     }
@@ -1306,4 +1383,12 @@ final class AppModel {
         #endif
         self.error = error.localizedDescription
     }
+}
+
+/// "about 4 minutes left", or nothing until the speed is known.
+func timeLeft(from: Double, to done: Double, of size: Double, in seconds: Double) -> String {
+    guard seconds > 4, done > from, size > done else { return "" }
+    let left = (size - done) / (done - from) * seconds
+    return left < 60 ? "less than a minute left" : left < 90 ? "about a minute left"
+        : left < 5400 ? "about \(Int((left / 60).rounded())) minutes left" : "about \(Int((left / 3600).rounded())) hours left"
 }

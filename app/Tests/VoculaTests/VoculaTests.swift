@@ -271,6 +271,55 @@ final class FreeClipsTests: XCTestCase {
     }
 }
 
+final class ClipStoreTests: XCTestCase {
+    /// A clip of another day plays sentence by sentence, with the same words lit, and the effect it had.
+    func testAClipComesBackAsItWas() throws {
+        let store = ClipStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("vocula-clips-test"))
+        store.deleteAll()
+        defer { store.deleteAll() }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 22050, channels: 1))
+        let clips = try [4410, 8820].map { frames in
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+            buffer.frameLength = AVAudioFrameCount(frames)
+            return buffer
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("vocula-whole-test.wav")
+        try writeAudio(clips, to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        var turn = Turn(voiceID: "a", voiceName: "Mine", text: "One. Two.")
+        turn.sentences = ["One.", "Two."]
+        turn.marks = [[Mark(start: 0, from: 0, to: 3)], []]
+        turn.clips = clips
+        turn.file = file
+        turn.duration = 0.6
+        turn.file = try store.keep(turn)
+        turn.effect = .cave
+        _ = try store.keep(turn)
+
+        let back = try XCTUnwrap(store.turns().first)
+        XCTAssertEqual(back.id, turn.id)
+        XCTAssertEqual(back.text, turn.text)
+        XCTAssertEqual(back.marks, turn.marks)
+        XCTAssertEqual(back.effect, .cave)
+        XCTAssertEqual(try store.sounds(of: back).map(\.frameLength), [4410, 8820])
+        XCTAssertEqual(try Player.load(XCTUnwrap(back.file)).frameLength, 13230)
+
+        store.delete(turn.id)
+        XCTAssert(store.turns().isEmpty)
+    }
+}
+
+final class TimeLeftTests: XCTestCase {
+    func testTellsOnlyWhatItKnows() {
+        XCTAssertEqual(timeLeft(from: 0, to: 0.1, of: 3, in: 2), "")  // Too early to tell.
+        XCTAssertEqual(timeLeft(from: 1, to: 1, of: 3, in: 60), "")
+        // Half of what was left at the start took a minute; what was there before does not count.
+        XCTAssertEqual(timeLeft(from: 1, to: 2, of: 3, in: 120), "about 2 minutes left")
+        XCTAssertEqual(timeLeft(from: 0, to: 2.9, of: 3, in: 120), "less than a minute left")
+    }
+}
+
 final class ReadingTests: XCTestCase {
     private let text = "Hi there.  How are you?"
     private let sentences = ["Hi there.", "How are you?"]

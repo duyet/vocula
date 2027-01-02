@@ -42,4 +42,8 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+        run: |
+          # This version's part of the changelog, then GitHub's list of what was merged.
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## /{on = $2 == version; next} on' CHANGELOG.md > notes.md
+          grep -q . notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --notes-file notes.md --generate-notes

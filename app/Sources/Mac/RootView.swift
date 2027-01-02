@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Everything is in the sidebar: the two things to do, the voices, and Settings at the bottom.
+/// The voices beside the page of the one that is chosen, which has two sides: speaking, and its recordings.
 struct RootView: View {
     @Bindable var model: AppModel
     @Environment(\.accessibilityReduceMotion) private var still
+    @Namespace private var list
 
     var body: some View {
         ZStack {
@@ -31,7 +32,7 @@ struct RootView: View {
             Button("Delete", role: .destructive) { Task { await model.deleteVoice(id) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text(model.doomed?.belongings ?? "")
+            Text(model.belongings)
         }
     }
 
@@ -50,20 +51,12 @@ struct RootView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            place("Speak", "text.alignleft", open: model.tab == .speak && model.voice != nil) {
-                model.creating = false
-                model.tab = .speak
-            }
-            .disabled(model.voice == nil)
-            place("Add audio", "mic", open: model.tab == .teach) {
-                if model.voice == nil { model.beginNewVoice() } else { model.addAudio() }
-            }
             HStack {
                 Text("Voices").font(.callout.weight(.semibold)).foregroundStyle(Theme.muted)
                 Spacer()
                 IconButton(symbol: "plus", label: "New voice") { model.beginNewVoice() }
             }
-            .padding(.leading, 9).padding(.top, 12)
+            .padding(.leading, 9)
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(model.voices) { voice in
@@ -74,49 +67,45 @@ struct RootView: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            place("Settings", "gearshape", open: false) { Task { await model.showSettings() } }
+            Button { Task { await model.showSettings() } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "gearshape").frame(width: 20)
+                    Text("Settings")
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 9).frame(height: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(Press())
         }
         .padding(8)
         .padding(.top, 36)  // Clear the window buttons.
-        .frame(width: 224)
+        .frame(width: 196)
         .background(Theme.sidebar, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
         .padding([.leading, .vertical], 4)  // The window buttons then sit evenly inside the corner.
         .animation(Theme.move, value: model.creating)
-    }
-
-    private func place(_ title: String, _ symbol: String, open: Bool, run: @escaping () -> Void) -> some View {
-        Button(action: run) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).frame(width: 18)
-                Text(title)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 9)
-            .frame(height: 32)
-            .background(open ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 10))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(Press())
-        .accessibilityAddTraits(open ? .isSelected : [])
+        .animation(Theme.move, value: model.selection)
     }
 
     private func row(_ voice: Voice, chosen: Bool, run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            HStack(spacing: 8) {
-                VoiceDot(palette: model.palette(of: voice), size: 20)
-                Text(voice.name).lineLimit(1)
+            HStack(spacing: 9) {
+                VoiceDot(palette: model.palette(of: voice), size: 22)
+                Text(voice.name).fontWeight(chosen ? .semibold : .regular).lineLimit(1)
                 Spacer(minLength: 4)
-                Text(voice.amount).font(.subheadline).monospacedDigit()
-                    .foregroundStyle(chosen ? Theme.onAccent : Theme.muted).fixedSize()
+                Text("\(Int(voice.cleanSeconds)) s").font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted).fixedSize()
             }
-            .foregroundStyle(chosen ? Theme.onAccent : Theme.ink)
-            .padding(.horizontal, 9)
-            .frame(height: 32)
-            .background(chosen ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 8)
+            .frame(height: 36)
+            .background {
+                if chosen {
+                    RoundedRectangle(cornerRadius: 10).fill(Theme.selected).matchedGeometryEffect(id: "chosen", in: list)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(Press())
+        .help(Amount(voice).advice)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
@@ -124,23 +113,21 @@ struct RootView: View {
 
     private var main: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(model.taught?.name ?? "Vocula").font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer()
-                if model.tab == .teach, model.taught != nil {
-                    LanguageMenu(languages: model.languages, selected: model.language, offersAuto: model.offersAuto) {
-                        model.choose(language: $0)
-                    }
-                    .disabled(model.recording || model.transcribing || model.pending != nil)
+            ZStack {
+                if model.voice != nil, !model.creating { PagePicker(model: model) }
+                HStack {
+                    Text(model.taught?.name ?? "Vocula").font(.title3.weight(.semibold)).lineLimit(1)
+                        .frame(maxWidth: 180, alignment: .leading)
+                    Spacer()
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
             .frame(height: 52)
             banners
             if model.tab == .teach, let voice = model.taught {
                 AddAudioView(model: model, voice: voice)
-            } else if let voice = model.voice {
-                SpeakView(model: model, voice: voice)
+            } else if model.voice != nil {
+                SpeakScreen(model: model)
             } else {
                 starting
             }

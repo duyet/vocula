@@ -54,7 +54,7 @@ struct ClipPlayer: View {
             .accessibilityLabel(turn.sounding ? "Stop playing" : "Play")
             ClipWave(model: model, turn: turn)
             if let duration = turn.duration {
-                Text(model.rendering == turn.id ? "…" : String(format: "%d:%02d", Int(duration.rounded()) / 60, Int(duration.rounded()) % 60))
+                Text(model.rendering == turn.id ? "…" : clock(duration))
                     .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
             }
         }

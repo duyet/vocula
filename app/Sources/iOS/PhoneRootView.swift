@@ -6,8 +6,6 @@ struct PhoneRootView: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var opening = true
-    /// "iPhone" or "iPad", for sentences about the device in hand.
-    private let device = UIDevice.current.model
 
     var body: some View {
         ZStack {
@@ -25,8 +23,8 @@ struct PhoneRootView: View {
         }
         .onOpenURL { model.open($0.absoluteString) }
         .asks(model, inMenu: false)
-        .sheet(isPresented: $model.showingMenu, onDismiss: { model.menuPath = [] }) { MenuView(model: model) }
-        .sheet(isPresented: $model.showingUnlock) { unlock }
+        .sheet(isPresented: $model.showingMenu, onDismiss: { model.menuPath = [] }) { MenuView(model: model).compactSheet() }
+        .sheet(isPresented: $model.showingUnlock) { unlock.compactSheet() }
         .onChange(of: model.unlock.unlocked) { if model.unlock.unlocked { model.showingUnlock = false } }
     }
 
@@ -55,9 +53,13 @@ struct PhoneRootView: View {
     /// An iPhone: speaking is the screen, and recording is a page on top of it.
     private var stacked: some View {
         NavigationStack {
-            page { SpeakScreen(model: model) }
-                .toolbar { ToolbarItem(placement: .principal) { voiceName } }
-                .navigationDestination(isPresented: recording) { recordPage }
+            VStack(spacing: 0) {
+                VoiceBar(model: model)
+                page { SpeakScreen(model: model) }
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: recording) { recordPage }
         }
     }
 
@@ -70,52 +72,57 @@ struct PhoneRootView: View {
         model.tab = .speak
     }
 
-    /// An iPad: everything in the sidebar, as in the window on a Mac.
+    /// An iPad: the voices beside the page, as in the window on a Mac.
     private var sideBySide: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
-            List {
-                Section {
-                    place("Speak", "text.bubble", .speak)
-                    place("Add audio", "mic", .teach)
+            List { VoiceRows(model: model) }
+                .listStyle(.sidebar)
+                .safeAreaInset(edge: .bottom) {
+                    Button { model.showSettings() } label: {
+                        Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .foregroundStyle(Theme.ink)
+                    .padding(.horizontal, 24).padding(.bottom, 8)
                 }
-                VoiceRows(model: model)
-            }
-            .listStyle(.sidebar)
-            .safeAreaInset(edge: .bottom) {
-                Button { model.showSettings() } label: {
-                    Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 32).padding(.bottom, 8)
-            }
-            .navigationTitle("Vocula")
-            .toolbar(removing: .sidebarToggle)
-            .navigationSplitViewColumnWidth(280)
+                .navigationTitle("Vocula")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar(removing: .sidebarToggle)
+                .navigationSplitViewColumnWidth(248)
         } detail: {
             NavigationStack {
-                if model.tab == .teach, model.taught != nil {
-                    recordPage
-                } else {
-                    page { SpeakScreen(model: model) }.navigationTitle(model.speaker?.name ?? "Vocula")
+                Group {
+                    if model.tab == .teach, model.taught != nil {
+                        recordPage
+                    } else {
+                        page { SpeakScreen(model: model) }.navigationTitle(model.speaker?.name ?? "Vocula")
+                    }
                 }
+                .toolbar { if choosesPage { ToolbarItem(placement: .principal) { PagePicker(model: model) } } }
             }
         }
         .navigationSplitViewStyle(.balanced)
     }
 
-    private func place(_ title: String, _ symbol: String, _ tab: Tab) -> some View {
-        Button(title, systemImage: symbol) {
-            if tab == .speak { leave() } else if model.voice == nil { model.beginNewVoice() } else { model.addAudio() }
-        }
-        .foregroundStyle(Theme.ink)
-        .fontWeight(model.tab == tab ? .semibold : .regular)
-        .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
-    }
+    /// Without a Mac a voice has only its recordings, and the built-in one has none.
+    private var choosesPage: Bool { !model.standalone && model.voice != nil && !model.creating }
 
     @ViewBuilder private var recordPage: some View {
         if let voice = model.taught {
-            page { RecordScreen(model: model, voice: voice) }.navigationTitle(model.creating ? "New voice" : voice.name)
+            page { RecordScreen(model: model, voice: voice) }
+                .navigationTitle(model.creating ? "New voice" : voice.name)
+                .toolbar {
+                    if !model.creating {
+                        ToolbarItem(placement: .primaryAction) {
+                            Menu {
+                                Button("Delete voice…", systemImage: "trash", role: .destructive) { model.deleting = voice.id }
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                            }
+                            .accessibilityLabel("Voice options")
+                        }
+                    }
+                }
         }
     }
 
@@ -127,20 +134,6 @@ struct PhoneRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.background.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var voiceName: some View {
-        Button { model.showingMenu = true } label: {
-            HStack(spacing: 5) {
-                Text(model.speaker?.name ?? "Vocula").font(.headline).lineLimit(1)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-            }
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Voice: \(model.speaker?.name ?? "none"). Voices and settings")
     }
 
     @ViewBuilder private var banners: some View {
@@ -174,5 +167,12 @@ struct PhoneRootView: View {
                 text: model.standalone ? "Your last take was not saved." : "Your last take was not sent.",
                 action: model.standalone ? "Save again" : "Send again", run: model.sendTake)
         }
+    }
+}
+
+private extension View {
+    /// No larger than a form on an iPad, where a full sheet would be mostly empty.
+    @ViewBuilder func compactSheet() -> some View {
+        if #available(iOS 18, *) { presentationSizing(.form) } else { self }
     }
 }

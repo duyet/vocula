@@ -1,6 +1,6 @@
 # How much audio a voice needs
 
-The meter on the Add audio page is marked with two amounts of clean speech: **5 seconds** as the
+The meter on the page of a voice's recordings changes its advice at two amounts of clean speech: **5 seconds** as the
 minimum and **12 seconds** as the best. The engine holds both (`voices.py`) and sends them to the apps.
 
 ## Measurement

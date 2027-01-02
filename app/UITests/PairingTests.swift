@@ -19,7 +19,6 @@ final class PairingTests: XCTestCase {
         app.launch()
         // Without a Mac the app is ready to speak at once. Pairing is a page deep in Settings.
         XCTAssert(app.buttons["Dictate"].waitForExistence(timeout: 60))
-        if !app.buttons["Settings"].exists { voices.tap() }  // An iPad lists it beside the screen.
         XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 10))
         app.buttons["Settings"].tap()
         XCTAssert(app.buttons["Advanced"].waitForExistence(timeout: 10))
@@ -53,13 +52,6 @@ final class PairingTests: XCTestCase {
         capture("4-recordings")
         showSpeak()
         XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 10))
-        if UIDevice.current.userInterfaceIdiom == .phone {
-            voices.tap()
-            XCTAssert(app.buttons["Add audio to \(voice)"].waitForExistence(timeout: 10))
-            sleep(1)  // Let the sheet finish rising.
-            capture("5-menu")
-            app.buttons["Done"].tap()
-        }
 
         // The Mac takes the recordings over, and only then are they gone from the device.
         let move = app.buttons["Move"].firstMatch
@@ -67,7 +59,7 @@ final class PairingTests: XCTestCase {
         move.tap()
         // Named "My voice 2" when an earlier device moved one, and silence is no clean line.
         let moved = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH 'My voice' AND label ENDSWITH 'needs one clean line'")).firstMatch
+            NSPredicate(format: "label BEGINSWITH 'My voice' AND label ENDSWITH 'needs one clean reading'")).firstMatch
         XCTAssert(moved.waitForExistence(timeout: 60), "The Mac does not have the voice")
         showRecordings()
         XCTAssert(recorded.waitForExistence(timeout: 60), "The Mac does not have the recordings")
@@ -93,12 +85,7 @@ final class PairingTests: XCTestCase {
         }
     }
 
-    /// The voice's name at the top of an iPhone, which opens the menu.
-    private var voices: XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice: '")).firstMatch
-    }
-
-    /// From a voice's recordings: back on an iPhone, and the sidebar's first row on an iPad.
+    /// From a voice's recordings: back on an iPhone, and the page beside it on an iPad.
     private func showSpeak() {
         if UIDevice.current.userInterfaceIdiom == .pad {
             app.buttons["Speak"].firstMatch.tap()
@@ -109,9 +96,8 @@ final class PairingTests: XCTestCase {
 
     private func showRecordings() {
         if UIDevice.current.userInterfaceIdiom == .pad {
-            app.buttons["Add audio"].firstMatch.tap()
+            app.buttons["Recordings"].firstMatch.tap()
         } else {
-            voices.tap()
             let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add audio to'")).firstMatch
             XCTAssert(add.waitForExistence(timeout: 10))
             add.tap()

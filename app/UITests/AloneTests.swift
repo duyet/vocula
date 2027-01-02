@@ -24,13 +24,36 @@ final class AloneTests: XCTestCase {
         XCTAssert(app.buttons["Effect: Chipmunk"].wait(for: \.isSelected, toEqual: true, timeout: 20))
         capture("alone-1-effect")
         say("The second one.")
-        XCTAssert(app.staticTexts["Earlier"].waitForExistence(timeout: 10), "The first clip is gone")
+        XCTAssert(app.staticTexts["Your clips"].waitForExistence(timeout: 10), "The first clip is gone")
 
-        app.buttons["Share"].tap()
-        XCTAssert(app.buttons["Save to Files"].waitForExistence(timeout: 10))
+        // One tap to the system's sheet, and nothing to choose before it.
         app.buttons["Share"].firstMatch.tap()
         XCTAssert(app.otherElements["ActivityListView"].waitForExistence(timeout: 60), "Nothing was exported")
         capture("alone-2-share")
+    }
+
+    /// A clip is still there on another day: it plays, its words can be used again, and it can be deleted.
+    func testKeepsClips() {
+        start()
+        say("Keep this one.")
+        restart()
+        let kept = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep this one.'")).firstMatch
+        XCTAssert(kept.waitForExistence(timeout: 60), "The clip was not kept")
+        capture("alone-10-kept")
+        app.buttons["Clip options"].firstMatch.tap()
+        app.buttons["Use the words again"].tap()
+        XCTAssertEqual(words.value as? String, "Keep this one.")
+        words.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+        kept.tap()
+        XCTAssert(app.buttons["Stop playing"].waitForExistence(timeout: 10), "It does not play")
+        XCTAssert(app.buttons["Effect: Normal"].exists)
+        say("Another one.")
+        app.buttons["Clip options"].firstMatch.tap()
+        app.buttons["Delete"].tap()
+        XCTAssert(kept.waitForNonExistence(timeout: 10), "It was not deleted")
+        restart()
+        XCTAssert(app.staticTexts["Your clips"].waitForExistence(timeout: 60))
+        XCTAssertFalse(kept.exists, "It came back")
     }
 
     /// A tone stands in for the person's voice, as a simulator has no microphone.
@@ -38,15 +61,17 @@ final class AloneTests: XCTestCase {
         let text = "The quiet river carried every word back to us. We sat on the old wooden bridge, shared some warm bread, and watched seven small boats drift past the harbour. Nobody wanted to go home yet."
         start(["-language", "en", "-microphone", text])
         XCTAssert(words.waitForExistence(timeout: 60))
-        openVoices()
         app.buttons["New voice"].firstMatch.tap()
         let record = app.buttons["Record audio"]
         XCTAssert(record.waitForExistence(timeout: 10))
         XCTAssertFalse(record.isEnabled, "Recording is possible before saying whose voice it is")
-        app.buttons["This is my voice, or the speaker agreed."].tap()
+        app.buttons["This is my voice, or the speaker agreed"].tap()
         record.tap()
         XCTAssert(app.buttons["Done"].waitForExistence(timeout: 20), "It is not recording")
         capture("alone-4-reading")
+        app.buttons["Start over"].tap()
+        XCTAssert(app.buttons["Done"].waitForExistence(timeout: 10), "It does not record again")
+        XCTAssertFalse(app.staticTexts["Text 2 of 4"].exists, "Starting over saved the first try")
         // Nobody taps Done: it stops after the last word, saves, and goes on to the next text.
         XCTAssert(app.staticTexts["Text 2 of 4"].waitForExistence(timeout: 30), "The reading did not end by itself")
         capture("alone-5-read")
@@ -61,13 +86,12 @@ final class AloneTests: XCTestCase {
         XCTAssert(take.waitForNonExistence(timeout: 10), "The recording was not deleted")
 
         if UIDevice.current.userInterfaceIdiom == .pad {
-            app.buttons["Speak"].firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Built-in voice'")).firstMatch.tap()
         } else {
             app.navigationBars.buttons.firstMatch.tap()
         }
         XCTAssert(words.waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Saved on this device."].exists, "News about a recording is shown where one speaks")
-        openVoices()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My voice'")).firstMatch.press(forDuration: 1.2)
         XCTAssert(app.buttons["Delete voice…"].waitForExistence(timeout: 10))
         app.buttons["Delete voice…"].tap()
@@ -79,7 +103,6 @@ final class AloneTests: XCTestCase {
     func testEveryPageOfSettingsOpens() {
         start()
         XCTAssert(words.waitForExistence(timeout: 60))
-        openVoices()
         app.buttons["Settings"].tap()
         XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10))
         let unlimited = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unlimited clips'")).firstMatch
@@ -137,13 +160,6 @@ final class AloneTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-usesMac", "<false/>"]
         app.launch()
-    }
-
-    /// On an iPhone they are behind the voice's name, and on an iPad beside the screen.
-    private func openVoices() {
-        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice: '")).firstMatch.tap()
-        XCTAssert(app.buttons["New voice"].waitForExistence(timeout: 10))
     }
 
     private var words: XCUIElement { app.descendants(matching: .any)["words"].firstMatch }

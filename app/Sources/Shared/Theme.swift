@@ -10,16 +10,11 @@ enum Theme {
     static let surface = color(0xFFFFFF, 0x2C2C30)
     static let bubble = color(0xE9E9ED, 0x3A3A3F)
     static let line = color(0xE3E3E7, 0x3A3A3F)
-    static let small = Font.callout
-    static let note = Font.body
     #else
     static let background = color(0xF6F6F8, 0x111113)
     static let surface = color(0xFFFFFF, 0x1C1C1F)
     static let bubble = color(0xE9E9ED, 0x2C2C30)
     static let line = color(0xE6E6EA, 0x303034)
-    /// The type of marks on the meter, and of what stands beside a number.
-    static let small = Font.caption
-    static let note = Font.subheadline
     #endif
     static let ink = color(0x0C0C0E, 0xF5F5F7)
     static let muted = color(0x63636A, 0xA3A3AB)
@@ -28,6 +23,8 @@ enum Theme {
     static let onAccent = color(0xFFFFFF, 0x00122B)
     static let accentText = color(0x005BC4, 0x73B2FF)
     static let record = color(0xD1281F, 0xD93A3F)
+    /// Enough, and nothing more to do.
+    static let done = color(0x1B8A4B, 0x3CCB7F)
     /// A voice that has no recordings yet.
     static let orbGrey = color(0xD9D9DF, 0x4A4A52)
     /// The one spring of screens, sheets and pages, and the looser one of the meter.
