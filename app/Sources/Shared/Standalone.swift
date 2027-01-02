@@ -13,7 +13,6 @@ final class Standalone {
     /// Holds the takes, and `voices.json`, which lists them.
     private let folder: URL
     private var index: URL { folder.appendingPathComponent("voices.json") }
-    private var loaded: [Voice]?
     private let synthesizer = AVSpeechSynthesizer()
     private var cancelled: Set<String> = []
 
@@ -30,16 +29,13 @@ final class Standalone {
 
     /// A list that cannot be read is an error, never an empty one: saving over it would lose the takes.
     func voices() throws -> [Voice] {
-        if let loaded { return loaded }
         guard FileManager.default.fileExists(atPath: index.path) else { return [] }
-        let found = try JSONDecoder().decode([Voice].self, from: Data(contentsOf: index)).map { voice in
+        return try JSONDecoder().decode([Voice].self, from: Data(contentsOf: index)).map { voice in
             // iOS moves the app's folder on an update, so only the file's name still holds.
             Self.voice(id: voice.id, name: voice.name, takes: voice.takes.map {
                 copy($0, path: folder.appendingPathComponent(($0.path as NSString).lastPathComponent).path)
             })
         }
-        loaded = found
-        return found
     }
 
     private func copy(_ take: Take, words: String? = nil, path: String? = nil) -> Take {
@@ -51,7 +47,6 @@ final class Standalone {
     private func save(_ voices: [Voice]) throws {
         try makeFolder()
         try JSONEncoder().encode(voices).write(to: index, options: .atomic)
-        loaded = voices
     }
 
     private func makeFolder() throws {
@@ -75,6 +70,12 @@ final class Standalone {
         let voice = Self.voice(id: UUID().uuidString, name: name, takes: [])
         try save(try voices() + [voice])
         return voice
+    }
+
+    /// Make room for the takes of a voice on a Mac. It keeps the id it has there.
+    func hold(voice id: String, name: String) throws {
+        let all = try voices()
+        if !all.contains(where: { $0.id == id }) { try save(all + [Self.voice(id: id, name: name, takes: [])]) }
     }
 
     func deleteVoice(_ id: String) throws {

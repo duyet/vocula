@@ -23,6 +23,8 @@ enum Tab: String, CaseIterable {
 struct PendingTake: Identifiable {
     let id = UUID()
     let voice: String
+    /// The voice's name, for when the voice itself is out of reach.
+    let name: String
     let wav: Data
     let transcript: String
     let language: String
@@ -55,7 +57,20 @@ struct Turn: Identifiable {
 }
 
 /// A free-speech take, waiting for its words to be checked before it is saved.
-struct Pending { let voice: String; let wav: Data; var text: String; var language: String; let replaces: String? }
+struct Pending {
+    let voice: String
+    let name: String
+    let wav: Data
+    var text: String
+    var language: String
+    let replaces: String?
+
+    var take: PendingTake {
+        PendingTake(
+            voice: voice, name: name, wav: wav, transcript: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            language: language, replaces: replaces)
+    }
+}
 
 /// What came of the last upload to a voice, and the takes it added.
 struct UploadNote { let voice: String; let text: String; let takes: [String] }
@@ -125,7 +140,7 @@ final class AppModel {
     /// A take is on its way to the engine. Only one at a time, so none overwrites another.
     var sending = false
     private var replacing: String?
-    private var recordingVoice: String?
+    private var recordingVoice: Voice?
     private var recordingLine = ""
     private var recordingLanguage = ""
     private var recordingReplaces: String?
@@ -438,7 +453,7 @@ final class AppModel {
         }
         recording = true
         recorded = 0
-        recordingVoice = selection
+        recordingVoice = voice
         if use == .take { recorderFor = selection }  // The hot key can start one from the drop area.
         recordingLine = line
         recordingLanguage = language  // The menu is enabled again before the take is read.
@@ -510,9 +525,9 @@ final class AppModel {
             #endif
             return
         }
-        if use == .take, !recordingLine.isEmpty, let voiceID = recordingVoice {
+        if use == .take, !recordingLine.isEmpty, let owner = recordingVoice {
             unsent.append(PendingTake(
-                voice: voiceID, wav: wav, transcript: recordingLine, language: recordingLanguage,
+                voice: owner.id, name: owner.name, wav: wav, transcript: recordingLine, language: recordingLanguage,
                 replaces: recordingReplaces))
             sendTake()
             return
@@ -524,8 +539,15 @@ final class AppModel {
         if use == .dictation {
             show(words)
             spoken = code
-        } else if let voiceID = recordingVoice {
-            pending = Pending(voice: voiceID, wav: wav, text: words, language: code, replaces: recordingReplaces)
+        } else if let owner = recordingVoice {
+            let take = Pending(
+                voice: owner.id, name: owner.name, wav: wav, text: words, language: code, replaces: recordingReplaces)
+            if standalone, !voices.contains(where: { $0.id == owner.id }) {
+                unsent.append(take.take)  // Its Mac went away meanwhile, and the page to check the words with it.
+                sendTake()
+            } else {
+                pending = take
+            }
         }
     }
 
@@ -575,17 +597,29 @@ final class AppModel {
     }
 
     func savePending() {
-        guard let take = pending else { return }
-        let words = take.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return }
+        guard let take = pending?.take, !take.transcript.isEmpty else { return }
         pending = nil
-        unsent.append(PendingTake(
-            voice: take.voice, wav: take.wav, transcript: words, language: take.language, replaces: take.replaces))
+        unsent.append(take)
         sendTake()
     }
 
-    /// Those for a voice at hand. Takes for a Mac that is away wait until it is back.
-    var sendable: [PendingTake] { unsent.filter { take in voices.contains { $0.id == take.voice } } }
+    /// Those that can be saved now: on a Mac only for a voice it has, and on this device always.
+    var sendable: [PendingTake] {
+        standalone ? unsent : unsent.filter { take in voices.contains { $0.id == take.voice } }
+    }
+
+    /// Save on this device what only the app's memory holds, before it stops working with a Mac.
+    /// Each take stays with its voice, so that moving it later brings it there.
+    func keepTakes(in store: Standalone) throws {
+        if let take = pending?.take { unsent.append(take) }
+        pending = nil
+        for take in unsent {
+            try store.hold(voice: take.voice, name: take.name)
+            _ = try store.addTake(
+                voice: take.voice, wav: take.wav, transcript: take.transcript, language: take.language)
+            unsent.removeAll { $0.id == take.id }
+        }
+    }
 
     func sendTake() {
         guard !sending, !sendable.isEmpty else { return }
@@ -602,6 +636,7 @@ final class AppModel {
         let (voiceID, wav, transcript, replaced) = (pending.voice, pending.wav, pending.transcript, pending.replaces)
         let mac = engine.pairing
         await run {
+            try engine.standalone?.hold(voice: voiceID, name: pending.name)  // Its Mac may have gone meanwhile.
             var updated = try await engine.addTake(
                 voice: voiceID, wav: wav, transcript: transcript, language: pending.language)
             unsent.removeAll { $0.id == pending.id }
@@ -994,16 +1029,21 @@ final class AppModel {
     }
 
     func acceptPairing() {
-        guard let offer else { return }
-        switchMac(offer)  // Clears the offer, or the screen under the menu would ask again.
+        guard let mac = offer else { return }
+        offer = nil  // Or the screen under the menu would ask again.
         showingMenu = false
-        tab = .speak  // To hear a voice from the Mac, which is what pairing is for.
-        newlyPaired = true
-        Task { await load() }
+        Task {
+            stopRecording()
+            while finishing { try? await Task.sleep(for: .milliseconds(50)) }  // It belongs to a voice here.
+            guard switchMac(mac) else { return }
+            tab = .speak  // To hear a voice from the Mac, which is what pairing is for.
+            newlyPaired = true
+            await load()
+        }
     }
 
     func unpair() {
-        switchMac(nil)
+        guard switchMac(nil) else { return }
         Task { await load() }
     }
 
@@ -1015,9 +1055,12 @@ final class AppModel {
         Task { await load() }
     }
 
+    /// In the middle of something that belongs to the engine in use. A recording can begin and end while a Mac is asked.
+    private var occupied: Bool { generating || recording || finishing || sending || pending != nil }
+
     /// Try a Mac that was away or switched off, without giving up what is on screen until it answers.
     private func lookForMac(_ pairing: Pairing) async {
-        guard !generating, !recording, pending == nil else { return }
+        guard !occupied else { return }
         let mac = Engine.current(pairing)
         do {
             _ = try await mac.health()
@@ -1025,12 +1068,13 @@ final class AppModel {
             away = true
             return mac.close()
         } catch {}  // It answered and refused, which `load` reports.
-        guard usesMac, self.pairing == pairing, !generating, !recording else { return mac.close() }
+        guard usesMac, self.pairing == pairing, !occupied else { return mac.close() }
         use(mac)
     }
 
     /// Work with another engine: the Mac, or this device. What was heard stays on screen.
     private func use(_ next: Engine) {
+        try? keepTakes(in: Standalone())  // One that fails stays, and the app offers to save it again.
         stopPlaying()
         generation?.cancel()  // Before closing: a closed connection must not be used again.
         engine.close()
@@ -1065,21 +1109,28 @@ final class AppModel {
         await run {
             let here = Standalone()
             for voice in try here.voices() where !voice.takes.isEmpty {
-                // The Mac refuses a name it has, and the voice behind it may be another person's.
-                let names = Set(try await mac.voices().map { $0.name.lowercased() })
-                let name = ([voice.name] + (2...99).map { "\(voice.name) \($0)" })
-                    .first { !names.contains($0.lowercased()) } ?? voice.name
-                let made = try await mac.createVoice(name: name)
+                let known = try await mac.voices()
+                let target: Voice
+                if let own = known.first(where: { $0.id == voice.id }) {
+                    target = own  // Recorded for this voice while the Mac was going away.
+                } else {
+                    // The Mac refuses a name it has, and the voice behind it may be another person's.
+                    let names = Set(known.map { $0.name.lowercased() })
+                    let name = ([voice.name] + (2...99).map { "\(voice.name) \($0)" })
+                        .first { !names.contains($0.lowercased()) } ?? voice.name
+                    target = try await mac.createVoice(name: name)
+                }
                 voices = try await mac.voices()
-                selection = made.id
+                selection = target.id
                 for take in voice.takes {
                     let wav = try Data(contentsOf: URL(fileURLWithPath: take.path))
-                    if take.quality.seconds <= 60 {  // The longest the engine takes as one.
+                    // The engine takes up to a minute as one. Without words it has to listen for them.
+                    if take.quality.seconds <= 60, !take.transcript.isEmpty {
                         _ = try await mac.addTake(
-                            voice: made.id, wav: wav, transcript: take.transcript, language: take.language)
+                            voice: target.id, wav: wav, transcript: take.transcript, language: take.language)
                     } else {
                         let result = try await mac.upload(
-                            voice: made.id, wav: wav, language: take.language, name: take.source ?? "")
+                            voice: target.id, wav: wav, language: take.language, name: take.source ?? "")
                         guard result.added > 0 else { continue }  // Kept here: the Mac used none of it.
                     }
                     _ = try here.deleteTake(voice: voice.id, take: take.id)
@@ -1094,7 +1145,14 @@ final class AppModel {
         }
     }
 
-    private func switchMac(_ new: Pairing?) {
+    /// False if a recording only this app holds could not be saved first.
+    private func switchMac(_ new: Pairing?) -> Bool {
+        do {
+            try keepTakes(in: Standalone())
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
         use(Engine.current(new))
         Standalone.clearClips()
         Pairing.save(new)
@@ -1106,9 +1164,8 @@ final class AppModel {
         UserDefaults.standard.removeObject(forKey: "voice")
         offer = nil
         turns = []
-        unsent = []
-        pending = nil
         linkProblem = nil
+        return true
     }
 
     func openSettings() {

@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- No tracking, and the developer collects nothing: recordings and text go only to the owner's own Mac. -->
+  <!-- No tracking, and the developer collects nothing: recordings and text stay on the device, or go to the owner's own Mac if one is paired. -->
   <key>NSPrivacyTracking</key><false/>
   <key>NSPrivacyTrackingDomains</key><array/>
   <key>NSPrivacyCollectedDataTypes</key><array/>

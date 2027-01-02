@@ -73,7 +73,7 @@ final class ModelTests: XCTestCase {
 
     func testALanguageChangeKeepsATakeWaitingForItsWords() {
         let model = AppModel()
-        model.pending = Pending(voice: "v", wav: Data(), text: "hello", language: "en", replaces: nil)
+        model.pending = Pending(voice: "v", name: "V", wav: Data(), text: "hello", language: "en", replaces: nil)
         model.choose(language: "vi")
         XCTAssertEqual(model.pending?.text, "hello")
         model.choose(language: "en")
@@ -127,6 +127,32 @@ final class StandaloneTests: XCTestCase {
         let store = Standalone(folder: folder)
         XCTAssertThrowsError(try store.createVoice(name: "Mine"))
         XCTAssertEqual(try Data(contentsOf: list), Data("broken".utf8))
+    }
+
+    /// Unpairing, or a Mac that goes away, must not cost a recording the Mac does not have yet.
+    func testTakesTheMacDoesNotHaveAreKeptUnderTheirVoice() throws {
+        let model = AppModel()
+        model.unsent = [PendingTake(
+            voice: "duyet-1a2b3c", name: "Duyet", wav: wav, transcript: "One", language: "en", replaces: nil)]
+        model.pending = Pending(voice: "duyet-1a2b3c", name: "Duyet", wav: wav, text: " ", language: "vi", replaces: nil)
+        try model.keepTakes(in: Standalone(folder: folder))
+
+        let voices = try Standalone(folder: folder).voices()
+        XCTAssertEqual(voices.map(\.id), ["duyet-1a2b3c"])  // The Mac's own id, to go back to that voice.
+        XCTAssertEqual(voices.first?.name, "Duyet")
+        XCTAssertEqual(voices.first?.takes.map(\.transcript), ["One", ""])
+        XCTAssertEqual(voices.first?.takes.map(\.language), ["en", "vi"])
+        XCTAssertTrue(model.unsent.isEmpty)
+        XCTAssertNil(model.pending)
+    }
+
+    func testATakeThatCannotBeKeptStaysInTheApp() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("broken".utf8).write(to: folder.appendingPathComponent("voices.json"))
+        let model = AppModel()
+        model.pending = Pending(voice: "v", name: "V", wav: wav, text: "One", language: "en", replaces: nil)
+        XCTAssertThrowsError(try model.keepTakes(in: Standalone(folder: folder)))
+        XCTAssertEqual(model.unsent.map(\.transcript), ["One"])
     }
 
     func testDeletingATakeRemovesItsFileOnly() throws {
