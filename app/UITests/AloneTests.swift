@@ -15,6 +15,22 @@ final class AloneTests: XCTestCase {
         store.clearTransactions()
     }
 
+    /// The first page shows what the app is for, leads to the box where one types, and never comes back.
+    func testWelcomesOnce() {
+        app.launchArguments = ["-usesMac", "<false/>", "-welcomed", "NO", "-forgetClips", "YES"]
+        app.launch()
+        let begin = app.buttons["Start"]
+        XCTAssert(begin.waitForExistence(timeout: 60))
+        XCTAssertFalse(words.exists)
+        capture("alone-0-welcome")
+        begin.tap()
+        XCTAssert(words.waitForExistence(timeout: 10), "It does not lead to where one types")
+        app.terminate()
+        app.launchArguments = ["-usesMac", "<false/>"]
+        app.launch()
+        XCTAssert(words.waitForExistence(timeout: 60), "It came back")
+    }
+
     func testMakesAClipChangesItAndSharesIt() {
         start()
         let first = app.buttons["Dictate"]
@@ -152,13 +168,13 @@ final class AloneTests: XCTestCase {
 
     /// As on a first start, and without a Mac that another test paired.
     private func start(_ more: [String] = []) {
-        app.launchArguments = ["-usesMac", "<false/>", "-forgetClips", "YES"] + more
+        app.launchArguments = ["-usesMac", "<false/>", "-welcomed", "YES", "-forgetClips", "YES"] + more
         app.launch()
     }
 
     private func restart() {
         app.terminate()
-        app.launchArguments = ["-usesMac", "<false/>"]
+        app.launchArguments = ["-usesMac", "<false/>", "-welcomed", "YES"]
         app.launch()
     }
 

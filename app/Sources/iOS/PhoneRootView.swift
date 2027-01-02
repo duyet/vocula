@@ -10,9 +10,16 @@ struct PhoneRootView: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if width == .regular { sideBySide } else { stacked }
+            if model.welcoming {
+                Welcome(model: model).transition(.opacity)
+            } else if width == .regular {
+                sideBySide
+            } else {
+                stacked
+            }
             if opening, !still { strike.transition(.opacity) }
         }
+        .animation(Theme.move, value: model.welcoming)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accentText)
         .task { await model.load() }

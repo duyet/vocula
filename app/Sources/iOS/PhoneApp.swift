@@ -25,7 +25,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
             model.unlock.forget()
             ClipStore().deleteAll()
         }
-        // Opens a given screen for CI screenshots: -show speak, playing, clip, new, teach, read, voices, settings or mac.
+        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, read, voices, settings or mac.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
         return true

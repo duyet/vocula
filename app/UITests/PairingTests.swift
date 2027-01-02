@@ -16,6 +16,7 @@ final class PairingTests: XCTestCase {
         let voice = try XCTUnwrap(environment["VOCULA_VOICE"])
         let line = try XCTUnwrap(environment["VOCULA_LINE"])
 
+        app.launchArguments = ["-welcomed", "YES"]
         app.launch()
         // Without a Mac the app is ready to speak at once. Pairing is a page deep in Settings.
         XCTAssert(app.buttons["Dictate"].waitForExistence(timeout: 60))
@@ -32,10 +33,10 @@ final class PairingTests: XCTestCase {
         // Two recordings made before there was a Mac; the app fills them in, as nobody speaks here.
         let recorded = app.staticTexts["Please call me when the train arrives at the station."]
         app.terminate()
-        app.launchArguments = ["-show", "teach"]
+        app.launchArguments = ["-welcomed", "YES", "-show", "teach"]
         app.launch()
         XCTAssert(recorded.waitForExistence(timeout: 60), "The recordings are not listed")
-        app.launchArguments = []
+        app.launchArguments = ["-welcomed", "YES"]
 
         app.open(link)
         let alert = app.alerts.firstMatch

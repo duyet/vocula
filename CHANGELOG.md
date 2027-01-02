@@ -6,6 +6,10 @@ What changed for the people who use Vocula. The newest version is first.
 
 Every page on iPhone, iPad and Mac was drawn again, with less empty space and fewer steps.
 
+**Starting**
+
+- A first page shows what Vocula does, by doing it, and takes you to where you begin.
+
 **Speaking**
 
 - Your voices are in a row at the top of the iPhone. One tap changes the voice, and Settings has its own button.

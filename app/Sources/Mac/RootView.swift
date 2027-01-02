@@ -9,7 +9,9 @@ struct RootView: View {
     var body: some View {
         ZStack {
             Theme.background
-            if let setup = model.setup {
+            if model.welcoming {
+                Welcome(model: model).transition(.opacity)
+            } else if let setup = model.setup {
                 SetupView(model: model, setup: setup)
             } else {
                 HStack(spacing: 0) {
@@ -19,6 +21,7 @@ struct RootView: View {
             }
             if model.opening, !still { strike.transition(.opacity) }
         }
+        .animation(Theme.move, value: model.welcoming)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accent)
         .ignoresSafeArea()

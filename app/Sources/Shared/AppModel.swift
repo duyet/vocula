@@ -156,6 +156,9 @@ final class AppModel {
     var rendering: UUID?
     private var playRequest = 0
 
+    /// The first page, until the person has begun.
+    private(set) var welcoming = !UserDefaults.standard.bool(forKey: "welcomed")
+
     #if os(macOS)
     private var engine = Engine()
     /// The mark being struck, over the first screen.
@@ -336,6 +339,12 @@ final class AppModel {
         #endif
         if voice == nil { selection = voices.first?.id }
         speechModel = try await engine.speechModel()  // Last: a failure shows, and can be retried.
+    }
+
+    /// From the first page to the app, which opens where there is something to do.
+    func begin() {
+        UserDefaults.standard.set(true, forKey: "welcomed")
+        welcoming = false
     }
 
     /// No form: a name that is free, and the page where the first recording is made.
