@@ -218,19 +218,21 @@ struct RecordScreen: View {
             }
             .font(.subheadline)
             SpeechModelNotice(model: model)
-            ScrollView {  // A line in a large text size is taller than its place.
-                if model.pending != nil {
-                    review
-                } else {
-                    Group {
-                        if model.lines.isEmpty { freeSpeech } else { line }
+            GeometryReader { space in
+                ScrollView {  // A line in a large text size is taller than its place.
+                    if model.pending != nil {
+                        review
+                    } else {
+                        Group {
+                            if model.lines.isEmpty { freeSpeech } else { line }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: space.size.height)
+                        .id(model.lineIndex)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)), removal: .opacity))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 120)
-                    .id(model.lineIndex)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)), removal: .opacity))
                 }
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .animation(Theme.move, value: model.lineIndex)
         }
         .padding(.horizontal, 20)

@@ -44,14 +44,15 @@ final class PairingTests: XCTestCase {
         capture("2-confirm")
         alert.buttons["Connect"].tap()
 
+        XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 60), "The Mac's voice is not ready")
+        capture("3-speak")
         // The take's words come from the Mac, so seeing them proves the pinned connection works.
+        showRecordings()
         XCTAssert(app.staticTexts[line].waitForExistence(timeout: 60), "The take is not listed")
         XCTAssert(app.navigationBars[voice].exists, "The page does not name the voice")
-        capture("3-recordings")
-
+        capture("4-recordings")
         showSpeak()
         XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 10))
-        capture("4-speak")
         if UIDevice.current.userInterfaceIdiom == .phone {
             voices.tap()
             XCTAssert(app.buttons["Add audio to \(voice)"].waitForExistence(timeout: 10))

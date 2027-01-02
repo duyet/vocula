@@ -5,13 +5,14 @@ struct Banner: View {
     let action: String
     let run: () -> Void
     var second: (title: String, run: () -> Void)?
+    var symbol = "exclamationmark.triangle"
 
     var body: some View {
         Group {
             #if os(macOS)
             HStack { label; Spacer(); buttons }
             #else
-            VStack(alignment: .leading, spacing: 8) { label; HStack(spacing: 16) { buttons } }
+            VStack(alignment: .leading, spacing: 0) { label; HStack(spacing: 20) { buttons.linkStyle() } }
                 .frame(maxWidth: .infinity, alignment: .leading)
             #endif
         }
@@ -20,7 +21,8 @@ struct Banner: View {
         .background(Theme.accent.opacity(0.14))
         #else
         .font(.callout)
-        .padding(14)
+        .padding([.horizontal, .top], 14)
+        .padding(.bottom, 4)
         .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal, 16)
         .padding(.top, 8)
@@ -28,7 +30,7 @@ struct Banner: View {
     }
 
     private var label: some View {
-        Label(text, systemImage: "exclamationmark.triangle").textSelection(.enabled)
+        Label(text, systemImage: symbol).textSelection(.enabled)
     }
 
     @ViewBuilder private var buttons: some View {

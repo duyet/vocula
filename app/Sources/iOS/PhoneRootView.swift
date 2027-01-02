@@ -150,7 +150,7 @@ struct PhoneRootView: View {
                 text: "\(model.recordingsHere) on this \(device) can move to your Mac, to copy your voice from.",
                 action: model.movingTakes ? "Moving…" : "Move",
                 run: { Task { await model.moveTakes() } },
-                second: ("Not now", { model.offersMove = false }))
+                second: ("Not now", { model.offersMove = false }), symbol: "laptopcomputer.and.arrow.down")
         }
         if let error = model.error {
             Banner(text: error, action: "Try again", run: { Task { await model.load() } })

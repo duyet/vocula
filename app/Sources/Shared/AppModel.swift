@@ -997,6 +997,7 @@ final class AppModel {
         guard let offer else { return }
         switchMac(offer)  // Clears the offer, or the screen under the menu would ask again.
         showingMenu = false
+        tab = .speak  // To hear a voice from the Mac, which is what pairing is for.
         newlyPaired = true
         Task { await load() }
     }
