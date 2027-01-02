@@ -14,7 +14,15 @@ struct RecordScreen: View {
             if reading {
                 reader.transition(.opacity.combined(with: .offset(y: -20)))
             } else if model.creating {
-                Text("Make your voice").font(Theme.display(28)).tracking(-0.5).transition(.opacity)
+                VStack(spacing: 4) {
+                    Text("Make your voice").font(Theme.display(28)).tracking(-0.5)
+                    if model.standalone {  // Said before anyone records: the device cannot speak in this voice.
+                        Text("Record it here. Speaking in it needs a Mac.").font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+                .transition(.opacity)
             }
             // One meter throughout: it moves over and carries on, as the same voice does.
             if !(reading && model.pending != nil), model.editing == nil {
@@ -95,13 +103,14 @@ struct RecordScreen: View {
         .scrollBounceBehavior(.basedOnSize)
     }
 
-    /// Said before anyone records: the device cannot speak in this voice.
     @ViewBuilder private var about: some View {
         if model.standalone {
             VStack(spacing: 0) {
-                Text("Recordings stay on this \(device). Speaking in your own voice needs a Mac, and you can move them to one later.")
+                Text("Recordings stay on this \(device)." + (model.creating
+                    ? " You can move them to your Mac later."
+                    : " Speaking in your own voice needs a Mac, and you can move them to one later."))
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                Button("About your own voice") { model.showMac() }.linkStyle().font(.footnote)
+                Button("Use a Mac") { model.showMac() }.linkStyle().font(.footnote)
             }
             .frame(maxWidth: .infinity)
         }

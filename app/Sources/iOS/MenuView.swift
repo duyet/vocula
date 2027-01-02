@@ -88,7 +88,7 @@ struct VoiceRows: View {
         } header: {
             if model.wide {
                 HStack {
-                    Text("Voices")
+                    Text(model.standalone ? "Your recordings" : "Voices")
                     Spacer()
                     Button("New voice", systemImage: "plus", action: model.beginNewVoice)
                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
@@ -128,6 +128,21 @@ struct VoiceRows: View {
     }
 }
 
+/// A row that leaves the app.
+struct Outside: View {
+    let title: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+        }
+        .foregroundStyle(Theme.ink)
+        .contentShape(Rectangle())
+    }
+}
+
 private struct SettingsPage: View {
     let model: AppModel
 
@@ -138,7 +153,7 @@ private struct SettingsPage: View {
                     LabeledContent("Microphone", value: microphone)
                 }
                 .foregroundStyle(Theme.ink)
-                Link("Privacy policy", destination: privacyPolicy)
+                Link(destination: privacyPolicy) { Outside(title: "Privacy policy") }
             }
             .listRowBackground(Theme.surface)
             Section {

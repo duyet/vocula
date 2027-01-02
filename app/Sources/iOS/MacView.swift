@@ -55,7 +55,9 @@ struct MacView: View {
             Text("The model that copies a voice is too large for the \(device), so it runs on your Mac. You need an Apple silicon Mac with 16 GB of memory, awake and on the same network.")
         }
         Section {
-            Link("Get Vocula for the Mac", destination: URL(string: "https://github.com/duyet/vocula#readme")!)
+            Link(destination: URL(string: "https://github.com/duyet/vocula#readme")!) {
+                Outside(title: "Get Vocula for the Mac")
+            }
         }
     }
 
