@@ -169,7 +169,7 @@ struct SpeakScreen: View {
                     .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 12))
                     .transition(.opacity)
             }
-            if model.takesStyle, !model.style.isEmpty { aside("With a style, cloning skips your transcripts and may sound less like you.") }
+            if model.takesStyle, !model.style.isEmpty { aside("With a style, it may sound a little less like you.") }
             if let note = model.note, model.text.isEmpty { aside(note) }
             #if os(iOS)
             if model.unlock.limited { freeClips }

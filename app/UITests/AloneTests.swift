@@ -178,7 +178,9 @@ final class AloneTests: XCTestCase {
         XCTAssert(clip("One more.").waitForExistence(timeout: 30), "The purchase did not unlock clips")
 
         try store.expireSubscription(productIdentifier: "net.duyet.vocula.weekly")
+        XCTAssert(app.buttons["No free clips left today"].waitForExistence(timeout: 30), "The open app did not notice that the weekly plan ended")
         restart()
+        XCTAssert(app.buttons["No free clips left today"].waitForExistence(timeout: 60), "Clips are unlocked again after a new start")
         type("After the end.")
         XCTAssert(limit.waitForExistence(timeout: 20), "Clips are still unlocked after the weekly plan ended")
     }
