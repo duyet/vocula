@@ -35,7 +35,6 @@ WHO = {"User-Agent": "Vocula"}
 CHUNK = 1024 * 1024
 TIMEOUT_SECONDS = 30
 TRIES = 5
-STALE_SECONDS = 600
 
 # Where other programs, and Vocula until 0.1.5, keep models. Read before `keep_libraries_offline` changes it.
 SHARED = Path(
@@ -154,7 +153,6 @@ def fetch(
     for part in parts:
         if part.repo.split("/")[0] not in OWNERS:
             raise ValueError(f"Nothing may be fetched from {part.repo}.")
-        drop_stale_partials(part.repo)
         home = root() / part.name
         for file in part.files:
             target = home / "snapshots" / part.revision / file.path
@@ -319,16 +317,6 @@ def drop_partials(parts: Iterable[Part]) -> None:
             shutil.rmtree(snapshot)
     for left in root().rglob("*.reused"):
         left.unlink()
-
-
-def drop_stale_partials(repo: str) -> None:
-    """Delete half-downloaded files that nothing is writing, left in the shared folder by an older Vocula."""
-    for partial in Path(SHARED, f"models--{repo.replace('/', '--')}", "blobs").glob("*.incomplete"):
-        try:
-            if time.time() - partial.stat().st_mtime > STALE_SECONDS:
-                partial.unlink()
-        except OSError:
-            pass  # Someone else finished or removed it.
 
 
 def free() -> int:

@@ -918,16 +918,48 @@ final class MotionTests: XCTestCase {
 final class VoicePageTests: XCTestCase {
     /// The voice was last recorded at second 1000 and speaks with model "m".
     private func made(
-        _ text: String, voice: String = "mine", plain: Bool = true, at: Double = 2000, model: String? = "m"
+        _ text: String, voice: String = "mine", plain: Bool = true, at: Double = 2000, model: String? = "m",
+        takes: [String]? = ["a", "b"]
     ) -> VoicePage.Made {
         VoicePage.Made(
-            id: UUID(), voice: voice, text: text, plain: plain, made: Date(timeIntervalSince1970: at), model: model)
+            id: UUID(), voice: voice, text: text, plain: plain, made: Date(timeIntervalSince1970: at), model: model,
+            takes: takes)
     }
 
     private func kept(
-        _ lines: [String], model: String? = "m", recorded: Double? = 1000, _ clips: [VoicePage.Made]
+        _ lines: [String], model: String? = "m", recorded: Double? = 1000, takes: [String] = ["a", "b"],
+        _ clips: [VoicePage.Made]
     ) -> [UUID?] {
-        VoicePage.sentences(lines, voice: "mine", model: model, recorded: recorded, made: clips).map(\.kept)
+        VoicePage.sentences(lines, voice: "mine", model: model, recorded: recorded, takes: takes, made: clips).map(\.kept)
+    }
+
+    /// A recording that was deleted lowers the newest date, so a clip made from it would look new.
+    func testAClipMadeFromADeletedRecordingIsNotKept() {
+        let clip = made("One.")
+        XCTAssertEqual(kept(["One."], takes: ["a"], [clip]), [nil], "A recording is gone")
+        XCTAssertEqual(kept(["One."], takes: ["a", "b", "c"], [clip]), [nil], "A recording was added")
+        XCTAssertEqual(kept(["One."], takes: ["b", "a"], [clip]), [clip.id], "The same recordings")
+        XCTAssertEqual(kept(["One."], [made("One.", takes: nil)]), [nil], "Unknown is never the same")
+    }
+
+    /// A clip that was stopped after its first sentences is not the whole sentence.
+    func testOnlyAWholeClipIsPlain() {
+        func plain(stopped: Bool = false, effect: Bool = false, failed: Bool = false, sound: Bool = true) -> Bool {
+            VoicePage.plain(finished: true, sound: sound, failed: failed, effect: effect, stopped: stopped)
+        }
+        XCTAssertTrue(plain())
+        XCTAssertFalse(plain(stopped: true))
+        XCTAssertFalse(plain(effect: true))
+        XCTAssertFalse(plain(failed: true))
+        XCTAssertFalse(plain(sound: false))
+        XCTAssertFalse(VoicePage.plain(finished: false, sound: true, failed: false, effect: false, stopped: false))
+    }
+
+    /// The picks of a voice go when the voice is gone, for a list of voices that is known.
+    func testPicksOfAVoiceThatIsGoneAreForgotten() {
+        let picks = ["a": ["m": 2], "b": ["n": 1]]
+        XCTAssertEqual(VoicePage.kept(picks, among: ["a"]), ["a": ["m": 2]])
+        XCTAssertEqual(VoicePage.kept(picks, among: ["a", "b", "c"]), picks)
     }
 
     /// A sentence already said is played again. It is not made again, as every clip counts toward the free ones.

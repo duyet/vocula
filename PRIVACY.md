@@ -18,7 +18,11 @@ Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac 
 
 ## What the iPhone and iPad ask the internet for
 
-One thing, by itself, and only in the copy from the App Store: whether a newer Vocula is out.
+Two things. The first is asked in every copy, whether from the App Store, TestFlight or built by you. The second is asked by itself, and only in the copy from the App Store.
+
+**1. Which purchases exist, and which you own.** When the app starts and each time it comes to the front, Vocula asks Apple's App Store, through StoreKit, which purchases it offers and which of them this Apple Account owns. That is how the daily limit on new clips is lifted. StoreKit answers from the device or from Apple's own servers, and Apple sees the request as it does for any app. Vocula sends no request of its own for this, and the answer is not sent on to the developer or anyone else.
+
+**2. Whether a newer Vocula is out.**
 
 | Asked | When | What the request contains |
 |---|---|---|
@@ -32,7 +36,7 @@ The Mac makes two requests of its own:
 
 | Asked | When | What the request contains |
 |---|---|---|
-| GitHub, for the public list of models | Once a day, and when you open **Models** if the list is older than an hour | The address of that file, the name "Vocula", and the mark GitHub gave the copy the Mac already has |
+| GitHub, for the public list of models | Once a day, and when you open **Models** if the list is older than an hour. If a request fails, again every hour until one works | The address of that file, the name "Vocula", and the mark GitHub gave the copy the Mac already has |
 | Hugging Face, for the files of a model | When you press **Get** or **Update** under **Models**, press the button for the speech model, or make a clip in the Mac app for a voice whose model is not on the Mac yet | The address of each file, and the name "Vocula" |
 
 Nothing that is done on a paired iPhone or iPad, or in Claude Code, starts the download of a model. They are told to get it on the Mac.

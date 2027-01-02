@@ -55,6 +55,8 @@ class State:
         self.sharing = Sharing(lambda secret: make_handler(self, secret, remote=True), self.stop_remote_jobs)
         # Recent named requests, so a phone that went to the background can collect the result.
         self.jobs: dict[str, dict] = {}
+        # Stops that came before their request did: a phone can leave right after it started.
+        self.early_stops: dict[str, None] = {}
 
     @property
     def models(self) -> dict[str, Spec]:
@@ -190,12 +192,24 @@ class State:
                 if job["remote"]:
                     job["stop"].set()
 
+    def stop_job(self, name) -> None:
+        """Stop the request under this name, also if it has not started yet."""
+        with self.lock:
+            if job := self.jobs.get(str(name)):
+                job["stop"].set()
+            elif re.fullmatch(r"[A-Za-z0-9-]{8,64}", str(name)):
+                self.early_stops[str(name)] = None
+                for key in list(self.early_stops)[: max(0, len(self.early_stops) - KEPT_JOBS)]:
+                    del self.early_stops[key]
+
     def job(self, name, remote: bool = False) -> dict | None:
         """Start tracking a streamed request under the name its caller chose."""
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9-]{8,64}", name):
             return None
         job = {"events": [], "stop": threading.Event(), "remote": remote, "done": False}
         with self.lock:
+            if self.early_stops.pop(name, False) is None:
+                job["stop"].set()
             self.jobs[name] = job
             # Only finished jobs are forgotten: a running one must stay stoppable.
             finished = [key for key, other in self.jobs.items() if other["done"]]
@@ -373,8 +387,7 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
         }
     if method == "POST" and path == "/cancel":
         if name := data().get("job"):
-            if job := state.jobs.get(str(name)):
-                job["stop"].set()
+            state.stop_job(name)
         else:
             state.engine.cancel.set()
         return {"ok": True}

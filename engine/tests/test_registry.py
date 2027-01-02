@@ -304,15 +304,13 @@ class DownloadTest(ServerTest):
         self.assertNotIn("model.safetensors.incomplete", self.kept())
         self.assertEqual(folder(part()).name, OLD)  # A whole model stays, whatever is listed.
 
-    def test_half_downloaded_files_of_an_older_version_are_deleted(self):
+    def test_a_paused_download_of_another_program_is_left_alone(self):
         blobs = self.shared / part().name / "blobs"
         blobs.mkdir(parents=True)
-        for path in (blobs / "old.incomplete", blobs / "active.incomplete", blobs / "finished"):
-            path.touch()
-        for name in ("old.incomplete", "finished"):
-            os.utime(blobs / name, (0, 0))
+        (blobs / "paused.incomplete").touch()
+        os.utime(blobs / "paused.incomplete", (0, 0))
         fetch((part(),))
-        self.assertEqual(sorted(path.name for path in blobs.iterdir()), ["active.incomplete", "finished"])
+        self.assertEqual([path.name for path in blobs.iterdir()], ["paused.incomplete"])
 
     def test_it_never_leaves_an_encrypted_connection(self):
         opener = downloads._opener

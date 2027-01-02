@@ -12,6 +12,20 @@ enum VoicePage {
         let made: Date
         /// The model that spoke it, if that is known.
         let model: String?
+        /// The recordings the voice had when it was made, if that is known.
+        var takes: [String]?
+    }
+
+    /// Whether a clip plays as it is: it is whole, has sound and no error, and no effect changed it.
+    /// A clip that was stopped after its first sentences is not the sentence.
+    static func plain(finished: Bool, sound: Bool, failed: Bool, effect: Bool, stopped: Bool) -> Bool {
+        finished && sound && !failed && !effect && !stopped
+    }
+
+    /// The picks of the voices that are still there. Only for a list of voices that is known for certain:
+    /// never for the voices of a device while a Mac, which has the others, is away.
+    static func kept<Picks>(_ picks: [String: Picks], among voices: [String]) -> [String: Picks] {
+        picks.filter { voices.contains($0.key) }
     }
 
     /// A ready sentence. `kept` is the clip that has it already, so it is played and not made again.
@@ -23,24 +37,27 @@ enum VoicePage {
     /// The first `count` lines, each with the newest plain clip this voice has of it.
     /// Another voice's clip never stands in: it would sound like someone else. Nor does a clip from before the voice
     /// changed: it counts only if it was made after the newest recording of the voice (`recorded`, in seconds since
-    /// 1970; the engine keeps whole seconds, so the clip must come in a later one) and by the model the voice uses now.
-    /// Without either fact nothing is kept, and the sentence is made again.
+    /// 1970; the engine keeps whole seconds, so the clip must come in a later one), from the recordings (`takes`)
+    /// that the voice has now, and by the model the voice uses now.
+    /// Without any of these facts nothing is kept, and the sentence is made again.
     static func sentences(
-        _ lines: [String], voice: String, model: String?, recorded: Double?, made: [Made], count: Int = 2
+        _ lines: [String], voice: String, model: String?, recorded: Double?, takes: [String], made: [Made], count: Int = 2
     ) -> [Sentence] {
         lines.prefix(count).map { line in
             let words = line.trimmingCharacters(in: .whitespacesAndNewlines)
             let clip = made.last {
                 $0.plain && $0.voice == voice && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == words
-                    && current($0, model: model, recorded: recorded)
+                    && current($0, model: model, recorded: recorded, takes: takes)
             }
             return Sentence(text: line, kept: clip?.id)
         }
     }
 
     /// Whether a clip still sounds like the voice does now.
-    static func current(_ clip: Made, model: String?, recorded: Double?) -> Bool {
-        guard let model, let recorded, clip.model == model else { return false }
+    static func current(_ clip: Made, model: String?, recorded: Double?, takes: [String]) -> Bool {
+        // A deleted recording lowers the newest date, and a clip made from it would look new.
+        guard let model, let recorded, clip.model == model, let used = clip.takes, Set(used) == Set(takes)
+        else { return false }
         return clip.made.timeIntervalSince1970 >= recorded.rounded(.down) + 1
     }
 

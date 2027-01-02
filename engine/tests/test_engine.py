@@ -458,6 +458,14 @@ class CompareTest(unittest.TestCase):
             self.state.compare({"voice": self.voice, "text": "Hi.", "models": ["chatterbox", "qwen3-tts"]}, emit, self.stop)
         self.assertEqual((len(self.events), len(self.used)), (1, 1))
 
+    def test_a_stop_that_comes_before_its_request_still_stops_it(self):
+        service.route(self.state, "POST", "/cancel", {}, b'{"job": "job-1234abcd"}')  # The phone left at once.
+        job = self.state.job("job-1234abcd")
+        with self.assertRaises(Cancelled):
+            self.state.compare({"voice": self.voice, "text": "Hi.", "models": ["chatterbox", "qwen3-tts"]}, self.events.append, job["stop"])
+        self.assertEqual((self.events, self.used), ([], []))
+        self.assertFalse(self.state.job("job-1234abcd")["stop"].is_set())  # A name is stopped once.
+
     def test_no_model_can_be_removed_before_its_turn(self):
         def speak(*_):
             try:

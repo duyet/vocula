@@ -17,8 +17,19 @@ final class Unlock {
     private(set) var busy = false
     private(set) var loading = false
     private(set) var message: String?
-    /// Counts questions and purchases, so that an answer to an older question does not undo anything newer.
-    private var asked = 0
+    /// Asks the App Store what is owned. A question gets the newest answer, and an older one undoes nothing newer.
+    @ObservationIgnored private lazy var entitlements = Newest<Set<String>>(
+        read: {
+            var found: Set<String> = []
+            for await entitlement in Transaction.currentEntitlements {
+                if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
+            }
+            return found
+        },
+        apply: { [weak self] found in
+            self?.owned = found
+            self?.left = FreeClips().left()
+        })
     /// Remembered, so that going offline does not lift the limit.
     private var offered = UserDefaults.standard.bool(forKey: Unlock.offeredKey)
 
@@ -59,17 +70,7 @@ final class Unlock {
         left = FreeClips().left()
     }
 
-    func refresh() async {
-        asked += 1
-        let mine = asked
-        var found: Set<String> = []
-        for await entitlement in Transaction.currentEntitlements {
-            if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
-        }
-        guard mine == asked else { return }
-        owned = found
-        left = FreeClips().left()
-    }
+    func refresh() async { await entitlements.ask() }
 
     /// What can be bought. Asked again each time the app comes to the front, until the App Store answers.
     func load() async {
@@ -89,7 +90,7 @@ final class Unlock {
             if owned?.contains(Self.lifetime) == true || owned?.contains(product.id) == true { return }
             switch try await purchase(product, options: []) {
             case .success(.verified(let transaction)):
-                asked += 1
+                entitlements.outdate()
                 owned = (owned ?? []).union([transaction.productID])
                 await transaction.finish()
             case .success(.unverified):
