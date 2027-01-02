@@ -22,7 +22,8 @@ extension AppModel {
         turns.map {
             VoicePage.Made(
                 id: $0.id, voice: $0.voiceID, text: $0.text,
-                plain: $0.finished && !$0.peaks.isEmpty && $0.error == nil && $0.effect == .normal)
+                plain: $0.finished && !$0.peaks.isEmpty && $0.error == nil && $0.effect == .normal,
+                made: $0.made, model: $0.model)
         }
     }
 }
@@ -34,7 +35,9 @@ struct VoiceCard: View {
 
     private var sentences: [VoicePage.Sentence] {
         guard voice.ready else { return [] }
-        return VoicePage.sentences(model.suggestions, voice: voice.id, made: model.madeClips)
+        return VoicePage.sentences(
+            model.suggestions, voice: voice.id, model: model.catalogue?.speaker(for: voice)?.id,
+            recorded: voice.takes.compactMap(\.created).max(), made: model.madeClips)
     }
 
     private var recordings: [Take] {
@@ -106,14 +109,12 @@ struct VoiceCard: View {
     // MARK: Improve it
 
     private var improve: some View {
-        let amount = Amount(voice)
-        let scores = voice.takes.map(\.quality.score)
-        let quality = VoicePage.quality(scores: scores, problems: voice.takes.filter { $0.quality.issue != nil }.count)
+        let amount = Amount(voice), step = voice.nextStep(in: model.heardIn)
         return VStack(alignment: .leading, spacing: 10) {
             heading("Improve this voice")
             VStack(alignment: .leading, spacing: 2) {
-                Text(amount.advice).font(.headline)
-                Text("\(Int(amount.seconds)) s of clean speech · \(quality)")
+                Text(step.title(voice)).font(.headline)
+                Text(step.reason ?? "\(Int(amount.seconds)) s of speech that can be used")
                     .font(.subheadline).foregroundStyle(Theme.muted)
             }
             .accessibilityElement(children: .combine)

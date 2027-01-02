@@ -916,27 +916,54 @@ final class MotionTests: XCTestCase {
 }
 
 final class VoicePageTests: XCTestCase {
-    private func made(_ text: String, voice: String = "mine", plain: Bool = true) -> VoicePage.Made {
-        VoicePage.Made(id: UUID(), voice: voice, text: text, plain: plain)
+    /// The voice was last recorded at second 1000 and speaks with model "m".
+    private func made(
+        _ text: String, voice: String = "mine", plain: Bool = true, at: Double = 2000, model: String? = "m"
+    ) -> VoicePage.Made {
+        VoicePage.Made(
+            id: UUID(), voice: voice, text: text, plain: plain, made: Date(timeIntervalSince1970: at), model: model)
+    }
+
+    private func kept(
+        _ lines: [String], model: String? = "m", recorded: Double? = 1000, _ clips: [VoicePage.Made]
+    ) -> [UUID?] {
+        VoicePage.sentences(lines, voice: "mine", model: model, recorded: recorded, made: clips).map(\.kept)
     }
 
     /// A sentence already said is played again. It is not made again, as every clip counts toward the free ones.
     func testASentenceAlreadyMadeIsKept() {
         let old = made("Good morning."), new = made(" Good morning.\n")
-        let result = VoicePage.sentences(["Good morning.", "Hello."], voice: "mine", made: [old, new])
-        XCTAssertEqual(result.map(\.kept), [new.id, nil], "The newest clip of the sentence is kept, and a new one is made otherwise")
+        XCTAssertEqual(kept(["Good morning.", "Hello."], [old, new]), [new.id, nil], "The newest clip of the sentence is kept, and a new one is made otherwise")
     }
 
     /// A clip by another voice, or with an effect, is not this voice as it sounds.
     func testOnlyThisVoicesPlainClipsStandIn() {
-        let result = VoicePage.sentences(
-            ["One.", "Two."], voice: "mine", made: [made("One.", voice: "other"), made("Two.", plain: false)])
-        XCTAssertEqual(result.map(\.kept), [nil, nil])
+        XCTAssertEqual(kept(["One.", "Two."], [made("One.", voice: "other"), made("Two.", plain: false)]), [nil, nil])
+    }
+
+    /// A clip from before the voice got a new recording does not sound like it any more.
+    func testAClipFromBeforeANewRecordingIsNotKept() {
+        XCTAssertEqual(kept(["One."], [made("One.", at: 999)]), [nil], "Made before the newest recording")
+        XCTAssertEqual(kept(["One."], [made("One.", at: 1000.5)]), [nil], "Made in the second of the recording")
+        let after = made("One.", at: 1001)
+        XCTAssertEqual(kept(["One."], [after]), [after.id], "Made after it")
+        XCTAssertEqual(kept(["One."], recorded: 1500, [after]), [nil], "A newer recording makes it old")
+    }
+
+    /// A clip by another model, or by one nobody knows, is not the voice as it is chosen now.
+    func testAClipByAnotherModelIsNotKept() {
+        XCTAssertEqual(kept(["One."], [made("One.", model: "n")]), [nil])
+        XCTAssertEqual(kept(["One."], [made("One.", model: nil)]), [nil])
+        XCTAssertEqual(kept(["One."], model: "n", [made("One.")]), [nil], "The voice changed its model")
+        XCTAssertEqual(kept(["One."], model: nil, [made("One.", model: nil)]), [nil], "Unknown is never the same")
+        XCTAssertEqual(kept(["One."], recorded: nil, [made("One.")]), [nil], "A voice with no known recording date")
+        let older = made("One.", at: 3000, model: "n"), newer = made("One.", at: 2000)
+        XCTAssertEqual(kept(["One."], [newer, older]), [newer.id], "An older good clip stands in when the newest is of another model")
     }
 
     func testOnlyTheFirstFewSentencesAreOffered() {
-        XCTAssertEqual(VoicePage.sentences(["a", "b", "c"], voice: "mine", made: []).count, 2)
-        XCTAssertEqual(VoicePage.sentences(["a"], voice: "mine", made: []).count, 1)
+        XCTAssertEqual(kept(["a", "b", "c"], []).count, 2)
+        XCTAssertEqual(kept(["a"], []).count, 1)
     }
 
     func testTheNewestRecordingsComeFirstAndThoseWithAProblemLast() {
@@ -944,12 +971,5 @@ final class VoicePageTests: XCTestCase {
         XCTAssertEqual(VoicePage.recordings(all), ["d", "c"])
         XCTAssertEqual(VoicePage.recordings(all, limit: 4), ["d", "c", "a", "b"])
         XCTAssertEqual(VoicePage.recordings([]), [])
-    }
-
-    func testRecordingsAreJudgedInWords() {
-        XCTAssertEqual(VoicePage.quality(scores: [], problems: 0), "No recordings yet")
-        XCTAssertEqual(VoicePage.quality(scores: [90, 80], problems: 0), "Clear recordings")
-        XCTAssertEqual(VoicePage.quality(scores: [70, 65], problems: 0), "Fair recordings")
-        XCTAssertEqual(VoicePage.quality(scores: [40, 70], problems: 2), "Noisy recordings, 2 to check")
     }
 }

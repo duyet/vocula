@@ -9,6 +9,9 @@ enum VoicePage {
         let text: String
         /// Finished, with sound, and without an effect or an error.
         let plain: Bool
+        let made: Date
+        /// The model that spoke it, if that is known.
+        let model: String?
     }
 
     /// A ready sentence. `kept` is the clip that has it already, so it is played and not made again.
@@ -18,13 +21,27 @@ enum VoicePage {
     }
 
     /// The first `count` lines, each with the newest plain clip this voice has of it.
-    /// Another voice's clip never stands in: it would sound like someone else.
-    static func sentences(_ lines: [String], voice: String, made: [Made], count: Int = 2) -> [Sentence] {
+    /// Another voice's clip never stands in: it would sound like someone else. Nor does a clip from before the voice
+    /// changed: it counts only if it was made after the newest recording of the voice (`recorded`, in seconds since
+    /// 1970; the engine keeps whole seconds, so the clip must come in a later one) and by the model the voice uses now.
+    /// Without either fact nothing is kept, and the sentence is made again.
+    static func sentences(
+        _ lines: [String], voice: String, model: String?, recorded: Double?, made: [Made], count: Int = 2
+    ) -> [Sentence] {
         lines.prefix(count).map { line in
             let words = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            let clip = made.last { $0.plain && $0.voice == voice && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == words }
+            let clip = made.last {
+                $0.plain && $0.voice == voice && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == words
+                    && current($0, model: model, recorded: recorded)
+            }
             return Sentence(text: line, kept: clip?.id)
         }
+    }
+
+    /// Whether a clip still sounds like the voice does now.
+    static func current(_ clip: Made, model: String?, recorded: Double?) -> Bool {
+        guard let model, let recorded, clip.model == model else { return false }
+        return clip.made.timeIntervalSince1970 >= recorded.rounded(.down) + 1
     }
 
     /// A recording the person made, as far as picking one to hear goes.
@@ -38,13 +55,5 @@ enum VoicePage {
     static func recordings(_ all: [Recording], limit: Int = 2) -> [String] {
         let newest = all.reversed()
         return (newest.filter { !$0.problem } + newest.filter(\.problem)).prefix(limit).map(\.id)
-    }
-
-    /// How good the recordings are, in words. `scores` are out of 100; `problems` is how many recordings have one.
-    static func quality(scores: [Int], problems: Int) -> String {
-        guard !scores.isEmpty else { return "No recordings yet" }
-        let average = Double(scores.reduce(0, +)) / Double(scores.count)
-        let base = average >= 80 ? "Clear recordings" : average >= 60 ? "Fair recordings" : "Noisy recordings"
-        return problems == 0 ? base : "\(base), \(problems) to check"
     }
 }

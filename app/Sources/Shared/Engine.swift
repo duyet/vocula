@@ -9,7 +9,9 @@ struct Quality: Codable {
     var clipped: Double?
 }
 /// `source` names the file an uploaded take was cut from.
-struct Take: Codable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; var source: String? }
+struct Take: Codable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; var source: String?
+    /// When it was recorded, in seconds since 1970. Absent from an engine older than the app.
+    var created: Double? }
 struct Voice: Codable, Identifiable {
     let id: String
     let name: String

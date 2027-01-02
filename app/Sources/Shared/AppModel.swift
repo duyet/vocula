@@ -30,6 +30,8 @@ struct Turn: Identifiable {
     let voiceName: String
     let text: String
     var made = Date()
+    /// The model that spoke it. Absent when that is not known, as in a clip kept by an older app.
+    var model: String?
     var sentences: [String] = []
     /// The sound of each sentence. Empty for a clip of another day until it is played.
     var clips: [AVAudioPCMBuffer] = []
@@ -1042,6 +1044,7 @@ final class AppModel {
         stopPlaying()
         var turn = Turn(voiceID: speaker.id, voiceName: speaker.name, text: request)
         turn.effect = effect
+        turn.model = other ?? catalogue?.speaker(for: speaker)?.id
         turn.playing = effect == .normal ? 0 : nil  // An effect is added to the finished clip.
         turns.append(turn)
         shown = turn.id
