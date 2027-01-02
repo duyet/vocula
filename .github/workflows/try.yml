@@ -1,0 +1,54 @@
+# Temporary: only the new tests, to hear back in minutes. Never merged.
+name: Try
+on:
+  push:
+    branches: ["try/**"]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Boot
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -r --arg kind "${{ matrix.kind }}" '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+             | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
+                device: (.value[] | select(.name | startswith($kind)))}]
+            | sort_by(.version) | last | .device.udid')
+          echo "UDID=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+      - name: Unit tests
+        if: matrix.kind == 'iPad'
+        run: swift test
+        working-directory: app
+      - name: Build
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd app
+          xcodegen generate
+          xcodebuild build-for-testing -project Vocula.xcodeproj -scheme Vocula \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=arm64 -quiet
+          find build/sim -name '*.storekit'
+      - name: Test
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
+            -destination "id=$UDID" -derivedDataPath app/build/sim -only-testing:VoculaUITests/AloneTests \
+            -resultBundlePath app/build/out.xcresult
+      - name: Pictures
+        if: always()
+        run: xcrun xcresulttool export attachments --path app/build/out.xcresult --output-path shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: try-${{ matrix.kind }}
+          path: shots
