@@ -39,7 +39,7 @@ All platforms (Mac, iPhone and iPad) share the bundle id `net.duyet.vocula`.
 
 - It is a second TLS listener (port 47822) that exists only while the owner turns it on, with its own token.
 - The phone accepts only the certificate whose fingerprint is in the pairing link, and only a `.local` host name.
-- A phone cannot choose where files are written, change sharing, change the model of a voice, get or remove a model, or stop the Mac's own work. It can fetch only WAV files that Vocula stores.
+- A phone cannot choose where files are written, change sharing, get, stop or remove a model, give a voice a model that is not on the Mac, or stop the Mac's own work. It can fetch only WAV files that Vocula stores.
 
 **Model downloads**
 

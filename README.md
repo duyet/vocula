@@ -133,7 +133,7 @@ Vocula does not train model weights. Each take is checked for level, clipping, n
 
 **Compare in my voice** lets up to four models on the Mac say one sentence, next to a real recording of you. You hear them without their names, in a random order and equally loud, pick the one that sounds most like you, and can then make it the model of your voice.
 
-Each voice keeps the model you choose for it, after a restart too. A paired iPhone and Claude Code use the same one. Claude Code can name another for one request. Neither can start a download: a model has to be got on the Mac first. If a voice's model is not available any more, the default speaks and Vocula says so.
+Each voice keeps the model you choose for it, after a restart too. A paired iPhone and Claude Code use the same one, and the iPhone can choose another that is on the Mac, under **Settings**, **Voice models** (on an iPad, **Models**). Claude Code can name another for one request. Neither can start a download: a model has to be got on the Mac first. If a voice's model is not available any more, the default speaks and Vocula says so.
 
 [`registry/v1.json`](registry/v1.json) lists the models, and the exact files of each with their size and SHA-256. Only those files are downloaded, and a file that is different is refused. They are kept in `~/Library/Application Support/Vocula/models`. A model that an older Vocula downloaded is checked and used again without another download.
 

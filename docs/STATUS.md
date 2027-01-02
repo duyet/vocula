@@ -57,6 +57,8 @@ On a Mac (M2, 16 GB):
   chosen, and how much space macOS really gives back.
 - **Compare** in the running Mac app: three real models one after another on a Mac with 16 GB, whether they come out
   equally loud to the ear, and the page with VoiceOver.
+- **Models** and **Compare** on an iPhone or iPad with a real Mac: choosing a model there, hearing it, and a comparison
+  over Wi-Fi. CI opens the page with a real engine that has no model, and takes pictures of the rest with made-up data.
 
 ## Open
 

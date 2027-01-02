@@ -9,13 +9,16 @@ What changed for the people who use Vocula. The newest version is first.
 - **Models** on the Mac lists the voice models, with what each is good for and what was measured. Get, update and remove them there, and hear one in your voice before you choose it.
 - Each voice keeps the model you choose for it, also after a restart.
 - **Clean up** shows what every download takes, and removes what nobody needs.
+- On an iPhone, **Settings**, **Voice models** shows what your Mac has, and lets you choose one of those for your voice. On an iPad, **Models** is beside your voices. Getting and removing stays on the Mac.
+- Without a Mac, the same page says what the iPhone or iPad can do alone: no model that copies a voice runs on it yet.
 
 **Compare**
 
 - "Which sounds most like you?" Up to four of your models say the same sentence in your voice, next to a real recording of you.
 - You listen first. The models are only A, B and C, in a new random order and equally loud, until you have picked one.
 - Then you see their names, and one button makes your pick the model of your voice.
-- Vocula remembers your picks on your Mac. One sentence is luck, three are a choice.
+- It works on iPhone and iPad with your Mac too. One comparison counts as one free clip there.
+- Vocula remembers your picks on the device where you made them. One sentence is luck, three are a choice.
 
 ## 0.1.5
 
