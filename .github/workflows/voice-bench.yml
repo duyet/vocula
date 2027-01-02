@@ -1,0 +1,95 @@
+name: Voice bench
+# Measures voice models on a runner. Read docs/voice-bench.md for what the numbers can tell.
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: Model ids, as a JSON list. Add +no-transcript to an id to clone from the sound alone.
+        default: '["voxcpm2-8bit"]'
+  # Only for the first trial: a workflow can be started by hand once it is on main. Remove it then.
+  push:
+    branches: [feat/voice-bench]
+    paths: [.github/workflows/voice-bench.yml]
+
+# No secrets and no writes: results come back as an artifact, and a person commits them.
+permissions:
+  contents: read
+
+# With max-parallel below, this holds at most one of the account's five macOS runners.
+concurrency:
+  group: voice-bench
+  cancel-in-progress: false
+
+jobs:
+  # Before a scarce macOS runner is taken.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - run: uv run --locked python -m unittest discover -s tests
+        working-directory: bench
+
+  speak:
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        model: ${{ fromJSON(inputs.models || '["voxcpm2-8bit", "voxcpm2-8bit+no-transcript", "zonos3-mini", "voxcpm2-4bit", "qwen3-tts", "qwen3-tts-1.7b-4bit"]') }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: Install, and show the GPU
+        run: |
+          # Downloads from package hosts fail now and then.
+          for attempt in 1 2 3; do uv sync --locked && break; sleep $((attempt * 20)); done
+          uv run python -c "import mlx.core as mx; print(mx.device_info())"
+          df -h /
+        working-directory: engine
+      - name: Speak
+        env:
+          MODEL: ${{ matrix.model }}
+        run: uv run --locked --project bench bench/run.py "$MODEL" --speak-only --max-minutes 140
+      - name: Swap used
+        if: ${{ !cancelled() }}
+        run: sysctl vm.swapusage
+      # Only the scoring job needs the clips, so they go soon.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: clips-${{ matrix.model }}
+          path: bench/runs
+          retention-days: 3
+
+  # On Linux, where runners are plenty.
+  score:
+    needs: speak
+    if: ${{ !cancelled() && needs.speak.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: clips-*
+          path: bench/runs
+          merge-multiple: true
+      - run: uv run --locked --project bench bench/run.py --score bench/runs/*
+      - run: |
+          uv run --locked --project bench bench/report.py
+          cat docs/voice-models.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: results
+          path: bench/results
