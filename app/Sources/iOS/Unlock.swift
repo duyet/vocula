@@ -31,6 +31,10 @@ final class Unlock {
             }
         }
         Task { [weak self] in
+            // The end of a weekly plan is news of its status, not a transaction.
+            for await _ in Product.SubscriptionInfo.Status.updates { await self?.refresh() }
+        }
+        Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
                 self?.left = FreeClips().left()
             }
@@ -59,13 +63,16 @@ final class Unlock {
         let before = bought
         var found: Set<String> = []
         for await entitlement in Transaction.currentEntitlements {
-            if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
+            guard case .verified(let transaction) = entitlement else { continue }
+            if let end = transaction.expirationDate, end <= Date() { continue }
+            found.insert(transaction.productID)
         }
         guard bought == before else { return await refresh() }
         owned = found
         left = FreeClips().left()
     }
 
+    /// What can be bought. Asked again each time the app comes to the front, until the App Store answers.
     func load() async {
         guard products.isEmpty, !loading else { return }
         loading = true

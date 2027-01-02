@@ -25,7 +25,12 @@ struct PhoneRootView: View {
         .task { await model.load() }
         .onChange(of: width, initial: true) { model.wide = width == .regular }
         .onChange(of: phase) {
-            if phase == .active { Task { await model.unlock.refresh() } }
+            if phase == .active {
+                Task {
+                    await model.unlock.refresh()
+                    await model.unlock.load()
+                }
+            }
             if phase == .active && (model.unreachable || model.away) { Task { await model.load() } }
         }
         .onOpenURL { model.open($0.absoluteString) }
