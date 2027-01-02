@@ -23,7 +23,7 @@ You need [uv](https://docs.astral.sh/uv/) for the engine:
 uv tool install --python 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"
 ```
 
-That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.2#subdirectory=engine`.
+That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.3#subdirectory=engine`.
 
 Then download `Vocula-<version>-macos-arm64.zip` from [Releases](https://github.com/duyet/vocula/releases/latest), unzip it and move `Vocula.app` to Applications. The app is not notarized by Apple, so macOS blocks the first start: open *System Settings, Privacy & Security* and choose **Open Anyway**.
 
@@ -51,7 +51,7 @@ English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portugu
 
 Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words when you are done, not while you speak.
 
-![Teach screen](docs/teach.png)
+![Adding audio to a voice on a Mac](docs/teach.png)
 
 ## iPhone
 
@@ -155,6 +155,6 @@ Clone only your own voice, or one whose owner has agreed. Say so when audio is g
 ./app/screenshots.sh # simulator screenshots in four sizes, needs Xcode
 ```
 
-To release, push a tag such as `v0.1.2`; GitHub Actions tests, builds and publishes it.
+To release, push a tag such as `v0.1.3`; GitHub Actions tests, builds and publishes it.
 
 MIT license. Model weights have their own licenses; VoxCPM2 is Apache-2.0.
