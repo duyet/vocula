@@ -134,7 +134,7 @@ struct RecordingLanguage: View {
     let model: AppModel
 
     var body: some View {
-        LanguageMenu(languages: model.languages, selected: model.language, offersAuto: model.offersAuto) {
+        LanguageMenu(languages: model.languages, selected: model.language, first: model.offersAuto ? Language.auto : nil) {
             model.choose(language: $0)
         }
     }

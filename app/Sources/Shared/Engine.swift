@@ -29,12 +29,10 @@ struct Model: Decodable, Identifiable {
     let label: String
     let languages: String
     let codes: [String]?  // Absent from an engine older than the app.
-    let downloadGb: Double
-    let tested: Bool
     let styles: Bool
     let `default`: Bool
 }
-struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double?; let doneGb: Double? }
+struct Progress: Decodable { let stage: String; let done: Int?; let total: Int? }
 struct Health: Decodable { let loaded: String?; let busy: Int; let progress: Progress? }
 /// What the engine heard. `busy` means it is generating speech and cannot listen yet.
 struct Transcript: Decodable { let text: String; let language: String?; let busy: Bool }
@@ -205,6 +203,26 @@ struct Engine {
         if standalone != nil { return [] }
         return try await send("GET", "/models")
     }
+
+    #if os(macOS)
+    /// What the removal gave back, and why some of it stayed.
+    struct Removal: Decodable { let freed: Double; let error: String? }
+
+    /// All there is to get, and what is here. `fresh` looks for a newer list first.
+    func catalogue(fresh: Bool = false) async throws -> Catalogue {
+        try await send(fresh ? "POST" : "GET", "/catalogue")
+    }
+
+    /// Get a model, or its newer version.
+    func getModel(_ id: String) async throws -> Catalogue { try await send("POST", "/models/\(id)") }
+    func stopModel(_ id: String) async throws -> Catalogue { try await send("POST", "/models/\(id)/stop") }
+
+    /// Delete a model's files, or only those of one `Stored.kind`.
+    func removeModel(_ id: String, kind: String? = nil) async throws -> Removal {
+        try await send("DELETE", "/models/\(id)", query: kind.map { ["kind": $0] } ?? [:], timeout: 120)
+    }
+    #endif
+
     func sharing() async throws -> Sharing { try await send("GET", "/share") }
 
     func setSharing(_ enabled: Bool) async throws -> Sharing {
@@ -244,13 +262,8 @@ struct Engine {
     /// Nil without a Mac: the model runs on its engine.
     func speechModel() async throws -> SpeechModel? {
         if standalone != nil { return nil }
-        do {
-            let found: SpeechModel = try await send("GET", "/stt")
-            return found
-        } catch let error as EngineError where error.errorDescription == "Unknown request." {
-            // An engine from before live words has no such path.
-            throw EngineError("The engine on the Mac is older than this app. Update it, then restart the Mac.")
-        }
+        let found: SpeechModel = try await send("GET", "/stt")
+        return found
     }
     func downloadSpeechModel() async throws -> SpeechModel { try await send("POST", "/stt") }
 
@@ -296,17 +309,19 @@ struct Engine {
     }
 
     /// Speak, handing over each sentence as soon as the engine has made it.
-    /// The engine uses the model chosen for the voice.
+    /// The engine uses the model chosen for the voice, unless `model` names another for this request.
     /// `job` names the request, so it can be stopped, or collected after a dropped connection.
     func speak(
-        voice: String, text: String, language: String, style: String, job: String,
+        voice: String, text: String, language: String, style: String, model: String? = nil, job: String,
         onEvent: @MainActor (SpeechEvent) async throws -> Void
     ) async throws {
         if let standalone { return try await standalone.speak(text: text, language: language, job: job, onEvent: onEvent) }
         var request = try self.request("POST", "/speak", timeout: 1800)
-        request.httpBody = try json([
+        var wish: [String: Any] = [
             "voice": voice, "text": text, "language": language, "style": style, "stream": true, "job": job,
-        ])
+        ]
+        wish["model"] = model
+        request.httpBody = try json(wish)
         var accepted = false
         var delivered = 0
         do {
@@ -387,6 +402,9 @@ struct Engine {
         if status == 200 { return }
         if status == 401, pairing != nil { throw EngineError("This iPhone is no longer paired.", unpaired: true) }
         let message = (try? JSONDecoder().decode(Failure.self, from: data))?.error
+        if message == "Unknown request." {  // The engine has no such path yet.
+            throw EngineError("The engine on the Mac is older than this app. Update it, then restart the Mac.")
+        }
         throw EngineError(message ?? "The engine refused the request.")
     }
 

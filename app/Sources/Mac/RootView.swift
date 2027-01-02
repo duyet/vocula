@@ -63,22 +63,15 @@ struct RootView: View {
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(model.voices) { voice in
-                        row(voice, chosen: !model.creating && voice.id == model.selection) { model.open(voice) }
+                        row(voice, chosen: !model.browsing && !model.creating && voice.id == model.selection) { model.open(voice) }
                             .contextMenu { Button("Delete voice…", role: .destructive) { model.deleting = voice.id } }
                     }
-                    if model.creating { row(.new(model.newName), chosen: true) {} }
+                    if model.creating { row(.new(model.newName), chosen: !model.browsing) { model.browsing = false } }
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            Button { Task { await model.showSettings() } } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "gearshape").frame(width: 20)
-                    Text("Settings")
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 9).frame(height: 32).contentShape(Rectangle())
-            }
-            .buttonStyle(Press())
+            place("Models", "cube", chosen: model.browsing) { model.openModels() }
+            place("Settings", "gearshape") { Task { await model.showSettings() } }
         }
         .padding(8)
         .padding(.top, 36)  // Clear the window buttons.
@@ -88,6 +81,27 @@ struct RootView: View {
         .padding([.leading, .vertical], 4)  // The window buttons then sit evenly inside the corner.
         .animation(Theme.move, value: model.creating)
         .animation(Theme.move, value: model.selection)
+        .animation(Theme.move, value: model.browsing)
+    }
+
+    private func place(_ title: String, _ symbol: String, chosen: Bool = false, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).frame(width: 20)
+                Text(title).fontWeight(chosen ? .semibold : .regular)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 9).frame(height: 32)
+            .background { if chosen { marker } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Press())
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    /// Behind the page that is open.
+    private var marker: some View {
+        RoundedRectangle(cornerRadius: 10).fill(Theme.selected).matchedGeometryEffect(id: "chosen", in: list)
     }
 
     private func row(_ voice: Voice, chosen: Bool, run: @escaping () -> Void) -> some View {
@@ -100,11 +114,7 @@ struct RootView: View {
             }
             .padding(.horizontal, 8)
             .frame(height: 36)
-            .background {
-                if chosen {
-                    RoundedRectangle(cornerRadius: 10).fill(Theme.selected).matchedGeometryEffect(id: "chosen", in: list)
-                }
-            }
+            .background { if chosen { marker } }
             .contentShape(Rectangle())
         }
         .buttonStyle(Press())
@@ -116,23 +126,31 @@ struct RootView: View {
 
     private var main: some View {
         VStack(spacing: 0) {
-            ZStack {
-                if model.voice != nil, !model.creating { PagePicker(model: model) }
-                HStack {
-                    Text(model.taught?.name ?? "Vocula").font(.title3.weight(.semibold)).lineLimit(1)
-                        .frame(maxWidth: 180, alignment: .leading)
-                    Spacer()
-                }
+            Group {
+                if model.browsing { ModelsHeader(model: model) } else { voiceHeader }
             }
             .padding(.horizontal, 20)
             .frame(height: 52)
             banners
-            if model.tab == .teach, let voice = model.taught {
+            if model.browsing {
+                ModelsView(model: model)
+            } else if model.tab == .teach, let voice = model.taught {
                 AddAudioView(model: model, voice: voice)
             } else if model.voice != nil {
                 SpeakScreen(model: model)
             } else {
                 starting
+            }
+        }
+    }
+
+    private var voiceHeader: some View {
+        ZStack {
+            if model.voice != nil, !model.creating { PagePicker(model: model) }
+            HStack {
+                Text(model.taught?.name ?? "Vocula").font(.title3.weight(.semibold)).lineLimit(1)
+                    .frame(maxWidth: 180, alignment: .leading)
+                Spacer()
             }
         }
     }

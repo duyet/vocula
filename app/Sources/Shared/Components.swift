@@ -46,14 +46,15 @@ struct Banner: View {
 struct LanguageMenu: View {
     let languages: [String]
     let selected: String
-    var offersAuto = false
+    /// "Auto" or "Any language", above the others.
+    var first: String?
     /// "EN" for "English".
     var short = false
     let choose: (String) -> Void
 
     var body: some View {
         Menu {
-            if offersAuto { item(Language.auto) }
+            if let first { item(first) }
             ForEach(languages.sorted { Language.name($0).localizedCompare(Language.name($1)) == .orderedAscending }, id: \.self) {
                 item($0)
             }
@@ -115,7 +116,8 @@ extension View {
     }
 }
 
-/// How far the download of a voice model is. Typing goes on meanwhile.
+#if os(macOS)
+/// How far the download that a clip waits for is. Typing goes on meanwhile.
 struct DownloadNotice: View {
     let model: AppModel
 
@@ -144,6 +146,7 @@ struct DownloadNotice: View {
         }
     }
 }
+#endif
 
 /// Offers the one download that live words need in languages Apple cannot recognise here.
 struct SpeechModelNotice: View {

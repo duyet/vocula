@@ -276,15 +276,12 @@ private struct StageView: View {
                 .help("Click to put the words back in the box")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Puts the words back in the box, to change them")
-            if model.download != nil, !turn.finished {
-                DownloadNotice(model: model)
-            } else if !turn.finished {
-                HStack(spacing: 10) {
-                    ForkMark(size: 24, humming: true).frame(width: 30, height: 30)
-                    Text(model.stage)
-                }
-                .font(.subheadline).foregroundStyle(Theme.muted)
-                .transition(.opacity)
+            if !turn.finished {
+                #if os(macOS)
+                if model.download != nil { DownloadNotice(model: model) } else { stage }
+                #else
+                stage
+                #endif
             }
             if let error = turn.error {
                 Text(error).font(.callout).foregroundStyle(Theme.record).textSelection(.enabled)
@@ -295,6 +292,15 @@ private struct StageView: View {
         }
         .animation(Theme.move, value: turn.peaks.isEmpty)
         .animation(Theme.move, value: turn.finished)
+    }
+
+    private var stage: some View {
+        HStack(spacing: 10) {
+            ForkMark(size: 24, humming: true).frame(width: 30, height: 30)
+            Text(model.stage)
+        }
+        .font(.subheadline).foregroundStyle(Theme.muted)
+        .transition(.opacity)
     }
 
     /// Never over what the person has typed since.

@@ -5,10 +5,13 @@ import Speech
 /// Languages are the model's ISO codes. Which ones exist comes from the engine, not from this app.
 enum Language {
     static let auto = "auto"
+    /// No choice, where a list can be narrowed to one.
+    static let any = "any"
 
     /// A language's name in that language, such as "Français".
     static func name(_ code: String) -> String {
-        guard code != auto else { return "Auto" }
+        if code == auto { return "Auto" }
+        if code == any { return "Any language" }
         let locale = Locale(identifier: code)
         let name = locale.localizedString(forLanguageCode: code) ?? code
         return name.prefix(1).uppercased(with: locale) + name.dropFirst()

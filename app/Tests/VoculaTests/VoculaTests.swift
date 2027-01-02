@@ -149,6 +149,190 @@ final class RecordingTests: XCTestCase {
     }
 }
 
+/// What the Models page says, and what it offers to do.
+final class LibraryTests: XCTestCase {
+    private func build(
+        _ id: String, gb: Double = 2, state: String = "missing", installed: Bool = false, newest: Bool? = nil,
+        standard: Bool = false, lack: String? = nil, error: String? = nil, likeness: [String: Double] = [:]
+    ) -> Build {
+        Build(
+            id: id, label: id, name: lack == "vocula" ? nil : id, default: standard, bytes: gb * 1e9, state: state,
+            installed: installed, newest: newest ?? installed, left: 1e9, done: 1.2e9, error: error,
+            lack: lack.map { .init(what: $0, text: "Lacks \($0).") },
+            measured: likeness.map {
+                .init(metric: "likeness", method: "likeness-1", language: $0.key, value: $0.value, device: "Mac", date: "2027-01-02")
+            })
+    }
+
+    private func model(
+        _ name: String, _ builds: [Build], languages: [String] = ["en"], released: String = "2026-01-01",
+        downloads: Int? = nil, commercial: String = "yes", withdrawn: String? = nil
+    ) -> Listing {
+        Listing(
+            id: name, name: name, maker: "", released: released, summary: "", goodFor: [], notGoodFor: [],
+            languages: languages, licence: .init(id: "", commercial: commercial),
+            popularity: downloads.map { .init(downloads: $0, seen: "") }, withdrawn: withdrawn.map { .init(reason: $0) },
+            builds: builds)
+    }
+
+    private func voice(_ name: String, _ model: String? = nil, speaks language: String = "en") -> Voice {
+        let take = Take(id: "t", transcript: "", language: language, path: "", quality: Quality(seconds: 5, issue: nil))
+        return Voice(id: name, name: name, takes: [take], cleanSeconds: 5, ready: true, reference: [:], model: model)
+    }
+
+    private func standing(
+        _ build: Build, _ voices: [Voice] = [], of listing: Listing? = nil, online: Bool = true, arrived: Bool = false, sized: Bool = true
+    ) -> Standing {
+        let listing = listing ?? model("m", [build])
+        let standard = model("s", [self.build("standard", installed: true, standard: true)])
+        let all = Catalogue(free: 0, models: [standard, listing], downloads: [])
+        return Standing(build, of: listing, in: all, voices: voices, online: online, left: "soon done", arrived: arrived, sized: sized)
+    }
+
+    func testARowOffersTheOneThingToDo() {
+        func says(_ standing: Standing, _ text: String, _ act: Standing.Act?) {
+            XCTAssertEqual(standing.text, text)
+            XCTAssertEqual(standing.act, act, text)
+        }
+        says(standing(build("a")), "2.0 GB", .get)
+        says(standing(build("a", state: "waiting")), "Waits for the other download", .stop)
+        says(standing(build("a", state: "downloading")), "1.2 of 2.0 GB, soon done", .stop)
+        says(standing(build("a", state: "checking")), "Checking the files", nil)
+        says(standing(build("a", state: "stopped")), "Stopped at 1.2 of 2.0 GB. It goes on from there.", .get)
+        says(standing(build("a", state: "failed", error: "Lost.")), "Lost.", .retry)
+        says(standing(build("a", state: "failed", lack: "space", error: "Lost.")), "Lacks space.", .clean)
+        says(standing(build("a", lack: "memory")), "Lacks memory.", nil)
+        says(standing(build("a", lack: "vocula")), "Lacks vocula.", .upgrade)
+        says(standing(build("a"), online: false), "You are offline. Models on this Mac still work.", nil)
+        says(standing(build("a", state: "ready", installed: true)), "2.0 GB", .open)
+        says(standing(build("a", state: "ready", installed: true), arrived: true), "Ready", .hear)
+        let two = [voice("Me", "a"), voice("Mai"), voice("Ba", "a")]
+        says(standing(build("a", state: "ready", installed: true), two), "2.0 GB. Speaks for Me and Ba", nil)
+        let old = build("a", state: "ready", installed: true, newest: false)
+        says(standing(old, two), "A newer version, 1.0 GB. Yours works until you change.", .update)
+        says(standing(old, two, online: false), "2.0 GB. Speaks for Me and Ba", nil)
+        says(standing(old, of: model("m", [old], withdrawn: "Its licence changed.")),
+            "No longer offered. Its licence changed. Your copy still works.", .remove)
+        says(standing(build("a"), of: model("m", [build("a")], commercial: "new")), "2.0 GB. For your own use only", .get)
+        let mai = [voice("Mai", speaks: "vi")]
+        says(standing(build("a"), mai), "2.0 GB. Does not speak vi, which Mai uses", .get)
+        says(standing(build("a"), mai, sized: false), "Does not speak vi, which Mai uses", .get)
+        says(standing(build("a"), sized: false), "", .get)
+    }
+
+    func testAVoiceWithoutAModelOfItsOwnUsesTheDefault() {
+        let all = Catalogue(
+            free: 0, models: [model("m", [build("big", standard: true), build("new", lack: "vocula"), build("small")])], downloads: [])
+        XCTAssertEqual(all.speaker(for: voice("Me"))?.id, "big")
+        XCTAssertEqual(all.speaker(for: voice("Me", "small"))?.id, "small")
+        for gone in ["withdrawn", "new"] { XCTAssertEqual(all.speaker(for: voice("Me", gone))?.id, "big") }
+    }
+
+    func testARowIsAboutTheBuildThatMatters() {
+        func shown(_ builds: [Build], _ voices: [Voice] = []) -> String {
+            Catalogue(free: 0, models: [], downloads: []).shown(model("m", builds), voices).id
+        }
+        let plain = build("plain"), standard = build("standard", standard: true), here = build("here", installed: true)
+        XCTAssertEqual(shown([plain, build("other")]), "plain")
+        XCTAssertEqual(shown([plain, standard]), "standard")
+        XCTAssertEqual(shown([plain, standard, here]), "here")
+        XCTAssertEqual(shown([plain, standard, here, build("busy", state: "waiting")]), "busy")
+        let all = Catalogue(free: 0, models: [model("m", [here, build("mine", installed: true)])], downloads: [])
+        XCTAssertEqual(all.shown(all.models[0], [voice("Me", "mine")]).id, "mine")
+    }
+
+    func testTheListIsSortedAndFiltered() {
+        let all = [
+            model("B", [build("b", gb: 3, likeness: ["en": 0.7, "vi": 0.9])], languages: ["en", "vi"], released: "2026-04-03", downloads: 5),
+            model("A", [build("a", gb: 2.5)], released: "2026-01-21", downloads: 9),
+            model("C", [build("c", gb: 4), build("d", gb: 0.9, likeness: ["en": 0.8])], released: "2026-05-01", commercial: "no"),
+        ]
+        func names(_ change: (inout Shelf) -> Void) -> String {
+            var shelf = Shelf()
+            change(&shelf)
+            return shelf.sorted(all.filter(shelf.shows)).map(\.name).joined()
+        }
+        XCTAssertEqual(names { _ in }, "ABC")
+        XCTAssertEqual(names { $0.order = .newest }, "CBA")
+        XCTAssertEqual(names { $0.order = .smallest }, "CAB")
+        XCTAssertEqual(names { $0.order = .measured }, "CBA")  // A has no number, and comes last.
+        XCTAssertEqual(names { $0.language = "vi" }, "B")
+        XCTAssertEqual(names { $0.largest = 1 }, "C")
+        XCTAssertEqual(names { $0.commercial = true }, "AB")
+        XCTAssertEqual(names { $0.measured = true }, "BC")
+        let strict = Shelf(language: "km", largest: 1)
+        XCTAssertEqual(strict.nothing { _ in "Khmer" }, "No model speaks Khmer and is under 1 GB")
+    }
+
+    func testTheCleanUpTicksOnlyWhatNobodyMisses() {
+        func row(_ model: String, _ kind: String = "model", listens: Bool = false, frees: Double = 1e9, shared: Bool = false) -> Stored {
+            Stored(model: model, kind: kind, name: model, listens: listens, bytes: 2e9, frees: frees, shared: shared, used: 0)
+        }
+        let all = Catalogue(
+            free: 0,
+            models: [model("m", [
+                build("spare", installed: true), build("standard", installed: true, standard: true), build("mine", installed: true),
+            ])],
+            downloads: [
+                row("mine"), row("standard"), row("spare"), row("words", listens: true), row("half", "unfinished"),
+                row("mine", "old"), row("theirs", frees: 5, shared: true),
+            ])
+        let voices = [voice("Me", "mine"), voice("Mai")]
+        let ticked = all.unneeded(voices)
+        XCTAssertEqual(ticked, ["spare model", "half unfinished", "mine old"])
+        XCTAssertEqual(all.freed(ticked), 3e9)
+        XCTAssertEqual(all.unneeded([]), ["half unfinished", "mine old"])  // Their first voice may need it.
+
+        func says(_ row: Int, _ ticked: Set<String>) -> String {
+            all.purpose(of: all.downloads[row], ticked: ticked, voices: voices, now: Date(timeIntervalSince1970: 6 * 86400))
+        }
+        XCTAssertEqual(says(0, []), "Speaks for Me")
+        XCTAssertEqual(says(0, ["mine model"]), "Me will use standard instead")
+        XCTAssertEqual(says(0, ["mine model", "standard model"]), "Me will use spare instead")
+        XCTAssertEqual(says(0, ["mine model", "standard model", "spare model"]), "You cannot speak in your voice until you get one again")
+        XCTAssertEqual(says(2, []), "No voice uses it. Last used 6 days ago")
+        XCTAssertTrue(says(6, []).hasSuffix("Other apps may use it, so this frees 0.0 GB of 2.0 GB"))
+    }
+
+    func testARowThatCannotBeRemovedStaysTicked() {
+        func row(_ model: String, _ kind: String) -> Stored {
+            Stored(model: model, kind: kind, name: model, listens: false, bytes: 1, frees: 1, shared: false)
+        }
+        // "m" lost one of its files, so what is left of it is an unfinished download now.
+        let all = Catalogue(free: 0, models: [], downloads: [row("m", "unfinished"), row("n", "old"), row("n", "model")])
+        XCTAssertEqual(all.left(of: ["m model", "n old", "o old"]) { _ in true }, ["m unfinished", "n old"])
+        XCTAssertEqual(all.left(of: ["m model", "n old"]) { $0 == "n" }, ["n old"])
+    }
+
+    func testNumbersOfOthersSayWhoseTheyAre() {
+        let found = Listing.Report(metric: "likeness", language: "en", value: 72.7, by: "Open TTS Leaderboard", who: "others")
+        XCTAssertEqual(found.said { $0 }?.title, "Likeness, en")
+        XCTAssertEqual(found.said { $0 }?.value, "72.7 of 100")
+        XCTAssertEqual(found.source, "From the Open TTS Leaderboard.")
+        XCTAssertEqual(Listing.Report(metric: "x", language: "en", value: 1, by: "Me", who: "maker").source, "Says its maker.")
+    }
+
+    func testTheEnginesAnswerIsRead() throws {
+        let answer = """
+            {"free": 41000000000, "methods": {"likeness-1": {"what": "a", "same_person": [0.65, 0.86]}}, "models": [{
+            "id": "m", "name": "M", "maker": "X", "released": "2026-04-03", "status": "offered", "summary": "S", "kind": "voice",
+            "good_for": ["a"], "not_good_for": [], "languages": ["en"], "licence": {"id": "MIT", "commercial": "yes", "source": "x/y"},
+            "popularity": null, "builds": [{"id": "m", "label": "Full", "bytes": 5, "state": "missing", "installed": false,
+            "newest": false, "left": 5, "done": 0, "lack": {"what": "space", "text": "t"}, "default": true, "memory_gb": {"mac": 16, "from": "a"},
+            "runtime": "mlx", "measured": [{"metric": "speed", "method": "speed-1", "language": "en", "from": 1.5, "to": 2,
+            "device": "Apple M2, 16 GB", "vocula": "0.1.1", "date": "2027-01-02"}]}]}], "downloads": []}
+            """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let found = try decoder.decode(Catalogue.self, from: Data(answer.utf8))
+        XCTAssertEqual(found.methods["likeness-1"]?.samePerson, [0.65, 0.86])
+        XCTAssertEqual(found.builds[0].memoryGb?.mac, 16)
+        let speed = found.builds[0].measured[0]
+        XCTAssertEqual(speed.said { $0 }, "15 to 20 s")
+        XCTAssertEqual(speed.source { $0 }, "January 2027, on Apple M2, 16 GB.")
+    }
+}
+
 @MainActor
 final class ModelTests: XCTestCase {
     private func take(language: String, transcript: String) -> Take {
@@ -187,7 +371,7 @@ final class ModelTests: XCTestCase {
             Voice(id: id, name: id, takes: [], cleanSeconds: 0, ready: true, reference: [:], model: model)
         }
         func speaker(_ id: String, styles: Bool, standard: Bool) -> Model {
-            Model(id: id, label: id, languages: "", codes: ["en"], downloadGb: 1, tested: true, styles: styles, default: standard)
+            Model(id: id, label: id, languages: "", codes: ["en"], styles: styles, default: standard)
         }
         let model = AppModel()
         model.models = [speaker("plain", styles: false, standard: false), speaker("standard", styles: true, standard: true)]
@@ -207,7 +391,7 @@ final class ModelTests: XCTestCase {
     /// A phone that kept its style would have every clip refused.
     func testAStyleGoesWhenTheMacGivesTheVoiceAModelWithoutStyles() {
         func speaker(_ id: String, styles: Bool) -> Model {
-            Model(id: id, label: id, languages: "", codes: ["en"], downloadGb: 1, tested: true, styles: styles, default: styles)
+            Model(id: id, label: id, languages: "", codes: ["en"], styles: styles, default: styles)
         }
         let models = [speaker("standard", styles: true), speaker("plain", styles: false)]
         let model = AppModel()

@@ -9,16 +9,6 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Settings").font(.title2.weight(.semibold))
             VStack(spacing: 0) {
-                row("waveform", .blue, "Voice model", modelDetail) {
-                    Picker("Voice model", selection: Binding(
-                        get: { model.selectedModel?.id ?? "" }, set: { id in Task { await model.choose(model: id) } })) {
-                        ForEach(model.models) { item in
-                            Text("\(item.label), \(String(format: "%.1f", item.downloadGb)) GB\(item.tested ? "" : ", untested")").tag(item.id)
-                        }
-                    }
-                    .labelsHidden().fixedSize().disabled(model.voice == nil)
-                }
-                line
                 row("iphone", .green, "iPhone access", model.sharing?.enabled == true ? "On for this network." : "Off. Nothing on your network can reach Vocula.") {
                     Toggle("iPhone access", isOn: Binding(
                         get: { model.sharing?.enabled ?? false },
@@ -58,12 +48,6 @@ struct SettingsView: View {
         .tint(Theme.accent)
         .background(Theme.background)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var modelDetail: String {
-        guard let voice = model.voice else { return "Make a voice first. Each voice has its own." }
-        if model.modelGone { return "The one chosen for \(voice.name) is not available any more." }
-        return "Speaks for \(voice.name). The larger ones sound closer to you."
     }
 
     private var line: some View { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 48) }

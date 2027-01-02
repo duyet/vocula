@@ -2,6 +2,7 @@ import AVFoundation
 import Observation
 #if os(macOS)
 import AppKit
+import Network
 #else
 import UIKit
 #endif
@@ -154,8 +155,6 @@ final class AppModel {
     private(set) var effect = VoiceEffect.normal
     var generating = false
     var progress: Progress?
-    /// When the download of a model was first seen, and how much was there by then.
-    private var downloading: (since: Date, from: Double)?
     var turns: [Turn] = []
     /// The clip on screen: the last one made or played since the app opened.
     private var shown: UUID?
@@ -174,6 +173,44 @@ final class AppModel {
     var sharing: Sharing?
     /// Set while the sandboxed app waits for the engine or its data folder.
     var setup: Setup?
+    /// The Models page is open.
+    var browsing = false {
+        didSet {
+            guard !browsing else { return }
+            listing = nil
+            arrived = []
+            freed = nil
+        }
+    }
+    /// The model whose page is open, and the size picked there.
+    var listing: String? { didSet { size = nil } }
+    var size: String?
+    /// How the list is sorted and filtered.
+    var shelf = Shelf()
+    private(set) var catalogue: Catalogue?
+    private(set) var online = true
+    /// The downloads that ended while the page was open.
+    private(set) var arrived: Set<String> = []
+    /// The build that will be removed once the person says so.
+    var removal: String?
+    /// What is ticked in the clean-up, while it is open, and why some of it could not be removed, by model.
+    var cleaning: Set<String>?
+    private(set) var leftovers: [String: String] = [:]
+    private(set) var removing = false
+    /// What the last removal gave back, in bytes.
+    private(set) var freed: Double?
+    /// The last test sentence on a model's page.
+    private(set) var tried: (build: String, clip: UUID)?
+    /// The likeness marks that slid to their place already.
+    var placed: Set<String> = []
+    /// The build a clip waits for, and whether that clip started its download.
+    private var awaited: (build: String, ours: Bool)?
+    /// When the download under way was first seen, and how much was there by then.
+    private var pace: (build: String, since: Date, from: Double)?
+    #if DEBUG
+    /// The catalogue is made up, so what the engine says does not count.
+    private var staged = false
+    #endif
     #else
     private static var savedUse: Bool { UserDefaults.standard.object(forKey: "usesMac") as? Bool ?? true }
     private var engine = Engine.current(savedUse ? Pairing.saved : nil)
@@ -377,6 +414,9 @@ final class AppModel {
         if voices.isEmpty, !creating { beginNewVoice() }
         #endif
         if voice == nil { selection = voices.first?.id }
+        #if os(macOS)
+        take(try await engine.catalogue())
+        #endif
         speechModel = try await engine.speechModel()  // Last: a failure shows, and can be retried.
     }
 
@@ -392,6 +432,9 @@ final class AppModel {
         consent = false
         error = nil
         creating = true
+        #if os(macOS)
+        browsing = false
+        #endif
         let names = Set(voices.map { $0.name.lowercased() })
         newName = (["My voice"] + (2...99).map { "My voice \($0)" }).first { !names.contains($0.lowercased()) } ?? ""
         note = nil
@@ -945,17 +988,21 @@ final class AppModel {
 
     func send() {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !generating, !recording, !finishingDictation, !request.isEmpty, let speaker, speaker.ready else { return }
+        guard !request.isEmpty, make(request, in: textLanguage) != nil else { return }  // Or the words stay in the box.
+        spoken = nil
+        text = ""
+    }
+
+    /// Starts a clip, unless one is under way. `other` is a model to use instead of the voice's own.
+    private func make(_ request: String, in language: String, with other: String? = nil) -> UUID? {
+        guard !generating, !recording, !finishingDictation, let speaker, speaker.ready else { return nil }
         #if os(iOS)
-        guard unlock.allowsClip() else {  // The words stay in the box.
+        guard unlock.allowsClip() else {
             showingUnlock = true
-            return
+            return nil
         }
         #endif
-        let said = textLanguage
-        spoken = nil
         generating = true
-        text = ""
         stopPlaying()
         var turn = Turn(voiceID: speaker.id, voiceName: speaker.name, text: request)
         turn.effect = effect
@@ -965,17 +1012,17 @@ final class AppModel {
         job = turn.id.uuidString
         let quiet = playRequest
         generation = Task {
-            await generate(turn.id, voice: speaker.id, text: request, language: said)
+            await generate(turn.id, voice: speaker.id, text: request, language: language, with: other)
             let made = turns.first { $0.id == turn.id }
             if made?.effect != .normal, made?.file != nil, playRequest == quiet { await playEffect(turn.id) }
         }
+        return turn.id
     }
 
-    private func generate(_ id: UUID, voice: String, text: String, language: String) async {
+    private func generate(_ id: UUID, voice: String, text: String, language: String, with other: String?) async {
         let poll = Task {
             while !Task.isCancelled {
                 progress = try? await engine.health().progress
-                watchDownload()
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
@@ -983,8 +1030,12 @@ final class AppModel {
         do {
             // The engine may have been stopped since launch.
             try await engine.start()
+            #if os(macOS)
+            try await bring(other, for: voice)
+            #endif
             try await engine.speak(
-                voice: voice, text: text, language: language, style: takesStyle ? style : "", job: id.uuidString
+                voice: voice, text: text, language: language, style: takesStyle && other == nil ? style : "",
+                model: other, job: id.uuidString
             ) { event in
                 try await self.apply(event, to: id)
             }
@@ -1119,33 +1170,40 @@ final class AppModel {
         inspecting = "noisy"
         tab = .teach
     }
+
+    #if os(macOS)
+    /// A made-up catalogue in place of the engine's, for pictures of the app.
+    func rehearse(_ catalogue: Catalogue) {
+        staged = true
+        self.catalogue = catalogue
+    }
+    #endif
     #endif
 
     /// What the engine is doing, while a clip is being made.
     var stage: String {
         if standalone { return "Speaking…" }  // There is no engine to wait for.
+        #if os(macOS)
+        if let awaited {
+            return catalogue?.build(awaited.build)?.state == "checking" ? "Checking the files…" : "Waiting for the other download…"
+        }
+        #endif
         switch progress?.stage {
-        case "checking": return "Checking the files…"
         case "loading": return "Loading the model…"
         case "speaking": return "Speaking sentence \((progress?.done ?? 0) + 1) of \(progress?.total ?? 1)…"
         default: return "Waiting for the engine…"
         }
     }
 
-    /// The voice model comes with the first clip, and only once.
-    var download: (done: Double, size: Double, left: String)? {
-        guard let progress, progress.stage == "downloading", let size = progress.gb else { return nil }
-        let done = min(progress.doneGb ?? 0, size)
-        return (done, size, downloading.map { timeLeft(from: $0.from, to: done, of: size, in: Date().timeIntervalSince($0.since)) } ?? "")
-    }
-
-    private func watchDownload() {
-        guard let progress, progress.stage == "downloading" else { return downloading = nil }
-        if downloading == nil { downloading = (Date(), progress.doneGb ?? 0) }
-    }
-
     func cancel() async {
         stopPlaying()
+        #if os(macOS)
+        if let awaited {  // The clip has not begun.
+            self.awaited = nil
+            if awaited.ours { await stopModel(awaited.build) }
+            return
+        }
+        #endif
         guard let job else { return }
         await run { try await engine.cancel(job: job) }
     }
@@ -1166,6 +1224,8 @@ final class AppModel {
         tab = .teach
         #if os(iOS)
         showingMenu = false
+        #else
+        browsing = false
         #endif
     }
 
@@ -1251,7 +1311,142 @@ final class AppModel {
         selection = voice.id
         if creating { tab = .speak }  // Away from the page of a voice that is not made.
         creating = false
+        browsing = false
         note = nil
+    }
+
+    // MARK: Models
+
+    func openModels(_ id: String? = nil) {
+        stopRecording()
+        browsing = true
+        listing = id
+        note = nil
+    }
+
+    private func take(_ new: Catalogue) {
+        #if DEBUG
+        if staged { return }
+        #endif
+        for old in catalogue?.builds ?? [] where old.busy && new.build(old.id)?.newest == true { arrived.insert(old.id) }
+        let coming = new.builds.first { $0.state == "downloading" }
+        if coming?.id != pace?.build { pace = coming.map { ($0.id, Date(), $0.done) } }
+        catalogue = new
+    }
+
+    /// Looks for a newer list, as the page opens.
+    func refreshModels() async {
+        await run {
+            try await engine.start()
+            take(try await engine.catalogue(fresh: true))
+        }
+    }
+
+    /// Follows the downloads while the page is open. One can be started or end elsewhere.
+    func watchModels() async {
+        while !Task.isCancelled, catalogue?.busy == true {
+            try? await Task.sleep(for: .seconds(1))
+            if let now = try? await engine.catalogue() { take(now) }
+        }
+    }
+
+    /// Whether there is a network to get models from.
+    func watchNetwork() async {
+        let monitor = NWPathMonitor()
+        let states = AsyncStream<Bool> { next in
+            monitor.pathUpdateHandler = { next.yield($0.status == .satisfied) }
+            next.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: .main)
+        }
+        for await now in states { online = now }
+    }
+
+    func getModel(_ id: String) async {
+        freed = nil
+        await run { take(try await engine.getModel(id)) }
+    }
+
+    func stopModel(_ id: String) async { await run { take(try await engine.stopModel(id)) } }
+
+    /// "about 4 minutes left", for the download under way.
+    func left(of build: Build) -> String {
+        guard let pace, pace.build == build.id else { return "" }
+        return timeLeft(from: pace.from, to: build.done, of: build.bytes, in: Date().timeIntervalSince(pace.since))
+    }
+
+    func removeModel(_ id: String) async {
+        await run {
+            let gone = try await engine.removeModel(id)
+            freed = gone.freed
+            try await reloadModels()
+            if let problem = gone.error { throw EngineError(problem) }
+        }
+    }
+
+    func beginCleanUp() {
+        leftovers = [:]
+        cleaning = catalogue?.unneeded(voices)
+    }
+
+    /// Removes what is ticked, one by one. What cannot be removed stays in the list, with the reason.
+    func cleanUp() async {
+        guard let ticked = cleaning, !removing else { return }
+        removing = true
+        defer { removing = false }
+        leftovers = [:]
+        var total = 0.0
+        for row in catalogue?.downloads ?? [] where ticked.contains(row.id) {
+            do {
+                let gone = try await engine.removeModel(row.model, kind: row.kind)
+                total += gone.freed
+                if let problem = gone.error { leftovers[row.model] = problem }
+            } catch {
+                leftovers[row.model] = error.localizedDescription
+            }
+        }
+        freed = total
+        await run { try await reloadModels() }
+        cleaning = leftovers.isEmpty ? nil : catalogue?.left(of: ticked) { leftovers[$0] != nil }
+    }
+
+    /// After a removal: a voice may speak with another model now.
+    private func reloadModels() async throws {
+        voices = try await engine.voices()
+        learn(try await engine.models())
+        take(try await engine.catalogue())
+        speechModel = try await engine.speechModel()
+    }
+
+    /// Says a test sentence with a model, for the voice on the page, without choosing it.
+    func hear(_ build: Build, of listing: Listing) {
+        let wishes = [heardIn, voice?.language ?? "en", "en"] + listing.languages.sorted()
+        guard let code = wishes.first(where: { listing.languages.contains($0) && Lines.test[$0] != nil }),
+              let clip = make(Lines.test[code] ?? "", in: code, with: build.id)
+        else { return }
+        tried = (build.id, clip)
+    }
+
+    /// The model a clip needs, if it is not here: speaking on the Mac gets it, and the clip waits.
+    private func bring(_ other: String?, for id: String) async throws {
+        take(try await engine.catalogue())
+        guard let catalogue, let voice = voices.first(where: { $0.id == id }),
+              let build = other.map(catalogue.build) ?? catalogue.speaker(for: voice), !build.installed
+        else { return }
+        awaited = (build.id, !build.busy)
+        defer { awaited = nil }
+        if !build.busy { take(try await engine.getModel(build.id)) }
+        while awaited != nil, let now = self.catalogue?.build(build.id), !now.installed {
+            guard now.busy else { throw EngineError(now.error ?? "The download was stopped.") }
+            try await Task.sleep(for: .seconds(1))
+            take(try await engine.catalogue())
+        }
+        if awaited == nil { throw CancellationError() }
+    }
+
+    /// The download that a clip waits for.
+    var download: (done: Double, size: Double, left: String)? {
+        guard let awaited, let build = catalogue?.build(awaited.build), build.state == "downloading" else { return nil }
+        return (build.done / 1e9, build.bytes / 1e9, left(of: build))
     }
 
     func showSettings() async {
