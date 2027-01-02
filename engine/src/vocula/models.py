@@ -1,9 +1,8 @@
-"""The models Vocula can speak with. Adding one means adding a Spec to SPECS."""
+"""The code that runs models. What there is to run is in the registry; see registry.py."""
 
 import gc
 import re
 import threading
-import time
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -11,21 +10,12 @@ from pathlib import Path
 
 import numpy as np
 
+from .downloads import Part, fetch, folder
 from .refcache import cache_reference_encoding
 from .voices import VoiceError
 
 MAX_CHUNK_CHARS = 220
 PAUSE_SECONDS = 0.25
-STALE_SECONDS = 600
-
-# The model that turns speech into text for the languages Apple cannot recognise on this Mac.
-STT_REPO = "mlx-community/whisper-large-v3-turbo-asr-fp16"
-STT_GB = 1.6
-
-VOXCPM2_CODES = tuple(
-    "ar da de el en es fi fr he hi id it ja km ko lo ms my nl no pl pt ru sv sw th tl tr vi zh".split()
-)
-QWEN_CODES = tuple("de en es fr it ja ko pt ru zh".split())
 
 
 def _voxcpm2(text: str, ref: str, transcript: str | None, style: str) -> dict:
@@ -48,35 +38,46 @@ def _audio_only(text: str, ref: str, transcript: str | None, style: str) -> dict
 
 
 @dataclass(frozen=True)
-class Spec:
-    id: str
-    label: str
-    repo: str
-    download_gb: float
-    languages: str
-    codes: tuple[str, ...]
-    build: Callable[[str, str, str | None, str], dict]
-    tested: bool = False
+class Adapter:
+    """How to run a family of models. The registry can only name one that is here."""
+
+    kind: str = "voice"
+    build: Callable[[str, str, str | None, str], dict] | None = None
     styles: bool = False
     needs_transcript: bool = False
 
 
-SPECS = {
-    spec.id: spec
-    for spec in [
-        Spec("voxcpm2-8bit", "VoxCPM2 8-bit", "mlx-community/VoxCPM2-8bit", 3.2,
-             "30 languages incl. Vietnamese", VOXCPM2_CODES, _voxcpm2, tested=True, styles=True),
-        Spec("voxcpm2-4bit", "VoxCPM2 4-bit", "mlx-community/VoxCPM2-4bit", 2.3,
-             "30 languages incl. Vietnamese", VOXCPM2_CODES, _voxcpm2, styles=True),
-        Spec("voxcpm2-bf16", "VoxCPM2 full", "mlx-community/VoxCPM2-bf16", 5.0,
-             "30 languages incl. Vietnamese", VOXCPM2_CODES, _voxcpm2, styles=True),
-        Spec("qwen3-tts", "Qwen3-TTS 0.6B", "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16", 2.4,
-             "10 languages, no Vietnamese", QWEN_CODES, _with_transcript, needs_transcript=True),
-        Spec("chatterbox", "Chatterbox", "mlx-community/Chatterbox-TTS-fp16", 2.6,
-             "English", ("en",), _audio_only),
-    ]
+ADAPTERS = {
+    "voxcpm2": Adapter(build=_voxcpm2, styles=True),
+    "qwen3-tts": Adapter(build=_with_transcript, needs_transcript=True),
+    "chatterbox": Adapter(build=_audio_only),
+    "whisper": Adapter(kind="listening"),
 }
 DEFAULT_MODEL = "voxcpm2-8bit"
+# Turns speech into text for the languages Apple cannot recognise on this Mac.
+STT_MODEL = "whisper-large-v3-turbo"
+
+
+@dataclass(frozen=True)
+class Spec:
+    """A build of a model that this engine can run, as the registry describes it."""
+
+    id: str
+    label: str
+    codes: tuple[str, ...]
+    parts: tuple[Part, ...]
+    adapter: Adapter
+    tested: bool
+    offered: bool
+
+    @property
+    def download_gb(self) -> float:
+        return round(sum(part.size for part in self.parts) / 1e9, 1)
+
+    def folder(self) -> Path | None:
+        """Where the model is, or None before all of it is here. A library finds the other parts by their names."""
+        folders = [folder(part) for part in self.parts]
+        return folders[0] if all(folders) else None
 
 
 def _pieces(sentence: str, limit: int) -> list[str]:
@@ -120,29 +121,6 @@ class Cancelled(Exception):
     pass
 
 
-def stt_downloaded() -> bool:
-    from huggingface_hub import snapshot_download
-
-    try:
-        folder = snapshot_download(STT_REPO, local_files_only=True)
-    except Exception:
-        return False
-    # The weights appear only once complete, unlike the folder around them.
-    return (Path(folder) / "model.safetensors").exists()
-
-
-def drop_stale_partials(repo: str) -> None:
-    """Delete half-downloaded files that nothing is writing. The library never resumes them after a restart."""
-    from huggingface_hub.constants import HF_HUB_CACHE
-
-    for partial in Path(HF_HUB_CACHE, f"models--{repo.replace('/', '--')}", "blobs").glob("*.incomplete"):
-        try:
-            if time.time() - partial.stat().st_mtime > STALE_SECONDS:
-                partial.unlink()
-        except OSError:
-            pass  # Someone else finished or removed it.
-
-
 class Engine:
     """Holds at most one speech model and one speech-to-text model. Every call must come from the same thread (MLX requirement)."""
 
@@ -174,61 +152,45 @@ class Engine:
     def _load(self, spec: Spec):
         if self.loaded == spec.id:
             return self._model
-        from huggingface_hub import snapshot_download
         from mlx_audio.tts.utils import load
 
         self._model, self._references, self.loaded = None, None, None  # Only one speech model; speech-to-text may stay.
         gc.collect()
         self.progress = {"stage": "loading", "model": spec.id}
-        try:
-            # Offline first: once downloaded, nothing about a generation leaves the Mac.
-            model = load(snapshot_download(spec.repo, local_files_only=True))
-        except Exception:
-            model = load(self._download(spec))
-        if spec.build is _voxcpm2:
+        if not spec.folder():
+            self._download(spec)
+        model = load(str(spec.folder()))
+        if spec.adapter.build is _voxcpm2:
             self._references = cache_reference_encoding(model)
         self._model, self.loaded = model, spec.id
         return model
 
-    def _download(self, spec: Spec) -> str:
+    def _download(self, spec: Spec) -> None:
         """Fetch a model, keeping `progress` up to date. Files that finished are not fetched again."""
-        from huggingface_hub import snapshot_download
-        from huggingface_hub.utils import tqdm
 
-        drop_stale_partials(spec.repo)
-
-        progress = self.progress = {"stage": "downloading", "model": spec.id, "gb": spec.download_gb}
-
-        class Meter(tqdm):
-            """Counts the bytes written, which the library reports on one of its progress bars."""
-
-            def __init__(self, *args, **kwargs):
-                self.written = kwargs.get("initial", 0)
-                self.counts_bytes = str(kwargs.get("desc", "")).startswith("Reconstructing")
-                super().__init__(*args, **kwargs)
-
-            def update(self, n=1):
-                if self.counts_bytes:
-                    self.written += n or 0
-                    progress["done_gb"] = round(self.written / 1e9, 2)
-                return super().update(n)
+        def report(stage: str, done: int) -> None:
+            self.progress = {
+                "stage": stage, "model": spec.id, "gb": spec.download_gb, "done_gb": round(done / 1e9, 2)
+            }
 
         try:
-            return snapshot_download(spec.repo, tqdm_class=Meter)
+            fetch(spec.parts, report)
+        except VoiceError:
+            raise
         except Exception as error:
             traceback.print_exc()
             raise VoiceError(
                 f"Could not download {spec.label}. Check the internet connection and try again."
             ) from error
+        self.progress = {"stage": "loading", "model": spec.id}
 
-    def transcribe(self, samples: np.ndarray, language: str | None, allowed: tuple[str, ...]):
+    def transcribe(self, samples: np.ndarray, language: str | None, allowed: tuple[str, ...], spec: Spec):
         """Return (text, language) for 16 kHz mono speech. Never downloads."""
-        from huggingface_hub import snapshot_download
         from mlx_audio.stt.models.whisper.audio import N_FRAMES, log_mel_spectrogram, pad_or_trim
         from mlx_audio.stt.utils import load
 
         if self._stt is None:
-            self._stt = load(snapshot_download(STT_REPO, local_files_only=True))
+            self._stt = load(str(spec.folder()))
         if language is None:
             mel = log_mel_spectrogram(samples, n_mels=self._stt.dims.n_mels)
             _, probs = self._stt.detect_language(pad_or_trim(mel, N_FRAMES, axis=-2))
@@ -260,7 +222,7 @@ class Engine:
             if self.cancel.is_set() or (stop and stop.is_set()):
                 raise Cancelled("Cancelled.")
             self.progress = {"stage": "speaking", "done": number - 1, "total": len(chunks)}
-            results = list(model.generate(**spec.build(chunk, ref, transcript, style)))
+            results = list(model.generate(**spec.adapter.build(chunk, ref, transcript, style)))
             rate = results[0].sample_rate
             audio = np.concatenate([np.array(r.audio, dtype=np.float32).ravel() for r in results])
             if pieces:

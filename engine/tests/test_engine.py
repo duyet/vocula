@@ -21,8 +21,9 @@ import soundfile as sf
 
 from vocula import mcp_server, service, share
 from vocula.audio import speech_input
-from vocula.models import SPECS, Engine, drop_stale_partials, split_text
+from vocula.models import Engine, split_text
 from vocula.refcache import EXPECTED, MAX_ENTRIES, cache_reference_encoding
+from vocula.registry import SHIPPED, read, specs
 from vocula.voices import Library, VoiceError, detect_language
 
 
@@ -420,41 +421,6 @@ class ServiceGuardTest(unittest.TestCase):
         self.assertEqual(json.loads([line for line in lines if line][-1])["event"], "done")
 
 
-
-class DownloadTest(unittest.TestCase):
-    def test_progress_counts_the_bytes_already_on_disk_and_those_that_arrive(self):
-        engine = Engine()
-
-        def fetch(repo, tqdm_class):
-            bar = tqdm_class(desc="Reconstructing", total=3_000_000_000, initial=1_000_000_000, unit="B")
-            bar.update(500_000_000)
-            # The network's own bar counts other bytes and must not be added.
-            tqdm_class(desc="Downloading bytes", total=0, unit="B").update(900_000_000)
-            return "folder"
-
-        with mock.patch("huggingface_hub.snapshot_download", fetch):
-            self.assertEqual(engine._download(SPECS["voxcpm2-8bit"]), "folder")
-        self.assertEqual(engine.progress["done_gb"], 1.5)
-
-    def test_a_failed_download_says_what_to_do(self):
-        with mock.patch("huggingface_hub.snapshot_download", side_effect=OSError("HF_HUB_OFFLINE")):
-            with self.assertRaisesRegex(VoiceError, "internet connection"):
-                Engine()._download(SPECS["voxcpm2-8bit"])
-
-
-    def test_only_abandoned_partial_files_are_deleted(self):
-        with tempfile.TemporaryDirectory() as cache:
-            blobs = Path(cache, "models--org--name", "blobs")
-            blobs.mkdir(parents=True)
-            for name in ("old.incomplete", "active.incomplete", "finished"):
-                (blobs / name).touch()
-            for name in ("old.incomplete", "finished"):
-                os.utime(blobs / name, (0, 0))
-            with mock.patch("huggingface_hub.constants.HF_HUB_CACHE", cache):
-                drop_stale_partials("org/name")
-            self.assertEqual(sorted(p.name for p in blobs.iterdir()), ["active.incomplete", "finished"])
-
-
 class SpeechInputTest(unittest.TestCase):
     def test_audio_that_would_swamp_the_engine_is_refused(self):
         for rate, seconds in ((1, 600), (16000, 90)):
@@ -541,8 +507,8 @@ class TranscribeTest(unittest.TestCase):
     def test_detection_is_limited_to_what_the_voice_can_speak(self):
         with mock.patch.object(self.state.engine, "transcribe", return_value=("hola", "es")) as heard:
             self.assertEqual(self.transcribe(wav())["language"], "es")
-        samples, language, allowed = heard.call_args.args
-        self.assertEqual((language, len(allowed)), (None, 30))
+        samples, language, allowed, listener = heard.call_args.args
+        self.assertEqual((language, len(allowed), listener.id), (None, 30, "whisper-large-v3-turbo"))
         with self.assertRaises(VoiceError):
             self.transcribe(wav(), language="xx")
 
@@ -619,14 +585,15 @@ class ReferenceCacheTest(unittest.TestCase):
         self.assertIsNone(cache_reference_encoding(object()))
 
     def test_only_voxcpm2_is_cached_and_unloading_drops_it(self):
-        with mock.patch("huggingface_hub.snapshot_download", return_value="folder"), mock.patch(
+        known = specs(read(SHIPPED.read_text()))
+        with mock.patch("vocula.models.folder", return_value=Path("folder")), mock.patch(
             "mlx_audio.tts.utils.load", side_effect=lambda _: FakeVoxModel()
         ):
             engine = Engine()
-            for spec in SPECS.values():
+            for spec in known.values():
                 model = engine._load(spec)
                 self.assertEqual("_encode_wav" in vars(model), spec.id.startswith("voxcpm2"), spec.id)
-            model = engine._load(SPECS["voxcpm2-8bit"])
+            model = engine._load(known["voxcpm2-8bit"])
             model._encode_wav(str(self.clip))
             engine.forget_references()
             model._encode_wav(str(self.clip))

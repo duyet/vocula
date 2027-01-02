@@ -1,6 +1,6 @@
 # Voice models in Vocula 0.2.0
 
-What the person sees and does. Pictures: [mockups.html](mockups.html). Data: [registry.json](registry.json) and [registry.schema.json](registry.schema.json). Order of work: [build-plan.md](build-plan.md).
+What the person sees and does. Pictures: [mockups.html](mockups.html). Data: [v1.json](../../../registry/v1.json) and [v1.schema.json](../../../registry/v1.schema.json). Order of work: [build-plan.md](build-plan.md).
 
 Three rules hold everywhere:
 

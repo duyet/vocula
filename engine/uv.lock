@@ -1220,16 +1220,20 @@ name = "vocula-engine"
 version = "0.1.5"
 source = { editable = "." }
 dependencies = [
+    { name = "jsonschema" },
     { name = "mcp" },
     { name = "mlx-audio", extra = ["tts"] },
     { name = "numpy" },
     { name = "soundfile" },
+    { name = "truststore" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "jsonschema" },
     { name = "mcp", specifier = ">=1.10,<2" },
     { name = "mlx-audio", extras = ["tts"], specifier = "==0.6.13" },
     { name = "numpy" },
     { name = "soundfile" },
+    { name = "truststore" },
 ]

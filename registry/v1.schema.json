@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/duyet/vocula/main/registry/v1.schema.json",
   "title": "Vocula model registry, version 1",
-  "description": "What the apps know about voice models. It only describes. Code that runs a model, default choices and settings live in the apps. New fields may be added at any time and older apps ignore them; a change that would break an older app gets a new file, v2.json.",
+  "description": "What the apps know about voice models. It only describes. Code that runs a model, default choices and settings live in the apps. New fields and new names in a list of choices may be added at any time: an older app ignores the first and leaves out what has the second. A change that would break an older app gets a new file, v2.json.",
   "type": "object",
   "required": ["schema", "serial", "updated", "app", "methods", "models"],
   "properties": {
@@ -58,7 +58,7 @@
         "summary": { "$ref": "#/$defs/text" },
         "good_for": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/text" } },
         "not_good_for": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/text" } },
-        "languages": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/language" } },
+        "languages": { "type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": { "$ref": "#/$defs/language" } },
         "licence": {
           "type": "object",
           "required": ["id", "commercial", "source"],
@@ -75,8 +75,8 @@
           "required": ["takes", "checked"],
           "properties": {
             "takes": { "enum": ["words", "none"], "description": "Information only. The engine's own code decides what a model is sent." },
-            "sounds": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Sounds its makers document, such as sigh. The words the model is sent are in the engine's code." },
-            "checked": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "Styles that passed the style check. Empty means nobody has checked." }
+            "sounds": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/id" }, "description": "Sounds its makers document, such as sigh. The words the model is sent are in the engine's code." },
+            "checked": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/id" }, "description": "Styles that passed the style check. Empty means nobody has checked." }
           }
         },
         "needs_words": { "type": "boolean", "description": "It can only copy recordings whose words are written down." },
@@ -95,7 +95,7 @@
             }
           ]
         },
-        "reported": { "type": "array", "items": { "$ref": "#/$defs/reported" } },
+        "reported": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/reported" } },
         "builds": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/build" } }
       },
       "if": { "properties": { "status": { "const": "withdrawn" } } },
@@ -129,7 +129,7 @@
             }
           ]
         },
-        "measured": { "type": "array", "items": { "$ref": "#/$defs/measurement" } }
+        "measured": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/measurement" } }
       }
     },
     "part": {
@@ -148,7 +148,7 @@
             "type": "object",
             "required": ["path", "bytes", "sha256"],
             "properties": {
-              "path": { "type": "string", "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/){0,3}(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(safetensors|json|txt|model)|[A-Za-z0-9_][A-Za-z0-9_-]*\\.mlmodelc/(?:[A-Za-z0-9_][A-Za-z0-9_-]*/){0,2}[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(mil|bin|json))$", "description": "Data only: never Python, pickle or a path that leaves its folder. A .bin is allowed only inside a Core ML model, which the system reads." },
+              "path": { "type": "string", "maxLength": 200, "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/){0,3}(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(safetensors|json|txt|model)|[A-Za-z0-9_][A-Za-z0-9_-]*\\.mlmodelc/(?:[A-Za-z0-9_][A-Za-z0-9_-]*/){0,2}[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(mil|bin|json))$", "description": "Data only: never Python, pickle or a path that leaves its folder. A .bin is allowed only inside a Core ML model, which the system reads." },
               "bytes": { "type": "integer", "minimum": 1, "maximum": 20000000000 },
               "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
             }

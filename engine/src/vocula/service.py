@@ -10,16 +10,17 @@ import tempfile
 import threading
 import time
 import traceback
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import soundfile as sf
 
-from . import __version__, audio
-from .models import DEFAULT_MODEL, SPECS, STT_GB, STT_REPO, Cancelled, Engine, Spec, stt_downloaded
+from . import __version__, audio, downloads
+from .models import DEFAULT_MODEL, STT_MODEL, Cancelled, Engine, Spec
 from .paths import HOST, PORT, data_dir, token
+from .registry import Registry
 from .share import QuickServer, Sharing
 from .voices import Library, VoiceError, detect_language
 
@@ -34,6 +35,7 @@ HEARTBEAT_SECONDS = 15
 class State:
     def __init__(self):
         self.library = Library()
+        self.registry = Registry()
         self.engine = Engine()
         # One worker: MLX streams belong to a thread, and two generations would not fit in memory.
         self.worker = ThreadPoolExecutor(max_workers=1)
@@ -46,29 +48,40 @@ class State:
         self.stt_download: threading.Thread | None = None
         self.stt_error: str | None = None
 
+    @property
+    def models(self) -> dict[str, Spec]:
+        """The models a voice can have. One that is withdrawn stays for a person who already has it."""
+        return {
+            spec.id: spec
+            for spec in self.registry.specs.values()
+            if spec.adapter.kind == "voice" and (spec.offered or spec.folder())
+        }
+
     def stt_status(self) -> dict:
+        spec = self.registry.specs[STT_MODEL]
         if self.stt_download and self.stt_download.is_alive():
             state = "downloading"
-        elif stt_downloaded():
+        elif spec.folder():
             state = "ready"
         else:
             state = "failed" if self.stt_error else "missing"
-        return {"state": state, "gb": STT_GB, "error": self.stt_error if state == "failed" else None}
+        return {"state": state, "gb": spec.download_gb, "error": self.stt_error if state == "failed" else None}
 
     def download_stt(self) -> dict:
         """Fetch the speech-to-text model. Only ever started by a person pressing the button."""
+        spec = self.registry.specs[STT_MODEL]
 
         def fetch():
-            from huggingface_hub import snapshot_download
-
             try:
-                snapshot_download(STT_REPO)
+                downloads.fetch(spec.parts)
+            except VoiceError as error:
+                self.stt_error = str(error)
             except Exception as error:
                 traceback.print_exc()
                 self.stt_error = f"The download failed: {type(error).__name__}."
 
         with self.lock:
-            if not (self.stt_download and self.stt_download.is_alive()) and not stt_downloaded():
+            if not (self.stt_download and self.stt_download.is_alive()) and not spec.folder():
                 self.stt_error = None
                 self.stt_download = threading.Thread(target=fetch, daemon=True)
                 self.stt_download.start()
@@ -76,19 +89,25 @@ class State:
 
     def model_of(self, voice: dict) -> tuple[Spec, str | None]:
         """The model that speaks for a voice, and what to say if it is not the one chosen for it."""
-        chosen = voice["model"] or DEFAULT_MODEL
-        if chosen in SPECS:
-            return SPECS[chosen], None
-        spec = SPECS[DEFAULT_MODEL]
+        spec = self.models.get(voice["model"] or DEFAULT_MODEL)
+        if spec:
+            return spec, None
+        spec = self.named_model(DEFAULT_MODEL)
         return spec, f"The model chosen for {voice['name']} is not available any more, so {spec.label} is used."
 
     def named_model(self, name) -> Spec:
-        if name not in SPECS:
-            raise VoiceError(f"Unknown model. Choose one of: {', '.join(SPECS)}.")
-        return SPECS[name]
+        models = self.models
+        if name not in models:
+            raise VoiceError(f"Unknown model. Choose one of: {', '.join(models)}.")
+        return models[name]
 
     def set_model(self, voice_id: str, name: str) -> dict:
         return self.library.set_model(voice_id, self.named_model(name).id)
+
+    def _write_down(self, samples, language: str, spec: Spec) -> Future:
+        """Queue speech-to-text, in `language` or any that `spec` speaks."""
+        listener = self.registry.specs[STT_MODEL]
+        return self.worker.submit(self.engine.transcribe, samples, language or None, spec.codes, listener)
 
     def transcribe(self, wav: bytes, language: str, model: str) -> dict:
         spec = self.named_model(model or DEFAULT_MODEL)
@@ -107,7 +126,7 @@ class State:
             if self.busy:
                 return {"text": "", "language": None, "busy": True}
             # Queued under the lock, so speech asked for meanwhile lines up behind it.
-            task = self.worker.submit(self.engine.transcribe, samples, language or None, spec.codes)
+            task = self._write_down(samples, language, spec)
         text, language = task.result()
         with self.lock:
             self.last_used = time.monotonic()
@@ -121,8 +140,7 @@ class State:
 
         def words(samples, rate):
             samples = audio.to_speech_rate(samples, rate)
-            task = self.worker.submit(self.engine.transcribe, samples, language or None, spec.codes)
-            return task.result()
+            return self._write_down(samples, language, spec).result()
 
         writes = self.stt_status()["state"] == "ready"
         added, left_out = self.library.add_upload(voice_id, wav, language, name, words if writes else None)
@@ -164,7 +182,7 @@ class State:
         named = str(body.get("model") or "")
         spec, note = (self.named_model(named), None) if named else self.model_of(voice)
         style = str(body.get("style") or "").strip()
-        if style and not spec.styles:
+        if style and not spec.adapter.styles:
             raise VoiceError(f"{spec.label} does not support style direction.")
         target = self._target(body.get("out_path"), bool(body.get("overwrite")))
         on_chunk = None
@@ -182,7 +200,7 @@ class State:
             with tempfile.TemporaryDirectory(prefix="reference-", dir=data_dir()) as scratch:
                 language = str(body.get("language") or "") or detect_language(text)
                 ref, transcript = self.library.reference(voice["id"], language, Path(scratch))
-                if spec.needs_transcript and not transcript:
+                if spec.adapter.needs_transcript and not transcript:
                     raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
                 return self.engine.speak(spec, text, str(ref), transcript, style, on_chunk, stop)
 
@@ -240,15 +258,15 @@ def models_view(state: State) -> list[dict]:
         {
             "id": s.id,
             "label": s.label,
-            "languages": s.languages,
+            "languages": ", ".join(s.codes),
             "codes": list(s.codes),
             "download_gb": s.download_gb,
             "tested": s.tested,
-            "styles": s.styles,
+            "styles": s.adapter.styles,
             "default": s.id == DEFAULT_MODEL,
             "loaded": s.id == state.engine.loaded,
         }
-        for s in SPECS.values()
+        for s in state.models.values()
     ]
 
 
@@ -470,15 +488,18 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
 
 
 def main() -> None:
+    downloads.keep_libraries_offline()
     state = State()
     try:
         server = QuickServer((HOST, PORT), make_handler(state, token(), PORT))
     except OSError:
         return  # Another Vocula service already owns the port.
     remove_leftover_references()
+    downloads.drop_partials()
     # Streamed sentences are only needed while they play.
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()
+    threading.Thread(target=state.registry.keep_fresh, daemon=True).start()
     try:
         state.sharing.resume()
     except Exception:  # iPhone access must never stop the Mac app from working.

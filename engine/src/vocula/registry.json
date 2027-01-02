@@ -1,0 +1,383 @@
+{
+  "$schema": "./v1.schema.json",
+  "schema": 1,
+  "serial": 1,
+  "updated": "2027-01-02",
+  "app": {
+    "mac": {
+      "version": "0.1.4"
+    }
+  },
+  "methods": {
+    "likeness-1": {
+      "what": "How close the cloned voice is to the real speaker. WeSpeaker ResNet34-LM, cosine, against held-out recordings.",
+      "page": "docs/reference-length.md",
+      "same_person": [0.65, 0.86],
+      "other_people": [0.06, 0.15]
+    },
+    "speed-1": {
+      "what": "Seconds of work for one second of speech, once the model is loaded.",
+      "page": "README.md#speed"
+    }
+  },
+  "models": [
+    {
+      "id": "voxcpm2",
+      "kind": "voice",
+      "name": "VoxCPM2",
+      "maker": "OpenBMB",
+      "released": "2026-04-03",
+      "status": "offered",
+      "summary": "Speaks Vietnamese, English and 28 more languages, and can follow a style.",
+      "good_for": [
+        "Vietnamese and English",
+        "Styles, such as calm or whispering"
+      ],
+      "not_good_for": [
+        "Macs with less than 16 GB of memory",
+        "Live conversation: on an M2 it is slower than speech",
+        "Sounding most like you while a style is on"
+      ],
+      "languages": ["ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "id", "it", "ja", "km", "ko", "lo", "ms", "my", "nl", "no", "pl", "pt", "ru", "sv", "sw", "th", "tl", "tr", "vi", "zh"],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "source": "openbmb/VoxCPM2"
+      },
+      "styles": {
+        "takes": "words",
+        "sounds": ["sigh", "laugh"],
+        "checked": []
+      },
+      "needs_words": false,
+      "popularity": {
+        "downloads": 1608479,
+        "days": 30,
+        "of": "openbmb/VoxCPM2",
+        "seen": "2027-01-02"
+      },
+      "reported": [
+        {
+          "metric": "likeness",
+          "scale": "WavLM similarity, 100 is the same voice",
+          "language": "en",
+          "value": 72.7,
+          "by": "Open TTS Leaderboard",
+          "who": "others",
+          "seen": "2027-01-02"
+        },
+        {
+          "metric": "word_errors",
+          "scale": "Wrong words in 100",
+          "language": "en",
+          "value": 2.65,
+          "by": "Open TTS Leaderboard",
+          "who": "others",
+          "seen": "2027-01-02"
+        }
+      ],
+      "builds": [
+        {
+          "id": "voxcpm2-8bit",
+          "label": "8-bit",
+          "precision": "8-bit",
+          "adapter": "voxcpm2",
+          "needs_vocula": "0.1.5",
+          "runtime": "mlx",
+          "devices": ["mac"],
+          "parts": [
+            {
+              "repo": "mlx-community/VoxCPM2-8bit",
+              "revision": "d52725898a0675703f7f9ddc5a4d1a3cdbb99032",
+              "files": [
+                {"path": "config.json", "bytes": 5332, "sha256": "005406ee534a26bc1821055f8c38ffa46fa6c3d3362bd04af5673a44689d92b8"},
+                {"path": "model.safetensors", "bytes": 3221772935, "sha256": "c07c59aca742fe8f53384a3da4d8a3b3fd98ddc77066dd4bd35b51e08c34a72f"},
+                {"path": "special_tokens_map.json", "bytes": 1632, "sha256": "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76"},
+                {"path": "tokenizer.json", "bytes": 3676772, "sha256": "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20"},
+                {"path": "tokenizer_config.json", "bytes": 4952, "sha256": "466575c55f0cf49530666c2e46ed14f26237dbd227ba7f4bb3bbec93df90edfc"}
+              ]
+            }
+          ],
+          "memory_gb": {
+            "mac": 16,
+            "from": "README.md#requirements"
+          },
+          "measured": [
+            {
+              "metric": "likeness",
+              "method": "likeness-1",
+              "language": "en",
+              "value": 0.76,
+              "worst": 0.69,
+              "speakers": 4,
+              "clips": 8,
+              "device": "Apple M2, 16 GB",
+              "vocula": "0.1.1",
+              "date": "2027-01-02"
+            },
+            {
+              "metric": "word_errors",
+              "method": "likeness-1",
+              "language": "en",
+              "value": 0,
+              "speakers": 4,
+              "clips": 8,
+              "device": "Apple M2, 16 GB",
+              "vocula": "0.1.1",
+              "date": "2027-01-02"
+            },
+            {
+              "metric": "speed",
+              "method": "speed-1",
+              "language": "en",
+              "from": 1.5,
+              "to": 2,
+              "about": true,
+              "device": "Apple M2, 16 GB",
+              "vocula": "0.1.1",
+              "date": "2027-01-02"
+            }
+          ]
+        },
+        {
+          "id": "voxcpm2-4bit",
+          "label": "4-bit",
+          "precision": "4-bit",
+          "adapter": "voxcpm2",
+          "needs_vocula": "0.1.5",
+          "runtime": "mlx",
+          "devices": ["mac"],
+          "parts": [
+            {
+              "repo": "mlx-community/VoxCPM2-4bit",
+              "revision": "dc9e5c187858da5f4a13dc4c247e297339216381",
+              "files": [
+                {"path": "config.json", "bytes": 5332, "sha256": "91bff6db1be27bc0f4f2a287cca7a8fbb8b1d7a0b026a5dc4a71bc5f2f1ddcfb"},
+                {"path": "model.safetensors", "bytes": 2297215329, "sha256": "25bddc99a7cc6d28214f12dd676ed0afa9b0a805d6477f85c275bb113cb8acee"},
+                {"path": "special_tokens_map.json", "bytes": 1632, "sha256": "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76"},
+                {"path": "tokenizer.json", "bytes": 3676772, "sha256": "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20"},
+                {"path": "tokenizer_config.json", "bytes": 4952, "sha256": "466575c55f0cf49530666c2e46ed14f26237dbd227ba7f4bb3bbec93df90edfc"}
+              ]
+            }
+          ],
+          "memory_gb": null,
+          "measured": []
+        },
+        {
+          "id": "voxcpm2-bf16",
+          "label": "Full",
+          "precision": "16-bit",
+          "adapter": "voxcpm2",
+          "needs_vocula": "0.1.5",
+          "runtime": "mlx",
+          "devices": ["mac"],
+          "parts": [
+            {
+              "repo": "mlx-community/VoxCPM2-bf16",
+              "revision": "a7fb80d9056983135a54ca3f71fcc5a637ccddf5",
+              "files": [
+                {"path": "config.json", "bytes": 5210, "sha256": "cf9f7d2b880e63720b6d886319b0d6ab14182bcf2939915fdf3aad12d60bc071"},
+                {"path": "model-00001.safetensors", "bytes": 4286190791, "sha256": "676b05649d915e63f2291a0b091bd72250785b2448fe14ec81f3566cf5f47950"},
+                {"path": "model-00002.safetensors", "bytes": 669068875, "sha256": "adddb9b85026763751beb20ba050aa46ef19b6b55cf6cb6a8c44ac8b06ec5cff"},
+                {"path": "model.safetensors.index.json", "bytes": 67424, "sha256": "e5c9dbe10f771ec0bc6ee244531475615547c1129b3adf6b51fd00b1466ee75a"},
+                {"path": "special_tokens_map.json", "bytes": 1632, "sha256": "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76"},
+                {"path": "tokenizer.json", "bytes": 3676772, "sha256": "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20"},
+                {"path": "tokenizer_config.json", "bytes": 4952, "sha256": "466575c55f0cf49530666c2e46ed14f26237dbd227ba7f4bb3bbec93df90edfc"}
+              ]
+            }
+          ],
+          "memory_gb": null,
+          "measured": []
+        }
+      ]
+    },
+    {
+      "id": "qwen3-tts",
+      "kind": "voice",
+      "name": "Qwen3-TTS 0.6B",
+      "maker": "Qwen",
+      "released": "2026-01-21",
+      "status": "offered",
+      "summary": "Ten languages, English among them. No Vietnamese.",
+      "good_for": [
+        "English and nine other languages"
+      ],
+      "not_good_for": [
+        "Vietnamese: it does not speak it",
+        "Styles: it takes none while it copies a voice",
+        "Recordings without words: it needs them written down",
+        "Others report that it sometimes does not stop at the end"
+      ],
+      "languages": ["de", "en", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh"],
+      "licence": {
+        "id": "Apache-2.0",
+        "commercial": "yes",
+        "source": "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+      },
+      "styles": {
+        "takes": "none",
+        "checked": []
+      },
+      "needs_words": true,
+      "popularity": {
+        "downloads": 1140273,
+        "days": 30,
+        "of": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+        "seen": "2027-01-02"
+      },
+      "builds": [
+        {
+          "id": "qwen3-tts",
+          "label": "Full",
+          "precision": "16-bit",
+          "adapter": "qwen3-tts",
+          "needs_vocula": "0.1.5",
+          "runtime": "mlx",
+          "devices": ["mac"],
+          "parts": [
+            {
+              "repo": "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-bf16",
+              "revision": "1eccf1cb2519b5a4e8a95b5f0544f3303568164f",
+              "files": [
+                {"path": "config.json", "bytes": 5317, "sha256": "ee1871ab778c89645f8806df736cb35958619c40276598a41aeaa014615656a4"},
+                {"path": "generation_config.json", "bytes": 245, "sha256": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa"},
+                {"path": "merges.txt", "bytes": 1671839, "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3"},
+                {"path": "model.safetensors", "bytes": 1829344448, "sha256": "d7c7ed3e3464e3e59de0f955b3755891fa8319ff061c3f0307fe2e1343bc122d"},
+                {"path": "model.safetensors.index.json", "bytes": 38573, "sha256": "e02433c97b2894586e8842af2b40381c5bb644bc1c6bf71a6a52a727efe92313"},
+                {"path": "preprocessor_config.json", "bytes": 127, "sha256": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119"},
+                {"path": "speech_tokenizer/config.json", "bytes": 2336, "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167"},
+                {"path": "speech_tokenizer/configuration.json", "bytes": 76, "sha256": "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd"},
+                {"path": "speech_tokenizer/model.safetensors", "bytes": 682293092, "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"},
+                {"path": "speech_tokenizer/preprocessor_config.json", "bytes": 234, "sha256": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb"},
+                {"path": "tokenizer_config.json", "bytes": 7344, "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670"},
+                {"path": "vocab.json", "bytes": 2776833, "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"}
+              ]
+            }
+          ],
+          "memory_gb": null,
+          "measured": []
+        }
+      ]
+    },
+    {
+      "id": "chatterbox",
+      "kind": "voice",
+      "name": "Chatterbox",
+      "maker": "Resemble AI",
+      "released": "2025-04-24",
+      "status": "offered",
+      "summary": "English only. Copies a voice from sound alone, without the words.",
+      "good_for": [
+        "English",
+        "Recordings without words"
+      ],
+      "not_good_for": [
+        "Any other language",
+        "Styles: Vocula cannot pass it one yet"
+      ],
+      "languages": ["en"],
+      "licence": {
+        "id": "MIT",
+        "commercial": "yes",
+        "source": "ResembleAI/chatterbox"
+      },
+      "styles": {
+        "takes": "none",
+        "checked": []
+      },
+      "needs_words": false,
+      "popularity": {
+        "downloads": 4673918,
+        "days": 30,
+        "of": "ResembleAI/chatterbox",
+        "seen": "2027-01-02"
+      },
+      "builds": [
+        {
+          "id": "chatterbox",
+          "label": "Full",
+          "precision": "16-bit",
+          "adapter": "chatterbox",
+          "needs_vocula": "0.1.5",
+          "runtime": "mlx",
+          "devices": ["mac"],
+          "parts": [
+            {
+              "repo": "mlx-community/Chatterbox-TTS-fp16",
+              "revision": "77c7c8f9307beb5dc6c03cebc7942c4de9d617c9",
+              "files": [
+                {"path": "config.json", "bytes": 52, "sha256": "7c7dcd1f85e6e04ac82acfe659f473a3427bb632681901a9193bd20a1484cf39"},
+                {"path": "model.safetensors", "bytes": 2696712404, "sha256": "d401ce0ab383eba69b7dfa78a83fa13e2ae6eadad86622454110336536d31d96"},
+                {"path": "tokenizer.json", "bytes": 25470, "sha256": "d71e3a44eabb1784df9a68e9f95b251ecbf1a7af6a9f50835856b2ca9d8c14a5"}
+              ]
+            },
+            {
+              "repo": "mlx-community/S3TokenizerV2",
+              "revision": "e0c9886f0e1c35ae85b1f27277416fb19fc72bec",
+              "files": [
+                {"path": "config.json", "bytes": 126, "sha256": "8591fcc0eaae8c2bbfc69cf9d439933ecdf2d58cb9be63d00ce88736c4f2aa9d"},
+                {"path": "model.safetensors", "bytes": 494868984, "sha256": "928726bc1f206a613d36b8f49e297eae9c5593a21bf9b92ddfe2c23f85eb92cc"}
+              ],
+              "licence": "Apache-2.0"
+            }
+          ],
+          "memory_gb": null,
+          "measured": []
+        }
+      ]
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "kind": "listening",
+      "name": "Speech model",
+      "maker": "OpenAI",
+      "released": "2024-10-01",
+      "status": "offered",
+      "summary": "Writes down what you say, for the languages Apple cannot recognise here.",
+      "good_for": [
+        "Live words in any language, and Auto"
+      ],
+      "not_good_for": [],
+      "languages": ["ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "id", "it", "ja", "km", "ko", "lo", "ms", "my", "nl", "no", "pl", "pt", "ru", "sv", "sw", "th", "tl", "tr", "vi", "zh"],
+      "licence": {
+        "id": "MIT",
+        "commercial": "yes",
+        "source": "openai/whisper-large-v3-turbo"
+      },
+      "popularity": null,
+      "builds": [
+        {
+          "id": "whisper-large-v3-turbo",
+          "label": "Full",
+          "precision": "16-bit",
+          "adapter": "whisper",
+          "needs_vocula": "0.1.5",
+          "runtime": "mlx",
+          "devices": ["mac"],
+          "parts": [
+            {
+              "repo": "mlx-community/whisper-large-v3-turbo-asr-fp16",
+              "revision": "624c19c9af5603fa73b83bce14d4aeea96156d18",
+              "files": [
+                {"path": "added_tokens.json", "bytes": 34648, "sha256": "3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0"},
+                {"path": "config.json", "bytes": 1301, "sha256": "47ef28115e4b7e08c604546cc98eb1ead8ff72152cfaeb5d7bcb7ef1640a5bdd"},
+                {"path": "generation_config.json", "bytes": 3772, "sha256": "cce11bfe3aaa6ae9e072ea2637caaec8795e68d9b67e655a5af16ee509681a4c"},
+                {"path": "merges.txt", "bytes": 493869, "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"},
+                {"path": "model.safetensors", "bytes": 1613977443, "sha256": "a76ee3af9c01b616ab7caf1eed663dceb7d68e9dc62c990dac48112db6e57e34"},
+                {"path": "model.safetensors.index.json", "bytes": 37633, "sha256": "9cf894da1061ccc1657c6dabf1fa19dfcf1f0603df4194ab4fb913a554da789d"},
+                {"path": "normalizer.json", "bytes": 52666, "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"},
+                {"path": "preprocessor_config.json", "bytes": 340, "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"},
+                {"path": "special_tokens_map.json", "bytes": 2186, "sha256": "baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74"},
+                {"path": "tokenizer.json", "bytes": 2710337, "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd"},
+                {"path": "tokenizer_config.json", "bytes": 282843, "sha256": "844b642c73a91359722f47b35705f7174686df33d252695d8572cf9ac03a6389"},
+                {"path": "vocab.json", "bytes": 1036558, "sha256": "e2aa043ef015641d363d8288e7c241c85e36a5c761fb303598e0710233344387"}
+              ]
+            }
+          ],
+          "memory_gb": null,
+          "measured": []
+        }
+      ]
+    }
+  ]
+}

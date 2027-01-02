@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/duyet/vocula/main/registry/v1.schema.json",
+  "title": "Vocula model registry, version 1",
+  "description": "What the apps know about voice models. It only describes. Code that runs a model, default choices and settings live in the apps. New fields and new names in a list of choices may be added at any time: an older app ignores the first and leaves out what has the second. A change that would break an older app gets a new file, v2.json.",
+  "type": "object",
+  "required": ["schema", "serial", "updated", "app", "methods", "models"],
+  "properties": {
+    "schema": { "const": 1 },
+    "serial": { "type": "integer", "minimum": 1, "description": "Goes up with every change. An app never replaces a copy with one that has a lower number." },
+    "updated": { "$ref": "#/$defs/date" },
+    "app": {
+      "type": "object",
+      "description": "The newest released app. Only a version: the app builds the address of the release page itself.",
+      "properties": { "mac": { "type": "object", "required": ["version"], "properties": { "version": { "$ref": "#/$defs/version" } } } }
+    },
+    "methods": {
+      "type": "object",
+      "description": "How numbers were measured. Two numbers compare only if their method and language are the same.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["what", "page"],
+        "properties": {
+          "what": { "$ref": "#/$defs/text" },
+          "page": { "$ref": "#/$defs/page" },
+          "same_person": { "$ref": "#/$defs/range", "description": "What two real recordings of one person score." },
+          "other_people": { "$ref": "#/$defs/range", "description": "What recordings of two different people score." }
+        }
+      }
+    },
+    "models": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/model" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" },
+    "version": { "type": "string", "pattern": "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$" },
+    "os": { "type": "string", "pattern": "^\\d{1,2}\\.\\d{1,2}$" },
+    "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Plain text in English. Shown as it is: no links, no formatting." },
+    "page": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9/_.-]*\\.md(#[a-z0-9-]+)?$", "description": "A page of this repository, never another address." },
+    "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$", "description": "A name on Hugging Face." },
+    "language": { "type": "string", "pattern": "^[a-z]{2,3}$" },
+    "range": { "type": "array", "prefixItems": [{ "type": "number" }, { "type": "number" }], "minItems": 2, "maxItems": 2 },
+    "model": {
+      "type": "object",
+      "required": ["id", "kind", "name", "maker", "released", "status", "summary", "good_for", "not_good_for", "languages", "licence", "popularity", "builds"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["voice", "listening"], "description": "A voice model speaks. A listening model writes words down, and shows only in the clean-up." },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "maker": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "released": { "$ref": "#/$defs/date", "description": "When its makers published it. Sorts Newest." },
+        "status": { "enum": ["offered", "withdrawn"], "description": "A model that is no longer offered keeps its entry, so that apps can say why." },
+        "withdrawn": {
+          "type": "object",
+          "required": ["date", "reason"],
+          "properties": { "date": { "$ref": "#/$defs/date" }, "reason": { "$ref": "#/$defs/text" } }
+        },
+        "summary": { "$ref": "#/$defs/text" },
+        "good_for": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/text" } },
+        "not_good_for": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/text" } },
+        "languages": { "type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": { "$ref": "#/$defs/language" } },
+        "licence": {
+          "type": "object",
+          "required": ["id", "commercial", "source"],
+          "properties": {
+            "id": { "type": "string", "maxLength": 60, "description": "An SPDX name, or the licence's own name." },
+            "commercial": { "enum": ["yes", "no", "conditions"], "description": "An app treats a value it does not know as no." },
+            "conditions": { "$ref": "#/$defs/text" },
+            "credit": { "$ref": "#/$defs/text", "description": "The line the licence asks for. The model page shows it." },
+            "source": { "$ref": "#/$defs/repo", "description": "Where the licence is stated." }
+          }
+        },
+        "styles": {
+          "type": "object",
+          "required": ["takes", "checked"],
+          "properties": {
+            "takes": { "enum": ["words", "none"], "description": "Information only. The engine's own code decides what a model is sent." },
+            "sounds": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/id" }, "description": "Sounds its makers document, such as sigh. The words the model is sent are in the engine's code." },
+            "checked": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/id" }, "description": "Styles that passed the style check. Empty means nobody has checked." }
+          }
+        },
+        "needs_words": { "type": "boolean", "description": "It can only copy recordings whose words are written down." },
+        "popularity": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["downloads", "days", "of", "seen"],
+              "properties": {
+                "downloads": { "type": "integer", "minimum": 0 },
+                "days": { "type": "integer", "minimum": 1 },
+                "of": { "$ref": "#/$defs/repo" },
+                "seen": { "$ref": "#/$defs/date" }
+              }
+            }
+          ]
+        },
+        "reported": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/reported" } },
+        "builds": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "$ref": "#/$defs/build" } }
+      },
+      "if": { "properties": { "status": { "const": "withdrawn" } } },
+      "then": { "required": ["withdrawn"] }
+    },
+    "build": {
+      "type": "object",
+      "description": "One download of a model. The id is the engine's.",
+      "required": ["id", "label", "precision", "adapter", "needs_vocula", "runtime", "devices", "parts", "memory_gb", "measured"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "precision": { "type": "string", "maxLength": 20 },
+        "adapter": { "$ref": "#/$defs/id", "description": "The name of code that is already in the engine. An engine that does not have it shows the model and cannot download it." },
+        "needs_vocula": { "$ref": "#/$defs/version" },
+        "needs_os": { "type": "object", "properties": { "ios": { "$ref": "#/$defs/os" }, "macos": { "$ref": "#/$defs/os" } } },
+        "runtime": { "$ref": "#/$defs/id", "description": "What runs it, such as mlx or coreml. Chosen by Vocula, never by the person." },
+        "devices": { "type": "array", "minItems": 1, "items": { "enum": ["mac", "iphone", "ipad"] } },
+        "parts": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/part" } },
+        "memory_gb": {
+          "description": "Null until someone measured it.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["from"],
+              "properties": {
+                "mac": { "type": "number" }, "iphone": { "type": "number" }, "ipad": { "type": "number" },
+                "from": { "$ref": "#/$defs/page" }
+              }
+            }
+          ]
+        },
+        "measured": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/measurement" } }
+      }
+    },
+    "part": {
+      "type": "object",
+      "description": "Files from one fixed revision. Nothing else of the repository is fetched.",
+      "required": ["repo", "revision", "files"],
+      "properties": {
+        "repo": { "$ref": "#/$defs/repo" },
+        "revision": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "A commit, never a branch or a tag." },
+        "licence": { "type": "string", "maxLength": 60, "description": "Only if it is not the model's." },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "required": ["path", "bytes", "sha256"],
+            "properties": {
+              "path": { "type": "string", "maxLength": 200, "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/){0,3}(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(safetensors|json|txt|model)|[A-Za-z0-9_][A-Za-z0-9_-]*\\.mlmodelc/(?:[A-Za-z0-9_][A-Za-z0-9_-]*/){0,2}[A-Za-z0-9_][A-Za-z0-9_.-]*\\.(mil|bin|json))$", "description": "Data only: never Python, pickle or a path that leaves its folder. A .bin is allowed only inside a Core ML model, which the system reads." },
+              "bytes": { "type": "integer", "minimum": 1, "maximum": 20000000000 },
+              "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+            }
+          }
+        }
+      }
+    },
+    "measurement": {
+      "type": "object",
+      "description": "A number somebody at Vocula measured. Without a method, a language, a device and a date it is not valid. What others say goes to reported.",
+      "required": ["metric", "method", "language", "device", "vocula", "date"],
+      "oneOf": [{ "required": ["value"] }, { "required": ["from", "to"] }],
+      "properties": {
+        "metric": { "type": "string", "description": "likeness, word_errors, naturalness, failures, speed or first_sound. An app leaves out one it does not know." },
+        "method": { "$ref": "#/$defs/id" },
+        "language": { "$ref": "#/$defs/language" },
+        "value": { "type": "number" },
+        "from": { "type": "number" },
+        "to": { "type": "number" },
+        "plus_minus": { "type": "number", "description": "Half of the 95% interval over speakers." },
+        "worst": { "type": "number" },
+        "about": { "type": "boolean", "description": "Seen in use, not in a counted test." },
+        "speakers": { "type": "integer", "minimum": 1 },
+        "clips": { "type": "integer", "minimum": 1 },
+        "device": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "vocula": { "$ref": "#/$defs/version" },
+        "date": { "$ref": "#/$defs/date" }
+      }
+    },
+    "reported": {
+      "type": "object",
+      "description": "A number somebody else published. Shown in its own place with its source, never on Vocula's scale, never sorted or compared with measured.",
+      "required": ["metric", "scale", "language", "value", "by", "who", "seen"],
+      "properties": {
+        "metric": { "type": "string" },
+        "scale": { "$ref": "#/$defs/text" },
+        "language": { "$ref": "#/$defs/language" },
+        "value": { "type": "number" },
+        "by": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "who": { "enum": ["others", "maker"], "description": "A maker measuring its own model is a claim, and the app says so." },
+        "device": { "type": "string", "maxLength": 60 },
+        "seen": { "$ref": "#/$defs/date" }
+      }
+    }
+  }
+}

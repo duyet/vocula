@@ -4,10 +4,12 @@ version = "0.1.5"
 description = "Local voice cloning engine: HTTP service and MCP server"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "jsonschema",
     "mlx-audio[tts]==0.6.13",
     "mcp>=1.10,<2",
     "numpy",
     "soundfile",
+    "truststore",
 ]
 
 [project.scripts]
