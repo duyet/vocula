@@ -74,16 +74,23 @@ struct RecordScreen: View {
     @ViewBuilder private var about: some View {
         if model.standalone {
             VStack(spacing: 0) {
-                Text("Recordings stay on this \(device). Speaking in your own voice needs a Mac, and you can move them to one later.")
+                Text("Your own voice speaks only with a Mac. Recordings stay on this \(device), and you can move them to one later.")
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 Button("Use a Mac") { model.showMac() }.linkStyle().font(.footnote)
             }
             .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("needs-mac")
         }
     }
 
     private var recordings: some View {
         List {
+            // Said first, as without a Mac this voice cannot speak.
+            if !model.wide, model.standalone {
+                Section { about }
+                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            }
             Section { news }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
@@ -105,10 +112,6 @@ struct RecordScreen: View {
                     Section { ListenYourself() }
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
-            }
-            if !model.wide {
-                Section { about }
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
         }
         .listSectionSpacing(.compact)

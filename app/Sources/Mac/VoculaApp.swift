@@ -148,6 +148,10 @@ extension AppModel {
                 style = "Calm"
             case "playing":
                 await rehearse("Most backups fail on the day you need them. Here is a small habit that fixes it. Once a month, pick one file and restore it somewhere new, and then open it to see that it is whole.")
+            case "voice":
+                // One's own voice: a ready sentence is made, so the next tap plays it again.
+                tab = .speak
+                await rehearse(suggestions[0])
             case "clip":
                 await rehearse("The first clip, which is still here.")
                 await rehearse("Good morning! This is Vocula.")

@@ -118,6 +118,22 @@ final class AloneTests: XCTestCase {
         XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My voice'")).firstMatch.waitForNonExistence(timeout: 10))
     }
 
+    /// Choosing one's own voice without a Mac opens its page: it says the voice needs a Mac, plays what was recorded, and records more.
+    func testOwnVoicePageWithoutAMac() {
+        let text = "The quiet river carried every word back to us. We sat on the old wooden bridge, shared some warm bread, and watched seven small boats drift past the harbour. Nobody wanted to go home yet."
+        start(["-language", "en", "-microphone", text, "-show", "teach"])
+        let record = app.buttons["Record audio"]
+        XCTAssert(record.waitForExistence(timeout: 90), "The voice's page did not open")
+        XCTAssert(app.descendants(matching: .any)["needs-mac"].firstMatch.exists, "It does not say that a Mac is needed")
+        XCTAssert(app.buttons["Use a Mac"].exists, "There is no way to pair a Mac")
+        XCTAssertFalse(words.exists, "The built-in voice is offered as the person's own")
+        capture("alone-11-own-voice")
+        app.buttons["Play recording"].firstMatch.tap()
+        XCTAssert(app.buttons["Recording options"].firstMatch.exists)
+        record.tap()
+        XCTAssert(app.buttons["Done"].waitForExistence(timeout: 20), "It is not recording")
+    }
+
     func testEveryPageOfSettingsOpens() {
         start()
         XCTAssert(words.waitForExistence(timeout: 60))
