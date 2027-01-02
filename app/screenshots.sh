@@ -44,24 +44,31 @@ capture() { # every screen on the current device
   drawn="$(limit 60 xcrun simctl get_app_container "$device" $bundle data)/tmp/drawn" || return 1
   limit 60 xcrun simctl ui "$device" appearance light || return 1
   # The recordings that "teach" makes stay, so it comes after the screens without any.
-  for screen in welcome speak playing clip new settings mac update teach recordings read voices \
-    models models-coming models-away models-alone model downloads compare compare-blind compare-names; do
+  # The small iPhone and the large iPad take every picture. The other two take one light picture of each new page,
+  # so that this step stays near the length it had before the Models pages: that is 5 pictures, not 17, on each.
+  local new="models model downloads compare update"
+  ((full)) && new="update models models-coming models-away models-alone model downloads compare compare-blind compare-names"
+  for screen in welcome speak playing clip new settings mac teach recordings read voices $new; do
     shot $screen -show $screen || return 1
   done
-  # As large as text gets.
-  limit 60 xcrun simctl ui "$device" content_size accessibility-extra-extra-extra-large || return 1
-  for screen in models model compare compare-blind; do
-    shot $screen-large -show $screen || return 1
-  done
-  limit 60 xcrun simctl ui "$device" content_size large || return 1
+  if ((full)); then
+    # As large as text gets.
+    limit 60 xcrun simctl ui "$device" content_size accessibility-extra-extra-extra-large || return 1
+    for screen in models model compare compare-blind; do
+      shot $screen-large -show $screen || return 1
+    done
+    limit 60 xcrun simctl ui "$device" content_size large || return 1
+  fi
+  local dark="welcome speak clip teach recordings settings"
+  ((full)) && dark="$dark models model compare-names"
   limit 60 xcrun simctl ui "$device" appearance dark || return 1
-  for screen in welcome speak clip teach recordings settings models model compare-names; do
+  for screen in $dark; do
     shot $screen-dark -show $screen || return 1
   done
 }
 
 # The newest installed device type matching each pattern that the current runtime can create:
-# small, large, small tablet, large tablet.
+# small, large, small tablet, large tablet. The small phone and the large tablet take the full set.
 (($#)) || set -- "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13-inch"
 for pattern in "$@"; do
   type=""
@@ -75,6 +82,8 @@ for pattern in "$@"; do
   done
   [[ -n "$type" ]] || { echo "No simulator matches $pattern"; exit 1; }
   name=$(echo "${type##*.}" | tr -cd 'A-Za-z0-9-')
+  full=0
+  [[ $pattern == "iPhone SE"* || $pattern == "iPad Pro"* ]] && full=1
   # A fresh simulator for a second try. An app that really crashes fails both.
   for attempt in 1 2; do
     device=$(xcrun simctl create "$name" "$type")
