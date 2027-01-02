@@ -68,7 +68,7 @@ A Mac is optional. **Settings, Advanced, Use a Mac** pairs one:
 | Record lines, add audio files | Kept on the device, not checked | Checked, and the best are used |
 | Words of your recordings, dictation | Languages Apple recognises on the device | All of them, with the speech model |
 | Style directions | No | Yes |
-| Network | Not used | Same network as the Mac, which must be awake |
+| Network | One request a day, in the App Store copy only: Apple is asked whether a newer Vocula is out. Nothing else | The same request, and the same network as the Mac, which must be awake |
 
 After pairing, the app offers to move your recordings to the Mac. When the Mac is asleep or away, the app goes back to working on its own, and it uses the Mac again once it can reach it. A switch on the same page turns the Mac off without unpairing.
 
@@ -143,7 +143,7 @@ On an M2 with 16 GB, the 8-bit model takes about 1.5 to 2 seconds to make 1 seco
 
 ## Privacy
 
-Recordings, voices and generated audio stay in `~/Library/Application Support/Vocula`. Speech recognition runs on the device with Apple's recognizer, or on your Mac with the speech model; an iPhone sends that audio to your paired Mac. The network is used only to download packages and models, and to ask GitHub for the newest list of models: once a day, and when you open **Models**. That request says nothing about you, your voices or this Mac, but GitHub sees its IP address. See [PRIVACY.md](PRIVACY.md).
+Recordings, voices and generated audio stay in `~/Library/Application Support/Vocula`. Speech recognition runs on the device with Apple's recognizer, or on your Mac with the speech model; an iPhone sends that audio to your paired Mac. The network is used only to download packages and models, and to ask GitHub for the newest list of models: once a day, and when you open **Models**. That request says nothing about you, your voices or this Mac, but GitHub sees its IP address. The same list names the newest Vocula, so the Mac app learns of a newer version without a request of its own. The iPhone and iPad app from the App Store asks Apple's public lookup, `itunes.apple.com/lookup?bundleId=net.duyet.vocula`, once a day for the newest version, and shows a line with a button to the App Store when there is one. A copy from TestFlight, or one you built yourself, asks nobody. See [PRIVACY.md](PRIVACY.md).
 
 The app and MCP server share one local service on `127.0.0.1:47821`, so only one copy of the model is in memory. It needs a token from an owner-only file and refuses browser requests. The model unloads after 10 idle minutes.
 
