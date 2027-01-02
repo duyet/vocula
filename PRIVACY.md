@@ -13,7 +13,9 @@ Vocula has no accounts, analytics, advertising or tracking. The developer receiv
 | How many clips you made today | Kept on the device | To count the free ones |
 | Camera | Only looks for the pairing code, when you choose to scan one. No picture is kept | To pair a Mac |
 
-Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac is optional. Without one, the device's built-in voice speaks and nothing leaves the device. Recordings made before pairing stay on the device until you choose to move them, and like your clips they are left out of iCloud backups. Nothing is sent to the developer or to any third-party service. The Mac downloads the speech model from Hugging Face, which sends none of your recordings or text.
+Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac is optional. Without one, the device's built-in voice speaks, and no text or recording leaves the device. Recordings made before pairing stay on the device until you choose to move them, and like your clips they are left out of iCloud backups. None of this is sent to the developer or to any other company. The Mac downloads the speech model from Hugging Face, which sends none of your recordings or text.
+
+When the app starts, and when you come back to it, it asks Apple's App Store which purchases exist and which of them you own. Apple answers under its own privacy policy, and the request holds none of your text or recordings.
 
 ## Keeping and deleting
 

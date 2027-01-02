@@ -47,6 +47,6 @@
     "",
     "Optional: in Settings, Advanced, Use a Mac, the app can pair with a Mac on the same network that runs our free, open-source Mac app (https://github.com/duyet/vocula). That Mac then speaks new text in the user's own voice. The camera is used only to scan the pairing code on the Mac, and local network access only to reach that Mac.",
     "",
-    "A voice can be added only after confirming that it is the person's own or that the speaker agreed. Nothing is sent to us or to any third party."
+    "A voice can be added only after confirming that it is the person's own or that the speaker agreed. No text or recording is sent to us or to any third party. The app asks the App Store which purchases exist and are owned."
   ]
 }
