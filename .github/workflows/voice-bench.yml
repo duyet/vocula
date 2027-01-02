@@ -11,7 +11,7 @@ on:
     branches: [feat/voice-bench]
     paths: [.github/workflows/voice-bench.yml]
 
-# No secrets and no writes: results come back as an artifact, and a person commits them.
+# No writes: results come back as an artifact, and a person commits them.
 permissions:
   contents: read
 
@@ -61,12 +61,21 @@ jobs:
       - name: Swap used
         if: ${{ !cancelled() }}
         run: sysctl vm.swapusage
-      # Only the scoring job needs the clips, so they go soon.
+      # Anyone can download the artifacts of a public repository, and the clips are copies of volunteers' voices.
+      - name: Seal the clips
+        if: ${{ !cancelled() }}
+        env:
+          BENCH_KEY: ${{ secrets.BENCH_KEY }}
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -o pipefail
+          tar -czf - bench/runs | openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass "env:${BENCH_KEY:+BENCH_KEY}" -out "$MODEL.sealed"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ !cancelled() }}
         with:
           name: clips-${{ matrix.model }}
-          path: bench/runs
+          path: ${{ matrix.model }}.sealed
+          if-no-files-found: error
           retention-days: 3
 
   # On Linux, where runners are plenty.
@@ -83,8 +92,16 @@ jobs:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           pattern: clips-*
-          path: bench/runs
+          path: sealed
           merge-multiple: true
+      - name: Open the clips
+        env:
+          BENCH_KEY: ${{ secrets.BENCH_KEY }}
+        run: |
+          set -o pipefail
+          for file in sealed/*.sealed; do
+            openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass "env:${BENCH_KEY:+BENCH_KEY}" -in "$file" | tar -xzf -
+          done
       - run: uv run --locked --project bench bench/run.py --score bench/runs/*
       - run: |
           uv run --locked --project bench bench/report.py
