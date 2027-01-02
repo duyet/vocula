@@ -5,7 +5,7 @@ import NaturalLanguage
 /// here until they are moved to a Mac. Nothing is cloned and nothing leaves the device.
 @MainActor
 final class Standalone {
-    static let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    nonisolated static let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Recordings")
     /// Finished speech. Only needed while it is on screen.
     private static let clips = FileManager.default.temporaryDirectory.appendingPathComponent("vocula-clips")

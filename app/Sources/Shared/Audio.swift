@@ -263,7 +263,7 @@ final class Player {
         node.play()
     }
 
-    static func load(_ url: URL) throws -> AVAudioPCMBuffer {
+    nonisolated static func load(_ url: URL) throws -> AVAudioPCMBuffer {
         let file = try AVAudioFile(forReading: url)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
         else { throw EngineError("Could not read the audio.") }
@@ -272,7 +272,7 @@ final class Player {
     }
 
     /// Loudest sample in each of `count` equal slices, for drawing.
-    static func peaks(_ buffer: AVAudioPCMBuffer, count: Int) -> [Float] {
+    nonisolated static func peaks(_ buffer: AVAudioPCMBuffer, count: Int) -> [Float] {
         guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0, count > 0 else { return [] }
         let size = max(1, Int(buffer.frameLength) / count)
         return (0..<count).map { slice in
