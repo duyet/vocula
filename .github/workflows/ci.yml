@@ -78,9 +78,12 @@ jobs:
           # What the file is compared with: on main the commit before this push.
           OLD: ${{ github.ref == 'refs/heads/main' && github.event.before || 'main' }}
         run: |
-          git fetch -q --depth 1 origin "$OLD"
-          # Absent before the first merge, and then there is nothing to compare with.
-          git show FETCH_HEAD:registry/v1.json > "$RUNNER_TEMP/old.json" && old="$RUNNER_TEMP/old.json"
+          # A tagged commit was compared when it reached main, which may have a newer file by now.
+          if [[ $GITHUB_REF_TYPE != tag ]]; then
+            git fetch -q --depth 1 origin "$OLD"
+            # Absent before the first merge, and then there is nothing to compare with.
+            git show FETCH_HEAD:registry/v1.json > "$RUNNER_TEMP/old.json" && old="$RUNNER_TEMP/old.json"
+          fi
           uv run --project engine python registry/check.py ${old:+"$old"}
 
       - name: Build the Mac app
