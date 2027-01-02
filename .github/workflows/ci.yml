@@ -99,6 +99,7 @@ jobs:
           curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health
           sleep 20
           pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
+          screencapture -x shots/mac-first-run.png || echo "::warning::no picture of the Mac screen"
 
       - name: Create a voice with one take, and turn iPhone access on
         if: env.DEVICES == 'true'
@@ -115,16 +116,21 @@ jobs:
           echo "::add-mask::$link"
           echo "TEST_RUNNER_VOCULA_LINK=$link" >> "$GITHUB_ENV"
 
-      - name: Picture of the Mac app showing the voice
+      - name: Pictures of the Mac app showing the voice
         if: env.DEVICES == 'true'
         run: |
           pkill -x Vocula
           sleep 2
-          open app/build/Vocula.app
-          sleep 15
-          pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
-          screencapture -x shots/mac.png || echo "::warning::no picture of the Mac screen"
-          pkill -x Vocula
+          ./app/screenshots-mac.sh
+          cp -R app/build/screenshots-mac shots/mac
+
+      # Ready to look at an hour before the rest.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() && env.DEVICES == 'true' }}
+        with:
+          name: mac-screenshots
+          path: shots
+          if-no-files-found: warn
 
       # The app only says "can't reach your Mac", so check the runner's side before blaming it.
       - name: Call the engine on its phone port
@@ -166,6 +172,11 @@ jobs:
             echo "$kind: $name" | tee -a "$GITHUB_STEP_SUMMARY"
             # Boots the device if it is not booted yet, then waits for it.
             xcrun simctl bootstatus "$udid" -b
+            # Xcode can take a while to see a device that has just booted.
+            for _ in $(seq 30); do
+              xcodebuild -project app/Vocula.xcodeproj -scheme Vocula -showdestinations 2>/dev/null | grep -q "$udid" && break
+              sleep 10
+            done
             xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
               -destination "id=$udid" -derivedDataPath app/build/sim \
               -resultBundlePath "app/build/$kind.xcresult" || {
@@ -184,7 +195,14 @@ jobs:
           done
           exit $failed
 
-      # The demo on the smallest and largest phone and tablet; fails if the app does not stay running.
+      # The rest needs no Mac app and no engine, and the archives are checked from a clean start.
+      - name: Stop the Mac app and its engine
+        if: ${{ !cancelled() }}
+        run: |
+          pkill -x Vocula || true
+          lsof -t -iTCP:47821 -iTCP:47822 -sTCP:LISTEN | xargs kill 2>/dev/null || true
+
+      # The app without a Mac on the smallest and largest phone and tablet; fails if the app does not stay running.
       - name: Screenshots in four sizes
         if: ${{ !cancelled() && env.DEVICES == 'true' }}
         timeout-minutes: 50
@@ -197,13 +215,6 @@ jobs:
       - name: Engine log
         if: failure() && env.DEVICES == 'true'
         run: tail -50 "$HOME/Library/Application Support/Vocula/service.log" || true
-
-      # The checks below start clean: no app running, and no engine on its port.
-      - name: Stop the Mac app and its engine
-        if: ${{ !cancelled() }}
-        run: |
-          pkill -x Vocula || true
-          lsof -t -iTCP:47821 -iTCP:47822 -sTCP:LISTEN | xargs kill 2>/dev/null || true
 
       # The sandboxed build that TestFlight would get.
       - name: Archive the Mac app

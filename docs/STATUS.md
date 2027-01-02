@@ -7,7 +7,9 @@ As of 2027-01-02.
 | Item | State |
 |---|---|
 | 0.1.0 | Released as `v0.1.0`. |
-| 0.1.1 | On `main`, not tagged. Upload or record a voice, any model language, language drop-down and auto-detect, live speech-to-text. |
+| 0.1.1 | Never tagged; only on TestFlight. Upload or record a voice, any model language, language drop-down and auto-detect, live speech-to-text. |
+| 0.1.2 | The iPhone and iPad app works on its own by default, in a new design. Pairing with a Mac is a page in Settings. |
+| 0.1.3 | The Mac app in the same design: voices in a sidebar, one page to speak, one page to add audio, and Settings. |
 | TestFlight | 0.1.1 build 2.1 uploaded for iPhone, iPad and Mac. Waits for Apple's processing; install not tried. Nothing submitted for App Review. |
 | Dependency updates | Renovate runs weekly and groups updates into one pull request. |
 
@@ -17,7 +19,7 @@ As of 2027-01-02.
 |---|---|
 | Mac (Apple Silicon, macOS 14 or later) | Main app. Not notarized. |
 | Mac, sandboxed for TestFlight | Needs the engine installed and started by hand; see [TestFlight](testflight.md#the-mac-app). |
-| iPhone and iPad (iOS 17 or later) | Client of a Mac on the same network. Tested in the simulator, not on a physical device. |
+| iPhone and iPad (iOS 17 or later) | Works on its own with the built-in voice; pairs with a Mac for the person's own voice. Tested in the simulator, not on a physical device. |
 
 ## Checked by CI
 
@@ -48,6 +50,5 @@ On a Mac (M2, 16 GB):
 - An MCP caller that names no language gets English reference takes for French and similar text.
 - An older engine that is still running is reported, not restarted.
 - The hot key panel does not highlight the words of a guided line.
-- Unpairing drops takes not yet sent to the Mac.
 - From April 2027 App Store Connect needs the iOS 27 SDK (Xcode 27); CI builds with iOS 26.5.
 - `pillow` has a moderate security alert with no fixed version yet.

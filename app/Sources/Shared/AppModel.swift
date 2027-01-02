@@ -6,12 +6,14 @@ import AppKit
 import UIKit
 #endif
 
-enum Tab: String, CaseIterable { case teach = "Teach", speak = "Speak" }
+enum Tab { case teach, speak }
 
 /// A recorded take that has not reached the engine yet.
 struct PendingTake: Identifiable {
     let id = UUID()
     let voice: String
+    /// The voice's name, for when the voice itself is out of reach.
+    let name: String
     let wav: Data
     let transcript: String
     let language: String
@@ -27,6 +29,8 @@ struct Turn: Identifiable {
     let text: String
     var sentences: [String] = []
     var clips: [AVAudioPCMBuffer] = []
+    /// Where the words of each sentence start, if the voice tells.
+    var marks: [[Mark]] = []
     var peaks: [Float] = []
     var total = 0
     /// The sentence being heard; -1 while a clip with an effect plays.
@@ -36,16 +40,36 @@ struct Turn: Identifiable {
     var duration: Double?
     var error: String?
     var finished = false
+
+    /// The clip is being heard, not just made.
+    var sounding: Bool { playing.map { $0 < clips.count } ?? false }
 }
 
 /// A free-speech take, waiting for its words to be checked before it is saved.
-struct Pending { let voice: String; let wav: Data; var text: String; var language: String; let replaces: String? }
+struct Pending {
+    let voice: String
+    let name: String
+    let wav: Data
+    var text: String
+    var language: String
+    let replaces: String?
+
+    var take: PendingTake {
+        PendingTake(
+            voice: voice, name: name, wav: wav, transcript: text.trimmingCharacters(in: .whitespacesAndNewlines),
+            language: language, replaces: replaces)
+    }
+}
 
 /// What came of the last upload to a voice, and the takes it added.
 struct UploadNote { let voice: String; let text: String; let takes: [String] }
 
 /// What a recording is for.
 enum Use { case take, dictation }
+
+#if os(iOS)
+enum MenuPage { case settings, advanced, mac }
+#endif
 
 @MainActor @Observable
 final class AppModel {
@@ -54,7 +78,7 @@ final class AppModel {
     var selection: String? {
         didSet { if selection != oldValue { replacing = nil } }
     }
-    var tab = Tab.teach
+    var tab = Tab.speak
     var error: String?
     var note: String?
 
@@ -96,14 +120,16 @@ final class AppModel {
     var recording = false
     var liveWords = true
     var heard = ""
+    /// The last 64 levels of the recording, and how many there were in all.
     var levels: [Float] = []
+    var levelCount = 0
     var micDenied = Recorder.permission == .denied
     /// Takes that have not reached the engine, kept so they are not lost with the connection.
     var unsent: [PendingTake] = []
     /// A take is on its way to the engine. Only one at a time, so none overwrites another.
     var sending = false
     private var replacing: String?
-    private var recordingVoice: String?
+    private var recordingVoice: Voice?
     private var recordingLine = ""
     private var recordingLanguage = ""
     private var recordingReplaces: String?
@@ -113,42 +139,80 @@ final class AppModel {
     var text = ""
     var model = "voxcpm2-8bit"
     var style = ""
-    var showStyle = false
+    /// What the next clips get. An iPhone chooses it for each clip instead.
+    private(set) var effect = VoiceEffect.normal
     var generating = false
     var progress: Progress?
     var turns: [Turn] = []
+    /// The earlier clip that was brought back, if any.
+    private var shown: UUID?
+    /// The clip whose effect or export is being made.
+    var rendering: UUID?
+    private var playRequest = 0
 
     #if os(macOS)
     private var engine = Engine()
-    var showingPhoneAccess = false
+    /// The mark being struck, over the first screen.
+    var opening = true
+    var showingOptions = false
+    var showingSettings = false
     var sharing: Sharing?
     /// Set while the sandboxed app waits for the engine or its data folder.
     var setup: Setup?
     #else
-    private var engine = Engine(pairing: Pairing.saved)
+    private static var savedUse: Bool { UserDefaults.standard.object(forKey: "usesMac") as? Bool ?? true }
+    private var engine = Engine.current(savedUse ? Pairing.saved : nil)
+    /// The Mac that makes the speech, if the person chose to pair one.
     var pairing = Pairing.saved
-    /// Running without a Mac.
-    var demo = false
+    /// Off: the device works on its own although a Mac is paired.
+    private(set) var usesMac = savedUse
+    /// The Mac could not be reached, so the device works on its own until it can.
+    var away = false
+    /// Reaching for the Mac, or reading the recordings on this device.
+    private(set) var loading = false
+    private var loadAgain = false
+    /// The menu behind the voice's name: voices, and Settings as its last row.
+    var showingMenu = false
+    var menuPath: [MenuPage] = []
+    /// An iPad lists the voices beside the screen, so its menu is Settings alone.
+    var wide = false
     /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
     var offer: Pairing?
-    var link = ""
+    var linkProblem: String?
+    var unpairing = false
+    /// Takes recorded on this device that the paired Mac does not have.
+    var takesHere = 0
+    var movingTakes = false
+    /// Set on pairing, so that the offer to move them is made once.
+    var offersMove = false
+    private var newlyPaired = false
     var unreachable = false
     var unpaired = false
-    /// The clip whose effect or export is being made.
-    var rendering: UUID?
-    private var playRequest = 0
     #endif
     private var job: String?
     private var generation: Task<Void, Never>?
     private let recorder = Recorder()
-    private let player = Player()
+    let player = Player()
 
     var voice: Voice? { voices.first { $0.id == selection } }
     var selectedModel: Model? { models.first { $0.id == model } }
-    var thread: [Turn] { turns.filter { $0.voiceID == selection } }
-    var languages: [String] { selectedModel?.codes ?? ["en", "vi"] }  // Also before the models load.
+    /// Working without a Mac. Never so on the Mac itself.
+    var standalone: Bool { engine.standalone != nil }
+    /// Who says the text: the chosen voice, or without a Mac the one built into the device.
+    var speaker: Voice? { standalone ? .builtIn : voice }
+    /// The voice whose recordings are on the page, which may not be made yet.
+    var taught: Voice? { creating ? .new(newName) : voice }
+    /// The voice that will be deleted once the person says so.
+    var doomed: Voice? { voices.first { $0.id == deleting } }
+    var thread: [Turn] { turns.filter { $0.voiceID == speaker?.id } }
+    var languages: [String] {
+        if standalone { return BuiltInVoice.languages }
+        return selectedModel?.codes ?? ["en", "vi"]  // Also before the models load.
+    }
+    /// Only the speech model on a Mac can tell which language is spoken.
+    var offersAuto: Bool { !standalone }
     var language: String {
-        choice == Language.auto || languages.contains(choice) ? choice : Language.device(among: languages)
+        choice == Language.auto && offersAuto || languages.contains(choice) ? choice : Language.device(among: languages)
     }
     /// A language without practice lines is taught by saying anything.
     var lines: [String] { Lines.all[language] ?? [] }
@@ -178,10 +242,7 @@ final class AppModel {
     func choose(model id: String) {
         let before = language
         model = id
-        if selectedModel?.styles == false {
-            style = ""
-            showStyle = false
-        }
+        if selectedModel?.styles == false { style = "" }
         refreshListening()
         if before != Language.auto, !languages.contains(before) {
             note = "\(selectedModel?.label ?? "This model") cannot speak \(Language.name(before))."
@@ -212,28 +273,62 @@ final class AppModel {
 
     func load() async {
         #if os(iOS)
-        guard pairing != nil || demo else { return }
-        unreachable = false
-        unpaired = false
+        loadAgain = true
+        guard !loading else { return }  // The one under way starts over, as the Mac may have changed.
+        loading = true
+        defer { loading = false }
+        while loadAgain {
+            loadAgain = false
+            unreachable = false
+            unpaired = false
+            if let pairing, usesMac, standalone { await lookForMac(pairing) }
+            await run(fetch)
+            if unreachable, !loadAgain {  // The device never waits for a Mac that is away.
+                use(Engine.current(nil))
+                away = true
+                await run(fetch)
+            }
+        }
         #else
         setup = await engine.missingSetup()
         if setup != nil { return }
+        await run(fetch)
         #endif
-        await run {
-            try await engine.start()
-            voices = try await engine.voices()
-            models = try await engine.models()
-            refreshListening()
-            if voice == nil { selection = voices.first?.id }
-            speechModel = try await engine.speechModel()  // Last: a failure shows, and can be retried.
-        }
     }
 
+    private func fetch() async throws {
+        try await engine.start()
+        voices = try await engine.voices()
+        models = try await engine.models()
+        refreshListening()
+        #if os(iOS)
+        if voice == nil, !standalone {
+            let last = UserDefaults.standard.string(forKey: "voice")
+            selection = voices.first { $0.id == last }?.id
+        }
+        takesHere = standalone ? 0 : ((try? Standalone().voices()) ?? []).reduce(0) { $0 + $1.takes.count }
+        if takesHere > 0, newlyPaired { offersMove = true }
+        if !standalone { newlyPaired = false }
+        #else
+        if voices.isEmpty, !creating { beginNewVoice() }
+        #endif
+        if voice == nil { selection = voices.first?.id }
+        speechModel = try await engine.speechModel()  // Last: a failure shows, and can be retried.
+    }
+
+    /// No form: a name that is free, and the page where the first recording is made.
     func beginNewVoice() {
-        newName = ""
+        stopRecording()  // It belongs to the voice on the page.
         consent = false
         error = nil
         creating = true
+        let names = Set(voices.map { $0.name.lowercased() })
+        newName = (["My voice"] + (2...99).map { "My voice \($0)" }).first { !names.contains($0.lowercased()) } ?? ""
+        note = nil
+        tab = .teach
+        #if os(iOS)
+        showingMenu = false
+        #endif
     }
 
     func createVoice() async {
@@ -253,6 +348,11 @@ final class AppModel {
             voices.first { $0.id == id }?.takes.forEach { Engine.forget($0.path) }
             voices = try await engine.voices()
             selection = voices.first?.id
+            #if os(iOS)
+            tab = .speak  // The page of a voice that is gone.
+            #else
+            if voices.isEmpty { beginNewVoice() }
+            #endif
         }
     }
 
@@ -276,10 +376,13 @@ final class AppModel {
         note = nil
     }
 
-    func startRecording(for use: Use = .take) {
-        guard !recording, !finishing, selection != nil else { return }
+    /// `held` while a key is down, which nobody keeps down through a question about the microphone.
+    func startRecording(for use: Use = .take, held: Bool = false) {
+        guard !recording, !finishing, use == .dictation || selection != nil else { return }
         if use == .dictation, !appleListens, !speechReady {
-            note = "Dictation in \(Language.name(language)) needs the speech model. Get it in Teach."
+            note = standalone
+                ? "This device cannot write down \(Language.name(language)) yet. Type the words instead."
+                : "Dictation in \(Language.name(language)) needs the speech model. Get it in Add audio."
             return
         }
         guard use == .dictation || !sending else {
@@ -288,10 +391,10 @@ final class AppModel {
         }
         switch Recorder.permission {
         case .notDetermined:
-            // Ask now; the next press records.
             Task {
                 micDenied = !(await Recorder.requestPermission())
                 refreshListening()
+                if !micDenied, !held { startRecording(for: use) }
             }
             return
         case .denied, .restricted:
@@ -319,6 +422,7 @@ final class AppModel {
         locked = nil
         liveStatus = nil
         levels = []
+        levelCount = 0
         note = nil
         take += 1
         let current = take
@@ -329,6 +433,7 @@ final class AppModel {
                     MainActor.assumeIsolated {
                         guard let self, self.take == current else { return }
                         self.levels = Array((self.levels + new).suffix(64))
+                        self.levelCount += new.count
                         self.recorded = self.recorder.seconds
                     }
                 },
@@ -344,7 +449,7 @@ final class AppModel {
         }
         recording = true
         recorded = 0
-        recordingVoice = selection
+        recordingVoice = voice
         if use == .take { recorderFor = selection }  // The hot key can start one from the drop area.
         recordingLine = line
         recordingLanguage = language  // The menu is enabled again before the take is read.
@@ -408,14 +513,13 @@ final class AppModel {
     }
 
     private func finish(_ wav: Data, seconds: Double) async {
-        guard let voiceID = recordingVoice else { return }
         if seconds < 0.8 {
-            note = use == .dictation ? "Hold the button while you talk." : "Hold the button for the whole line."
+            note = use == .dictation ? "That was too short. Try again and talk." : "That was too short. Read the whole line."
             return
         }
-        if use == .take, !recordingLine.isEmpty {
+        if use == .take, !recordingLine.isEmpty, let owner = recordingVoice {
             unsent.append(PendingTake(
-                voice: voiceID, wav: wav, transcript: recordingLine, language: recordingLanguage,
+                voice: owner.id, name: owner.name, wav: wav, transcript: recordingLine, language: recordingLanguage,
                 replaces: recordingReplaces))
             sendTake()
             return
@@ -427,8 +531,15 @@ final class AppModel {
         if use == .dictation {
             show(words)
             spoken = code
-        } else {
-            pending = Pending(voice: voiceID, wav: wav, text: words, language: code, replaces: recordingReplaces)
+        } else if let owner = recordingVoice {
+            let take = Pending(
+                voice: owner.id, name: owner.name, wav: wav, text: words, language: code, replaces: recordingReplaces)
+            if standalone, !voices.contains(where: { $0.id == owner.id }) {
+                unsent.append(take.take)  // Its Mac went away meanwhile, and the page to check the words with it.
+                sendTake()
+            } else {
+                pending = take
+            }
         }
     }
 
@@ -478,21 +589,36 @@ final class AppModel {
     }
 
     func savePending() {
-        guard let take = pending else { return }
-        let words = take.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return }
+        guard let take = pending?.take, !take.transcript.isEmpty else { return }
         pending = nil
-        unsent.append(PendingTake(
-            voice: take.voice, wav: take.wav, transcript: words, language: take.language, replaces: take.replaces))
+        unsent.append(take)
         sendTake()
     }
 
+    /// Those that can be saved now: on a Mac only for a voice it has, and on this device always.
+    var sendable: [PendingTake] {
+        standalone ? unsent : unsent.filter { take in voices.contains { $0.id == take.voice } }
+    }
+
+    /// Save on this device what only the app's memory holds, before it stops working with a Mac.
+    /// Each take stays with its voice, so that moving it later brings it there.
+    func keepTakes(in store: Standalone) throws {
+        if let take = pending?.take { unsent.append(take) }
+        pending = nil
+        for take in unsent {
+            try store.hold(voice: take.voice, name: take.name)
+            _ = try store.addTake(
+                voice: take.voice, wav: take.wav, transcript: take.transcript, language: take.language)
+            unsent.removeAll { $0.id == take.id }
+        }
+    }
+
     func sendTake() {
-        guard !sending, !unsent.isEmpty else { return }
+        guard !sending, !sendable.isEmpty else { return }
         sending = true  // Set before returning, so no new take can start in between.
         Task {
             // One that fails stays, and does not hold up the others.
-            for pending in unsent { await upload(pending) }
+            for pending in sendable { await upload(pending) }
             sending = false
         }
     }
@@ -502,6 +628,7 @@ final class AppModel {
         let (voiceID, wav, transcript, replaced) = (pending.voice, pending.wav, pending.transcript, pending.replaces)
         let mac = engine.pairing
         await run {
+            try engine.standalone?.hold(voice: voiceID, name: pending.name)  // Its Mac may have gone meanwhile.
             var updated = try await engine.addTake(
                 voice: voiceID, wav: wav, transcript: transcript, language: pending.language)
             unsent.removeAll { $0.id == pending.id }
@@ -526,9 +653,7 @@ final class AppModel {
                 if replacing == replaced { replacing = nil }
                 let used = updated.reference[added.language]?.contains(added.id) ?? false
                 note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
-                #if os(iOS)
-                if demo { note = "Saved on this device." }
-                #endif
+                if standalone { note = "Saved on this device." }
                 if let kept { note = kept }
                 // Not if another line or redo was chosen meanwhile.
                 if !lines.isEmpty && line == transcript && replacing == nil {
@@ -591,9 +716,7 @@ final class AppModel {
                     : "Their words were not written down; that needs the speech model on the Mac.")
         }
         let new = voices.first { $0.id == id }?.takes.map(\.id).filter { !before.contains($0) } ?? []
-        #if os(iOS)
-        if demo { summary = ["Saved on this device."] }
-        #endif
+        if standalone { summary = [added == 1 ? "Saved 1 file on this device." : "Saved \(added) files on this device."] }
         uploadNote = UploadNote(voice: id, text: (summary + problems).joined(separator: " "), takes: new)
     }
 
@@ -663,6 +786,7 @@ final class AppModel {
         player.stop()
         clearPlaying()
         guard let index = turns.firstIndex(where: { $0.id == turn.id }) else { return }
+        shown = turn.id
         turns[index].playing = 0
         for (sentence, clip) in turns[index].clips.enumerated() {
             queue(clip, sentence: sentence, turn: turn.id)
@@ -675,9 +799,7 @@ final class AppModel {
     }
 
     private func clearPlaying() {
-        #if os(iOS)
         playRequest += 1  // An effect still being made must no longer start playing.
-        #endif
         for index in turns.indices { turns[index].playing = nil }
     }
 
@@ -700,17 +822,24 @@ final class AppModel {
 
     func send() {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !generating, !recording, !finishingDictation, !request.isEmpty, let voice, voice.ready else { return }
+        guard !generating, !recording, !finishingDictation, !request.isEmpty, let speaker, speaker.ready else { return }
         let said = textLanguage
         spoken = nil
         generating = true
         text = ""
         stopPlaying()
-        var turn = Turn(voiceID: voice.id, voiceName: voice.name, text: request)
-        turn.playing = 0
+        var turn = Turn(voiceID: speaker.id, voiceName: speaker.name, text: request)
+        turn.effect = effect
+        turn.playing = effect == .normal ? 0 : nil  // An effect is added to the finished clip.
         turns.append(turn)
+        shown = nil
         job = turn.id.uuidString
-        generation = Task { await generate(turn.id, voice: voice.id, text: request, language: said) }
+        let quiet = playRequest
+        generation = Task {
+            await generate(turn.id, voice: speaker.id, text: request, language: said)
+            let made = turns.first { $0.id == turn.id }
+            if made?.effect != .normal, made?.file != nil, playRequest == quiet { await playEffect(turn.id) }
+        }
     }
 
     private func generate(_ id: UUID, voice: String, text: String, language: String) async {
@@ -757,6 +886,7 @@ final class AppModel {
             update(id) { turn in
                 turn.sentences.append(sentence)
                 turn.clips.append(clip)
+                turn.marks.append(event.marks ?? [])
                 turn.peaks += Player.peaks(clip, count: max(6, Int(Double(clip.frameLength) / clip.format.sampleRate * 12)))
                 turn.total = event.total ?? turn.total
             }
@@ -779,102 +909,80 @@ final class AppModel {
         if let index = turns.firstIndex(where: { $0.id == id }) { change(&turns[index]) }
     }
 
+    #if DEBUG
+    /// A clip made without the engine, for pictures of the app.
+    func rehearse(_ text: String) async {
+        guard let voice else { return }
+        var turn = Turn(voiceID: voice.id, voiceName: voice.name, text: text)
+        turn.playing = 0
+        turns.append(turn)
+        let id = turn.id
+        let stage = Standalone(folder: FileManager.default.temporaryDirectory.appendingPathComponent("vocula-rehearsal"))
+        try? await stage.speak(text: text, language: "en", job: id.uuidString) { try await self.apply($0, to: id) }
+        update(id) { $0.finished = true }
+    }
+    #endif
+
+    /// What the engine is doing, while a clip is being made.
+    var stage: String {
+        if standalone { return "Speaking…" }  // There is no engine to wait for.
+        switch progress?.stage {
+        case "downloading":
+            let size = progress?.gb ?? 0
+            guard let done = progress?.doneGb else { return String(format: "Downloading the model (%.1f GB). This happens once.", size) }
+            return String(format: "Downloading the model: %.1f of %.1f GB. This happens once.", min(done, size), size)
+        case "loading": return "Loading the model…"
+        case "speaking": return "Speaking sentence \((progress?.done ?? 0) + 1) of \(progress?.total ?? 1)…"
+        default: return "Waiting for the engine…"
+        }
+    }
+
     func cancel() async {
         stopPlaying()
         guard let job else { return }
         await run { try await engine.cancel(job: job) }
     }
 
-    #if os(macOS)
-    func copySetup() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Engine.mcpCommand, forType: .string)
-        note = "Copied. Paste it into a terminal."
-    }
+    /// The clip on screen, and the others, newest first.
+    var onStage: Turn? { thread.first { $0.id == shown } ?? thread.last }
+    var earlier: [Turn] { thread.filter { $0.id != onStage?.id }.reversed() }
 
-    func chooseDataFolder() {
-        DataFolder.choose()
-        Task { await load() }
-    }
-
-    func showPhoneAccess() async {
-        await run { sharing = try await engine.sharing() }
-        showingPhoneAccess = true
-    }
-
-    func setPhoneAccess(_ enabled: Bool) async {
-        await run { sharing = try await engine.setSharing(enabled) }
-    }
-
-    func copyPairingLink() {
-        guard let link = sharing?.link else { return }
-        // Still reaches the iPhone by Universal Clipboard; clipboard managers are asked not to keep it.
-        let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
-        NSPasteboard.general.declareTypes([.string, concealed], owner: nil)
-        NSPasteboard.general.setString(link, forType: .string)
-        NSPasteboard.general.setString("", forType: concealed)
-    }
-
-    func openSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
-    }
-    #else
-    func offerPairing(_ text: String) {
-        offer = Pairing(link: text)
-        error = offer == nil ? "That is not a Vocula pairing link." : nil
-    }
-
-    func acceptPairing() {
-        guard let offer else { return }
-        switchMac(offer)
-        link = ""
-        Task { await load() }
-    }
-
-    func unpair() {
-        switchMac(nil)
-    }
-
-    func startDemo() {
-        switchMac(nil, demo: Demo())
-        demo = true
-        Task { await load() }
-    }
-
-    private func switchMac(_ new: Pairing?, demo stand: Demo? = nil) {
+    /// Put a clip's words back in the box, to change them and speak again.
+    func edit(_ turn: Turn) {
         stopPlaying()
-        generation?.cancel()  // Before closing: a closed connection must not be used again.
-        Demo.clear()
-        Pairing.save(new)
-        engine.close()
-        Engine.clearCache()
-        try? FileManager.default.removeItem(at: exportFolder)
-        engine = Engine(pairing: new, demo: stand)
-        demo = false
-        pairing = new
-        offer = nil
-        voices = []
-        models = []
-        turns = []
-        selection = nil
-        unsent = []
-        pending = nil
-        speechModel = nil
-        uploadNote = nil
-        editing = nil
-        recorderFor = nil
-        error = nil
-        unreachable = false
-        unpaired = false
+        text = turn.text
     }
 
-    func openSettings() {
-        UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+    /// Opens the chosen voice's recordings.
+    func addAudio() {
+        creating = false
+        tab = .teach
+        #if os(iOS)
+        showingMenu = false
+        #endif
+    }
+
+    /// Go on with the first recording of a new voice: it is made only now, after the person said whose it is.
+    func confirmed(_ next: @escaping () -> Void) {
+        guard creating else { return next() }
+        Task {
+            await createVoice()
+            if !creating { next() }
+        }
     }
 
     /// Never offered over text the person wrote.
     var canSurprise: Bool {
         Lines.surprise[language] != nil && (text.isEmpty || Lines.surprise.values.joined().contains(text))
+    }
+
+    /// A few lines to try on the empty screen.
+    var suggestions: [String] { Array((Lines.surprise[language] ?? Lines.surprise["en"]!).prefix(3)) }
+
+    func say(_ line: String) {
+        spoken = nil
+        text = line
+        send()
     }
 
     func surprise() {
@@ -900,6 +1008,7 @@ final class AppModel {
 
     private func playEffect(_ id: UUID) async {
         stopPlaying()
+        shown = id
         let request = playRequest
         guard let url = await render(id, as: .wav), request == playRequest, let clip = try? Player.load(url)
         else { return }
@@ -925,6 +1034,226 @@ final class AppModel {
             }
             return nil
         }
+    }
+
+    #if os(macOS)
+    func open(_ voice: Voice) {
+        stopRecording()  // It belongs to the voice on the page.
+        selection = voice.id
+        creating = false
+        note = nil
+    }
+
+    func showSettings() async {
+        sharing = nil  // Never a code from before the engine was started again.
+        showingSettings = true
+        await run { sharing = try await engine.sharing() }
+    }
+
+    /// For the clip on screen, and the next ones.
+    func choose(_ effect: VoiceEffect) {
+        self.effect = effect
+        if let turn = onStage, turn.file != nil { choose(effect, for: turn.id) }
+    }
+
+    func chooseDataFolder() {
+        DataFolder.choose()
+        Task { await load() }
+    }
+
+    func setPhoneAccess(_ enabled: Bool) async {
+        await run { sharing = try await engine.setSharing(enabled) }
+    }
+
+    func copyPairingLink() {
+        guard let link = sharing?.link else { return }
+        // Still reaches the iPhone by Universal Clipboard; clipboard managers are asked not to keep it.
+        let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+        NSPasteboard.general.declareTypes([.string, concealed], owner: nil)
+        NSPasteboard.general.setString(link, forType: .string)
+        NSPasteboard.general.setString("", forType: concealed)
+    }
+
+    func openSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
+    }
+    #else
+    func showSettings() {
+        menuPath = wide ? [] : [.settings]
+        showingMenu = true
+    }
+
+    /// Opens Settings at the page about the Mac.
+    func showMac() {
+        menuPath = wide ? [.advanced, .mac] : [.settings, .advanced, .mac]
+        showingMenu = true
+    }
+
+    /// Without a Mac a recorded voice cannot speak, so choosing one opens its recordings.
+    func open(_ voice: Voice) {
+        selection = voice.id
+        creating = false
+        if !standalone { UserDefaults.standard.set(voice.id, forKey: "voice") }
+        tab = standalone ? .teach : .speak
+        showingMenu = false
+    }
+
+    /// A link the Camera app handed over.
+    func open(_ link: String) {
+        offerPairing(link)
+        if offer == nil { showMac() }  // Where the problem is shown.
+    }
+
+    func offerPairing(_ text: String) {
+        offer = Pairing(link: text)
+        linkProblem = offer == nil ? "That is not a Vocula pairing link." : nil
+    }
+
+    func acceptPairing() {
+        guard let mac = offer else { return }
+        offer = nil  // Or the screen under the menu would ask again.
+        showingMenu = false
+        Task {
+            stopRecording()
+            while finishing { try? await Task.sleep(for: .milliseconds(50)) }  // It belongs to a voice here.
+            guard switchMac(mac) else { return }
+            tab = .speak  // To hear a voice from the Mac, which is what pairing is for.
+            newlyPaired = true
+            await load()
+        }
+    }
+
+    func unpair() {
+        guard switchMac(nil) else { return }
+        Task { await load() }
+    }
+
+    /// Keep the pairing, and choose whether to work with it.
+    func setUsesMac(_ on: Bool) {
+        usesMac = on
+        UserDefaults.standard.set(on, forKey: "usesMac")
+        if !on { use(Engine.current(nil)) }
+        Task { await load() }
+    }
+
+    /// In the middle of something that belongs to the engine in use. A recording can begin and end while a Mac is asked.
+    private var occupied: Bool { generating || recording || finishing || sending || pending != nil }
+
+    /// Try a Mac that was away or switched off, without giving up what is on screen until it answers.
+    private func lookForMac(_ pairing: Pairing) async {
+        guard !occupied else { return }
+        let mac = Engine.current(pairing)
+        do {
+            _ = try await mac.health()
+        } catch let error as URLError where error.code != .cancelled {
+            away = true
+            return mac.close()
+        } catch {}  // It answered and refused, which `load` reports.
+        guard usesMac, self.pairing == pairing, !occupied else { return mac.close() }
+        use(mac)
+    }
+
+    /// Work with another engine: the Mac, or this device. What was heard stays on screen.
+    private func use(_ next: Engine) {
+        try? keepTakes(in: Standalone())  // One that fails stays, and the app offers to save it again.
+        stopPlaying()
+        generation?.cancel()  // Before closing: a closed connection must not be used again.
+        engine.close()
+        engine = next
+        away = false
+        voices = []
+        models = []
+        selection = nil
+        speechModel = nil
+        uploadNote = nil
+        editing = nil
+        recorderFor = nil
+        creating = false
+        takesHere = 0
+        offersMove = false
+        note = nil
+        error = nil
+        unreachable = false
+        unpaired = false
+    }
+
+    /// "1 recording" or "4 recordings", for the offers to move them.
+    var recordingsHere: String { takesHere == 1 ? "1 recording" : "\(takesHere) recordings" }
+
+    /// Hand the recordings made on this device to the paired Mac. Each one is deleted here only
+    /// after the Mac has it, so an interruption loses nothing and the rest can be sent again.
+    func moveTakes() async {
+        guard !movingTakes, !standalone else { return }
+        movingTakes = true
+        defer { movingTakes = false }
+        let mac = engine
+        await run {
+            let here = Standalone()
+            for voice in try here.voices() where !voice.takes.isEmpty {
+                let known = try await mac.voices()
+                let target: Voice
+                if let own = known.first(where: { $0.id == voice.id }) {
+                    target = own  // Recorded for this voice while the Mac was going away.
+                } else {
+                    // The Mac refuses a name it has, and the voice behind it may be another person's.
+                    let names = Set(known.map { $0.name.lowercased() })
+                    let name = ([voice.name] + (2...99).map { "\(voice.name) \($0)" })
+                        .first { !names.contains($0.lowercased()) } ?? voice.name
+                    target = try await mac.createVoice(name: name)
+                }
+                voices = try await mac.voices()
+                selection = target.id
+                for take in voice.takes {
+                    let wav = try Data(contentsOf: URL(fileURLWithPath: take.path))
+                    let short = take.quality.seconds <= 60  // The longest the engine takes as one.
+                    var moved = false
+                    if !short || take.transcript.isEmpty {  // Cut into takes, with their words if the Mac can listen.
+                        moved = try await mac.upload(
+                            voice: target.id, wav: wav, language: take.language, name: take.source ?? "").added > 0
+                    }
+                    if !moved, short {
+                        _ = try await mac.addTake(
+                            voice: target.id, wav: wav, transcript: take.transcript, language: take.language)
+                        moved = true
+                    }
+                    guard moved else { continue }  // Kept here: the Mac used none of it.
+                    _ = try here.deleteTake(voice: voice.id, take: take.id)
+                    takesHere -= 1
+                }
+                if try here.voices().first(where: { $0.id == voice.id })?.takes.isEmpty == true {
+                    try here.deleteVoice(voice.id)
+                }
+            }
+            offersMove = false
+            voices = try await mac.voices()
+        }
+    }
+
+    /// False if a recording only this app holds could not be saved first.
+    private func switchMac(_ new: Pairing?) -> Bool {
+        do {
+            try keepTakes(in: Standalone())
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+        use(Engine.current(new))
+        Standalone.clearClips()
+        Pairing.save(new)
+        Engine.clearCache()
+        try? FileManager.default.removeItem(at: exportFolder)
+        pairing = new
+        usesMac = true
+        UserDefaults.standard.removeObject(forKey: "usesMac")
+        UserDefaults.standard.removeObject(forKey: "voice")
+        offer = nil
+        turns = []
+        linkProblem = nil
+        return true
+    }
+
+    func openSettings() {
+        UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
     }
     #endif
 

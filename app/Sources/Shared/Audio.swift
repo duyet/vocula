@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Speech
 
@@ -131,6 +132,36 @@ final class Recorder {
     }
 }
 
+/// The length of a clip and how loud each moment of it is, so that what moves on screen can follow
+/// what is heard without listening to the output.
+struct Sound {
+    private static let rate = 60.0
+    let seconds: Double
+    private let levels: [Float]
+
+    init(_ clip: AVAudioPCMBuffer) {
+        seconds = Double(clip.frameLength) / clip.format.sampleRate
+        guard let data = clip.floatChannelData?[0] else {
+            levels = []
+            return
+        }
+        let size = max(1, Int(clip.format.sampleRate / Self.rate))
+        levels = stride(from: 0, to: Int(clip.frameLength), by: size).map { start in
+            var power: Float = 0
+            vDSP_rmsqv(data + start, 1, &power, vDSP_Length(min(size, Int(clip.frameLength) - start)))
+            // Speech at a normal level sits near -20 dB.
+            return max(0, min(1, (20 * log10(max(power, 1e-5)) + 50) / 40))
+        }
+    }
+
+    func level(at elapsed: Double) -> Double {
+        let place = elapsed * Self.rate
+        guard place >= 0, place < Double(levels.count) else { return 0 }
+        let index = Int(place), next = min(index + 1, levels.count - 1)
+        return Double(levels[index]) + Double(levels[next] - levels[index]) * (place - Double(index))
+    }
+}
+
 /// Plays sentences back to back as they arrive from the engine.
 @MainActor
 final class Player {
@@ -138,12 +169,32 @@ final class Player {
     private let node = AVAudioPlayerNode()
     private var session = 0
     private var format: AVAudioFormat?
+    /// The clips waiting to be heard, the first of which is being heard now.
+    private var sounds: [Sound] = []
+    /// When the clip being heard started, as it reaches the listener.
+    private(set) var began: Date?
 
     init() { engine.attach(node) }
 
     func stop() {
         session += 1
         node.stop()
+        sounds = []
+        began = nil
+    }
+
+    /// Seconds of the current clip heard by `date`.
+    func elapsed(at date: Date) -> Double {
+        began.map { max(0, min(date.timeIntervalSince($0), sounds.first?.seconds ?? 0)) } ?? 0
+    }
+
+    /// The length of the current clip.
+    var seconds: Double? { sounds.first?.seconds }
+
+    /// How loud the speech is at `date`, from 0 to 1.
+    func level(at date: Date) -> Double {
+        guard let began, let sound = sounds.first else { return 0 }
+        return sound.level(at: date.timeIntervalSince(began))
     }
 
     /// Queue a clip; `finished` runs once it has been heard, unless playback was stopped.
@@ -162,10 +213,15 @@ final class Player {
             try? engine.start()
         }
         guard engine.isRunning else { return }
+        if sounds.isEmpty { began = Date().addingTimeInterval(engine.outputNode.presentationLatency) }
+        sounds.append(Sound(clip))
         let current = session
         node.scheduleBuffer(clip, completionCallbackType: .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in
-                if self?.session == current { finished() }
+                guard let self, self.session == current else { return }
+                self.sounds.removeFirst()
+                self.began = self.sounds.isEmpty ? nil : Date()
+                finished()
             }
         }
         node.play()

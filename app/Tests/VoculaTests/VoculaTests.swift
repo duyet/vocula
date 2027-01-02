@@ -73,7 +73,7 @@ final class ModelTests: XCTestCase {
 
     func testALanguageChangeKeepsATakeWaitingForItsWords() {
         let model = AppModel()
-        model.pending = Pending(voice: "v", wav: Data(), text: "hello", language: "en", replaces: nil)
+        model.pending = Pending(voice: "v", name: "V", wav: Data(), text: "hello", language: "en", replaces: nil)
         model.choose(language: "vi")
         XCTAssertEqual(model.pending?.text, "hello")
         model.choose(language: "en")
@@ -93,12 +93,181 @@ final class ModelTests: XCTestCase {
         model.heard = "the quiet river"
         XCTAssertEqual(model.wordsHeard, 3)
     }
+}
 
-    func testDemoKeepsVoicesAndSplitsSentences() {
-        let demo = Demo()
-        _ = demo.createVoice(name: "Mine")
-        XCTAssertEqual(demo.voices().map(\.name), ["Demo voice", "Mine"])
-        XCTAssertTrue(demo.voices().allSatisfy(\.ready))
-        XCTAssertEqual(Demo.sentences("One. Two! Three?").count, 3)
+/// Without a Mac the recordings on the iPhone are the only copy.
+@MainActor
+final class StandaloneTests: XCTestCase {
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vocula-standalone-test")
+    private let wav = wavData([Int16](repeating: 0, count: 24000), rate: 24000)
+
+    override func setUp() { try? FileManager.default.removeItem(at: folder) }
+
+    func testRecordingsSurviveARelaunchInAMovedFolder() throws {
+        let store = Standalone(folder: folder)
+        XCTAssertEqual(try store.voices().count, 0)
+        let voice = try store.createVoice(name: "Mine")
+        _ = try store.addTake(voice: voice.id, wav: wav, transcript: "Bonjour", language: "fr")
+
+        // iOS gives the app's folder a new path when the app is updated.
+        let moved = folder.deletingLastPathComponent().appendingPathComponent("vocula-standalone-moved")
+        try? FileManager.default.removeItem(at: moved)
+        try FileManager.default.moveItem(at: folder, to: moved)
+        let take = try XCTUnwrap(Standalone(folder: moved).voices().first?.takes.first)
+        XCTAssertEqual(take.transcript, "Bonjour")
+        XCTAssertEqual(take.language, "fr")
+        XCTAssertEqual(take.quality.seconds, 1, accuracy: 0.01)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: take.path)), wav)
+    }
+
+    func testAListThatCannotBeReadIsNotSavedOver() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let list = folder.appendingPathComponent("voices.json")
+        try Data("broken".utf8).write(to: list)
+        let store = Standalone(folder: folder)
+        XCTAssertThrowsError(try store.createVoice(name: "Mine"))
+        XCTAssertEqual(try Data(contentsOf: list), Data("broken".utf8))
+    }
+
+    /// Unpairing, or a Mac that goes away, must not cost a recording the Mac does not have yet.
+    func testTakesTheMacDoesNotHaveAreKeptUnderTheirVoice() throws {
+        let model = AppModel()
+        model.unsent = [PendingTake(
+            voice: "duyet-1a2b3c", name: "Duyet", wav: wav, transcript: "One", language: "en", replaces: nil)]
+        model.pending = Pending(voice: "duyet-1a2b3c", name: "Duyet", wav: wav, text: " ", language: "vi", replaces: nil)
+        try model.keepTakes(in: Standalone(folder: folder))
+
+        let voices = try Standalone(folder: folder).voices()
+        XCTAssertEqual(voices.map(\.id), ["duyet-1a2b3c"])  // The Mac's own id, to go back to that voice.
+        XCTAssertEqual(voices.first?.name, "Duyet")
+        XCTAssertEqual(voices.first?.takes.map(\.transcript), ["One", ""])
+        XCTAssertEqual(voices.first?.takes.map(\.language), ["en", "vi"])
+        XCTAssertTrue(model.unsent.isEmpty)
+        XCTAssertNil(model.pending)
+    }
+
+    func testATakeThatCannotBeKeptStaysInTheApp() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("broken".utf8).write(to: folder.appendingPathComponent("voices.json"))
+        let model = AppModel()
+        model.pending = Pending(voice: "v", name: "V", wav: wav, text: "One", language: "en", replaces: nil)
+        XCTAssertThrowsError(try model.keepTakes(in: Standalone(folder: folder)))
+        XCTAssertEqual(model.unsent.map(\.transcript), ["One"])
+    }
+
+    func testDeletingATakeRemovesItsFileOnly() throws {
+        let store = Standalone(folder: folder)
+        let voice = try store.createVoice(name: "Mine")
+        _ = try store.addTake(voice: voice.id, wav: wav, transcript: "One", language: "en")
+        let both = try store.addTake(voice: voice.id, wav: wav, transcript: "Two", language: "en").takes
+        let left = try store.deleteTake(voice: voice.id, take: both[0].id).takes
+        XCTAssertEqual(left.map(\.transcript), ["Two"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: both[0].path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: both[1].path))
+    }
+
+    func testTextIsSplitIntoSentences() {
+        XCTAssertEqual(Standalone.sentences("One. Two! Three?").count, 3)
+    }
+
+    func testTheBuiltInVoiceSpeaksTheLanguageAsked() {
+        XCTAssertEqual(BuiltInVoice.voice("en")?.language.hasPrefix("en"), true)
+        XCTAssertTrue(BuiltInVoice.languages.contains("en"))
+    }
+
+    /// The app lights up words by these times, so they must run through the whole clip.
+    func testTheBuiltInVoiceTellsWhenEachWordStarts() async throws {
+        let text = "The quiet river runs past nine old houses before it reaches the sea."
+        var events: [SpeechEvent] = []
+        try await Standalone(folder: folder).speak(text: text, language: "en", job: "marks") { events.append($0) }
+        let audio = try XCTUnwrap(events.first { $0.event == "audio" })
+        let seconds = try XCTUnwrap(events.last?.duration)
+        let marks = audio.marks ?? []
+        print("MARKS \(seconds) s:", marks.map { String(format: "%.2f@%d", $0.start, $0.from) }.joined(separator: " "))
+        XCTAssertGreaterThanOrEqual(marks.count, 12)
+        XCTAssertEqual(marks.map(\.start), marks.map(\.start).sorted())
+        XCTAssertEqual(marks.map(\.from), marks.map(\.from).sorted())
+        XCTAssertLessThan(try XCTUnwrap(marks.first?.start), 1)
+        XCTAssertGreaterThan(try XCTUnwrap(marks.last?.start), seconds / 2)
+        XCTAssertLessThan(try XCTUnwrap(marks.last?.start), seconds)
+    }
+
+    func testTextWithNothingToSayEndsAtOnce() async {
+        let began = Date()
+        try? await Standalone(folder: folder).speak(text: "…", language: "en", job: "nothing") { _ in }
+        XCTAssertLessThan(Date().timeIntervalSince(began), 5)
+    }
+}
+
+final class ReadingTests: XCTestCase {
+    private let text = "Hi there.  How are you?"
+    private let sentences = ["Hi there.", "How are you?"]
+    private let marks = [[Mark(start: 0.1, from: 0, to: 2), Mark(start: 0.5, from: 3, to: 8)], []]
+
+    private func now(_ sentence: Int, _ elapsed: Double, in text: String? = nil) throws -> String {
+        let reading = try XCTUnwrap(Reading(
+            text: text ?? self.text, sentences: sentences, marks: marks, sentence: sentence, elapsed: elapsed))
+        return String(reading.text[reading.now])
+    }
+
+    func testTheWordBeingSaidIsLit() throws {
+        XCTAssertEqual(try now(0, 0), "")
+        XCTAssertEqual(try now(0, 0.2), "Hi")
+        XCTAssertEqual(try now(0, 2), "there")
+    }
+
+    func testASentenceWithoutTimesIsLitWhole() throws {
+        XCTAssertEqual(try now(1, 0), "How are you?")
+        XCTAssertEqual(try now(1, 0, in: "Words the engine changed"), "How are you?")
+    }
+
+    func testTimesCountInUTF16() throws {
+        let text = "👍 được rồi"
+        let reading = try XCTUnwrap(Reading(
+            text: text, sentences: [text], marks: [[Mark(start: 0, from: 3, to: 7)]], sentence: 0, elapsed: 1))
+        XCTAssertEqual(String(text[reading.now]), "được")
+    }
+}
+
+/// Motion is worked out again on every frame, at 120 a second, so it must stay in bounds and be cheap.
+final class MotionTests: XCTestCase {
+    func testTheDropStaysInOnePieceAndSettles() {
+        let drop = Drop()
+        for frame in 0..<1200 { drop.step(1.0 / 120, level: frame / 20 % 2 == 0 ? 1 : 0) }
+        XCTAssertLessThan(drop.edge.map(abs).max()!, 0.5)
+        XCTAssertLessThan(abs(drop.radius - 1), 0.3)
+        for _ in 0..<1200 { drop.step(1.0 / 120, level: 0) }
+        XCTAssertLessThan(drop.edge.map(abs).max()!, 0.03)
+        XCTAssertEqual(drop.radius, 1, accuracy: 0.01)
+    }
+
+    func testTheSecondForkAnswersAfterTheFirst() {
+        let forks = Forks()
+        forks.strike()
+        forks.step(0.1)
+        XCTAssertGreaterThan(forks.swing, 0.5)
+        XCTAssertEqual(forks.answer, 0)  // The sound has not reached it yet.
+        var answer = 0.0
+        for _ in 0..<240 {
+            forks.step(1.0 / 120)
+            answer = max(answer, abs(forks.answer))
+        }
+        XCTAssertGreaterThan(answer, 0.2)
+        for _ in 0..<1200 { forks.step(1.0 / 120) }
+        XCTAssertLessThan(forks.swing, 0.004)
+    }
+
+    func testAFrameCostsLittle() {
+        let drop = Drop(), forks = Forks(), frames = 12000
+        forks.strike()
+        let taken = ContinuousClock().measure {
+            for frame in 0..<frames {
+                drop.step(1.0 / 120, level: Double(frame % 40) / 40)
+                forks.step(1.0 / 120)
+            }
+        }
+        let each = Double(taken.components.attoseconds) / 1e18 + Double(taken.components.seconds)
+        print("MOTION \(each / Double(frames) * 1e6) µs a frame, of 8333")
+        XCTAssertLessThan(each / Double(frames), 0.0008)  // A tenth of a frame, even in this debug build.
     }
 }

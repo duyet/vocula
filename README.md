@@ -4,7 +4,7 @@
 
 Clone your voice locally. Vocula clones your voice on your own Mac, so Claude Code can narrate videos in it, and your recordings stay on your devices. Vocula is Latin for a small voice.
 
-Read a line while holding the microphone. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
+Read a line aloud. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 
 ![Speak screen](docs/speak.png)
 
@@ -23,7 +23,7 @@ You need [uv](https://docs.astral.sh/uv/) for the engine:
 uv tool install --python 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"
 ```
 
-That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.1#subdirectory=engine`.
+That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.3#subdirectory=engine`.
 
 Then download `Vocula-<version>-macos-arm64.zip` from [Releases](https://github.com/duyet/vocula/releases/latest), unzip it and move `Vocula.app` to Applications. The app is not notarized by Apple, so macOS blocks the first start: open *System Settings, Privacy & Security* and choose **Open Anyway**.
 
@@ -39,9 +39,9 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 
 ## Use
 
-1. **New voice**, then confirm it is your voice or that the speaker agreed.
-2. **Teach.** Pick a language, then hold the microphone, or ⌃⌥R from any app, and read the line.
-3. **Speak.** Type a script, or hold the small microphone to dictate it, and press Return. Each sentence plays as soon as it is ready.
+1. Confirm it is your voice, or that the speaker agreed. The **+** beside **Voices** adds another voice.
+2. **Add audio.** Drop files, or press **Record audio** and read the line. Holding ⌃⌥R records from any app.
+3. **Speak.** Type a script, or press **Dictate** and say it, and press Return. Each sentence plays as soon as it is ready.
 
 ## Languages
 
@@ -49,17 +49,32 @@ The drop-down lists what the selected model can speak: 30 languages for VoxCPM2.
 
 English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portuguese and Italian have practice lines. In any other language, say anything for a few seconds, correct the words, and save the take.
 
-Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words after you let go, not while you speak.
+Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words when you are done, not while you speak.
 
-![Teach screen](docs/teach.png)
+![Adding audio to a voice on a Mac](docs/teach.png)
 
 ## iPhone
 
-<img src="docs/iphone-teach.png" width="260" alt="Teach screen on the iPhone layout"> <img src="docs/iphone-speak.png" width="260" alt="Speak screen on the iPhone layout">
+<img src="docs/iphone-speak.png" width="260" alt="Speaking on an iPhone, with the word being said lit up"> <img src="docs/iphone-record.png" width="260" alt="A voice's recordings on an iPhone"> <img src="docs/iphone-menu.png" width="260" alt="The voices menu on an iPhone">
 
-Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, which includes *Save to Files*. **Surprise me** fills the box with a random line.
+The app works without a Mac. It speaks what you type with the device's built-in voice, in every language that has one, and keeps the lines you record on the device. Its one screen is for speaking: words light up as they are said, and the voice above them moves along. Tap the voice's name for your voices, their recordings, and Settings.
 
-The iPhone records and plays. The Mac keeps the voices and generates the speech, so both devices must be on the same network and the Mac must be awake. The model does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
+A Mac is optional. **Settings, Advanced, Use a Mac** pairs one:
+
+| | Without a Mac | With a Mac |
+|---|---|---|
+| Voice you hear | Built into the device | Your own, copied from your recordings |
+| Effects and export | Yes | Yes |
+| Record lines, add audio files | Kept on the device, not checked | Checked and scored, the best are used |
+| Words of your recordings, dictation | Languages Apple recognises on the device | All of them, with the speech model |
+| Style directions | No | Yes |
+| Network | Not used | Same network as the Mac, which must be awake |
+
+After pairing, the app offers to move your recordings to the Mac. When the Mac is asleep or away, the app goes back to working on its own, and it uses the Mac again once it can reach it. A switch on the same page turns the Mac off without unpairing.
+
+Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, or straight to Files. **Options, Surprise me** fills the box with a random line.
+
+The model that copies a voice does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
 
 You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
 
@@ -67,13 +82,13 @@ You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew inst
 cd app && xcodegen generate && open Vocula.xcodeproj
 ```
 
-The app runs on iPhone and iPad. Without a Mac, **Try without a Mac** runs a demo with the system voice. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md). Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
+The app runs on iPhone and iPad. To send it or a sandboxed Mac build to testers, see [TestFlight](docs/testflight.md). Before an App Store submission, see [docs/app-store.md](docs/app-store.md) and [PRIVACY.md](PRIVACY.md).
 
 Releases also carry an unsigned `.ipa`, for people who sign apps with their own tools.
 
 In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
 
-Then in the Mac app choose **iPhone access**, turn it on, and scan the code with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks. Screenshots above are the iPhone code running on a Mac.
+To pair, in the Mac app open **Settings**, turn on **iPhone access**, and scan the code in the app or with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks.
 
 ## Claude Code
 
@@ -140,6 +155,6 @@ Clone only your own voice, or one whose owner has agreed. Say so when audio is g
 ./app/screenshots.sh # simulator screenshots in four sizes, needs Xcode
 ```
 
-To release, push a tag such as `v0.1.0`; GitHub Actions tests, builds and publishes it.
+To release, push a tag such as `v0.1.3`; GitHub Actions tests, builds and publishes it.
 
 MIT license. Model weights have their own licenses; VoxCPM2 is Apache-2.0.

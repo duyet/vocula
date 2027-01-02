@@ -1,9 +1,9 @@
 import Foundation
 
-struct Quality: Decodable { let seconds: Double; let score: Int; let issue: String? }
+struct Quality: Codable { let seconds: Double; let score: Int; let issue: String? }
 /// `source` names the file an uploaded take was cut from.
-struct Take: Decodable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; var source: String? }
-struct Voice: Decodable, Identifiable {
+struct Take: Codable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; var source: String? }
+struct Voice: Codable, Identifiable {
     let id: String
     let name: String
     let takes: [Take]
@@ -48,6 +48,8 @@ struct SpeechEvent: Decodable {
     let path: String?
     let duration: Double?
     let error: String?
+    /// Where each word starts. Only the voice built into a device tells.
+    var marks: [Mark]?
 }
 
 struct EngineError: LocalizedError {
@@ -60,6 +62,7 @@ struct EngineError: LocalizedError {
 }
 
 /// Client for the Python service: on this Mac, which it starts when needed, or on the paired Mac.
+/// An iPhone without a Mac has none, and `standalone` answers instead.
 struct Engine {
     private static let environment = ProcessInfo.processInfo.environment
     static let port = environment["VOCULA_PORT"] ?? "47821"
@@ -76,16 +79,23 @@ struct Engine {
     /// The Mac this iPhone is paired with. Always nil on the Mac itself.
     let pairing: Pairing?
     private let session: URLSession
-    /// Set when the iPhone app runs without a Mac.
-    let demo: Demo?
+    /// Set when the iPhone app works without a Mac.
+    let standalone: Standalone?
 
-    init(pairing: Pairing? = nil, demo: Demo? = nil) {
+    init(pairing: Pairing? = nil, standalone: Standalone? = nil) {
         self.pairing = pairing
-        self.demo = demo
+        self.standalone = standalone
         session = pairing.map {
             URLSession(configuration: .ephemeral, delegate: PinnedCertificate($0.cert), delegateQueue: nil)
         } ?? .shared
     }
+
+    #if os(iOS)
+    /// The paired Mac, or this device on its own.
+    @MainActor static func current(_ pairing: Pairing?) -> Engine {
+        Engine(pairing: pairing, standalone: pairing == nil ? Standalone() : nil)
+    }
+    #endif
 
     func close() {
         if pairing != nil { session.invalidateAndCancel() }
@@ -120,7 +130,7 @@ struct Engine {
     #endif
 
     func start() async throws {
-        if demo != nil { return }
+        if standalone != nil { return }
         #if os(macOS)
         if (try? await health()) != nil { return }
         if DataFolder.sandboxed {
@@ -170,17 +180,17 @@ struct Engine {
     #endif
 
     func health() async throws -> Health {
-        if demo != nil { return Health(loaded: nil, busy: 0, progress: nil) }
+        if standalone != nil { return Health(loaded: nil, busy: 0, progress: nil) }
         return try await send("GET", "/health", timeout: 10)
     }
 
     func voices() async throws -> [Voice] {
-        if let demo { return await demo.voices() }
+        if let standalone { return try await standalone.voices() }
         return try await send("GET", "/voices")
     }
 
     func models() async throws -> [Model] {
-        if demo != nil { return [] }
+        if standalone != nil { return [] }
         return try await send("GET", "/models")
     }
     func sharing() async throws -> Sharing { try await send("GET", "/share") }
@@ -190,34 +200,34 @@ struct Engine {
     }
 
     func createVoice(name: String) async throws -> Voice {
-        if let demo { return await demo.createVoice(name: name) }
+        if let standalone { return try await standalone.createVoice(name: name) }
         return try await send("POST", "/voices", body: json(["name": name, "consent": true]))
     }
 
     func deleteVoice(_ id: String) async throws {
-        if let demo { return await demo.deleteVoice(id) }
+        if let standalone { return try await standalone.deleteVoice(id) }
         let _: Empty = try await send("DELETE", "/voices/\(id)")
     }
 
     func addTake(voice: String, wav: Data, transcript: String, language: String) async throws -> Voice {
-        if let demo { return try await demo.addTake(voice: voice, wav: wav, transcript: transcript) }
+        if let standalone { return try await standalone.addTake(voice: voice, wav: wav, transcript: transcript, language: language) }
         return try await send(
             "POST", "/voices/\(voice)/takes", query: ["transcript": transcript, "language": language], body: wav)
     }
 
     /// A long file is cut into takes by the engine, which writes their words down if it can.
     func upload(voice: String, wav: Data, language: String, name: String) async throws -> Upload {
-        if let demo {
-            _ = try await demo.addTake(voice: voice, wav: wav, transcript: name)
+        if let standalone {
+            _ = try await standalone.addTake(voice: voice, wav: wav, transcript: "", language: language, source: name)
             return Upload(added: 1, leftOut: [], words: false)
         }
         return try await send(
             "POST", "/voices/\(voice)/uploads", query: ["language": language, "name": name], body: wav, timeout: 600)
     }
 
-    /// Nil in the demo, which has no engine.
+    /// Nil without a Mac: the model runs on its engine.
     func speechModel() async throws -> SpeechModel? {
-        if demo != nil { return nil }
+        if standalone != nil { return nil }
         do {
             let found: SpeechModel = try await send("GET", "/stt")
             return found
@@ -236,12 +246,12 @@ struct Engine {
     }
 
     func setWords(voice: String, take: String, words: String) async throws -> Voice {
-        if let demo { return try await demo.setWords(voice: voice, take: take, words: words) }
+        if let standalone { return try await standalone.setWords(voice: voice, take: take, words: words) }
         return try await send("POST", "/voices/\(voice)/takes/\(take)", query: ["transcript": words])
     }
 
     func deleteTake(voice: String, take: String) async throws -> Voice {
-        if let demo { return try await demo.deleteTake(voice: voice, take: take) }
+        if let standalone { return try await standalone.deleteTake(voice: voice, take: take) }
         return try await send("DELETE", "/voices/\(voice)/takes/\(take)")
     }
 
@@ -259,7 +269,7 @@ struct Engine {
 
     /// A file this device can play: the Mac's own path, or a copy fetched from the paired Mac.
     func file(_ path: String) async throws -> URL {
-        guard pairing != nil else { return URL(fileURLWithPath: path) }  // Also the demo's files.
+        guard pairing != nil else { return URL(fileURLWithPath: path) }  // Also an iPhone's own files.
         let copy = Self.copy(of: path)
         if FileManager.default.fileExists(atPath: copy.path) { return copy }
         let content = try await data("GET", "/audio", query: ["path": path])
@@ -274,7 +284,7 @@ struct Engine {
         voice: String, text: String, language: String, model: String?, style: String, job: String,
         onEvent: @MainActor (SpeechEvent) async throws -> Void
     ) async throws {
-        if let demo { return try await demo.speak(text: text, job: job, onEvent: onEvent) }
+        if let standalone { return try await standalone.speak(text: text, language: language, job: job, onEvent: onEvent) }
         var request = try self.request("POST", "/speak", timeout: 1800)
         var body: [String: Any] = [
             "voice": voice, "text": text, "language": language, "style": style, "stream": true, "job": job,
@@ -326,7 +336,7 @@ struct Engine {
 
     /// Stop one request, leaving anything Claude Code is generating alone.
     func cancel(job: String) async throws {
-        if let demo { return await demo.cancel(job: job) }
+        if let standalone { return try await standalone.cancel(job: job) }
         let _: Empty = try await send("POST", "/cancel", body: json(["job": job]))
     }
 

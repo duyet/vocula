@@ -1,59 +1,44 @@
 import SwiftUI
 
+let privacyPolicy = URL(string: "https://github.com/duyet/vocula/blob/main/PRIVACY.md")!
+
 struct Banner: View {
     let text: String
     let action: String
     let run: () -> Void
     var second: (title: String, run: () -> Void)?
+    var symbol = "exclamationmark.triangle"
 
     var body: some View {
         Group {
             #if os(macOS)
-            HStack { label; Spacer(); buttons }
+            HStack { label; Spacer(); buttons.buttonStyle(Pill()) }
             #else
-            VStack(alignment: .leading, spacing: 8) { label; HStack(spacing: 16) { buttons } }
+            VStack(alignment: .leading, spacing: 0) { label; HStack(spacing: 20) { buttons.linkStyle() } }
                 .frame(maxWidth: .infinity, alignment: .leading)
             #endif
         }
-        .padding(10)
-        .background(Theme.accent.opacity(0.14))
+        #if os(macOS)
+        .padding(.leading, 14).padding([.vertical, .trailing], 8)
+        .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 24).padding(.bottom, 8)
+        #else
+        .font(.callout)
+        .padding([.horizontal, .top], 14)
+        .padding(.bottom, 4)
+        .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        #endif
     }
 
     private var label: some View {
-        Label(text, systemImage: "exclamationmark.triangle").textSelection(.enabled)
+        Label(text, systemImage: symbol).textSelection(.enabled)
     }
 
     @ViewBuilder private var buttons: some View {
         Button(action, action: run)
         if let second { Button(second.title, action: second.run) }
-    }
-}
-
-struct NewVoiceSheet: View {
-    @Bindable var model: AppModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("New voice").font(Theme.serif(20))
-            TextField("Name, for example: My voice", text: $model.newName)
-                .textFieldStyle(.roundedBorder)
-            Toggle("This is my voice, or the speaker agreed to have it cloned", isOn: $model.consent)
-            if let error = model.error { Text(error).foregroundStyle(.red).font(.caption) }
-            HStack {
-                Spacer()
-                Button("Cancel", role: .cancel) { model.creating = false }.keyboardShortcut(.cancelAction)
-                Button("Create") { Task { await model.createVoice() } }
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!model.consent || model.newName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(20)
-        #if os(macOS)
-        .frame(width: 430)
-        #else
-        .presentationDetents([.medium])
-        #endif
-        .tint(Theme.accent)
     }
 }
 
@@ -80,7 +65,7 @@ struct LanguageMenu: View {
                 Text(Language.name(selected) + suffix)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(Theme.accentText)
             #endif
         }
         #if os(macOS)
@@ -125,6 +110,7 @@ struct SpeechModelNotice: View {
                         Button(String(format: speech.state == "failed" ? "Try again (%.1f GB)" : "Download (%.1f GB)", speech.gb)) {
                             Task { await model.downloadSpeechModel() }
                         }
+                        .buttonStyle(Pill())
                         #else
                         Text("Download it in Vocula on your Mac.").font(.callout).foregroundStyle(Theme.muted)
                         #endif

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run the iPhone app in simulators of several screen sizes and save pictures to app/build/screenshots.
 # Fails if the app does not stay running. Needs Xcode and XcodeGen.
+# Takes patterns of device types to use instead of the four sizes, such as "iPhone 17 Pro Max".
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,24 +22,37 @@ shot() { # label, launch arguments
   local label=$1 pid
   shift
   xcrun simctl terminate "$device" $bundle >/dev/null 2>&1 || true
+  rm -f "$drawn"
   pid=$(limit 120 xcrun simctl launch "$device" $bundle "$@" | awk '{print $NF}') || return 1
-  sleep 12
-  kill -0 "$pid" || { echo "The app quit on $name ($label)"; return 1; }
+  # The app says when its screen is drawn. Right after a simulator's first boot that can take a while.
+  for _ in $(seq 120); do
+    kill -0 "$pid" || { echo "The app quit on $name ($label)"; return 1; }
+    [[ -e "$drawn" ]] && break
+    sleep 1
+  done
+  [[ -e "$drawn" ]] || { echo "The app drew nothing on $name ($label)"; return 1; }
   limit 60 xcrun simctl io "$device" screenshot "$out/$name-$label.png" >/dev/null || return 1
 }
 
 capture() { # every screen on the current device
   limit 420 xcrun simctl bootstatus "$device" -b >/dev/null || return 1
   limit 180 xcrun simctl install "$device" "$app" || return 1
+  drawn="$(limit 60 xcrun simctl get_app_container "$device" $bundle data)/tmp/drawn" || return 1
   limit 60 xcrun simctl ui "$device" appearance light || return 1
-  shot connect && shot teach -demo && shot speak -demo -speak || return 1
+  # The recordings that "teach" makes stay, so it comes after the screens without any.
+  for screen in speak playing clip new settings mac teach read menu; do
+    shot $screen -show $screen || return 1
+  done
   limit 60 xcrun simctl ui "$device" appearance dark || return 1
-  shot speak-dark -demo -speak
+  for screen in speak clip teach menu; do
+    shot $screen-dark -show $screen || return 1
+  done
 }
 
 # The newest installed device type matching each pattern that the current runtime can create:
 # small, large, small tablet, large tablet.
-for pattern in "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13-inch"; do
+(($#)) || set -- "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13-inch"
+for pattern in "$@"; do
   type=""
   for candidate in $(xcrun simctl list devicetypes | grep -E "$pattern" | tail -r | sed -E 's/.*\((com\.apple[^)]*)\)$/\1/'); do
     # Old models stay listed although no installed runtime runs them.
@@ -63,3 +77,4 @@ for pattern in "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13
   done
 done
 ls "$out"
+echo "Took $((SECONDS / 60)) minutes"

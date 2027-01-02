@@ -1,67 +1,92 @@
 import SwiftUI
 import UIKit
 
-/// Play, effect and export under a finished clip.
+/// Play, effects and sharing under a clip.
 struct ClipControls: View {
     let model: AppModel
     let turn: Turn
+    @State private var sharing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 16) {
-                let playing = turn.playing.map { $0 < turn.clips.count } ?? false
-                IconButton(symbol: playing ? "stop.fill" : "play.fill", label: playing ? "Stop" : "Play") {
-                    playing ? model.stopPlaying() : model.play(turn)
+        VStack(spacing: 10) {
+            ClipPlayer(model: model, turn: turn)
+            if turn.file != nil { effects }
+            if turn.file != nil {
+                Button { sharing = true } label: {
+                    Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                 }
-                if turn.file != nil {
-                    if model.rendering == turn.id {
-                        ProgressView().controlSize(.small)
-                        Text(turn.effect == .normal ? "Preparing…" : "Making \(turn.effect.rawValue)…")
-                            .foregroundStyle(Theme.muted)
-                    } else {
-                        effects
-                    }
-                    export.disabled(model.rendering != nil)
-                }
-            }
-            .frame(minHeight: 36)
-            if let duration = turn.duration {
-                Text("\(turn.voiceName) · \(duration, specifier: "%.1f") s")
-                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                .buttonStyle(Pill())
+                .disabled(model.rendering != nil)
             }
         }
-        .font(.callout)
+        .sheet(isPresented: $sharing) { ShareSheet(model: model, turn: turn) }
     }
 
     private var effects: some View {
-        Menu {
-            ForEach(VoiceEffect.allCases, id: \.self) { effect in
-                Button { model.choose(effect, for: turn.id) } label: {
-                    if effect == turn.effect {
-                        Label(effect.rawValue, systemImage: "checkmark")
-                    } else {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 4) {
+                ForEach(VoiceEffect.allCases, id: \.self) { effect in
+                    let chosen = effect == turn.effect
+                    Button { model.choose(effect, for: turn.id) } label: {
                         Text(effect.rawValue)
+                            .font(.subheadline.weight(chosen ? .semibold : .regular))
+                            .foregroundStyle(chosen ? Theme.background : Theme.ink)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(chosen ? Theme.ink : .clear, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(Press())
+                    .accessibilityLabel("Effect: \(effect.rawValue)")
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
-        } label: {
-            Text("Effect: \(turn.effect.rawValue)").lineLimit(1)
+            .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .defaultScrollAnchor(.center)
+        .disabled(model.rendering != nil)
+        .animation(Theme.move, value: turn.effect)
     }
+}
 
-    /// The share sheet includes "Save to Files", so one list covers sharing and saving.
-    private var export: some View {
-        Menu {
-            Section("Share or save to Files") {
-                Button("M4A, smaller") { share(.m4a) }
-                Button("WAV, full quality") { share(.wav) }
+private struct ShareSheet: View {
+    let model: AppModel
+    let turn: Turn
+    @State private var format = AudioFormat.m4a
+    @State private var height = 300.0
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Share the clip").font(.headline)
+            Picker("Format", selection: $format) {
+                Text("M4A, smaller").tag(AudioFormat.m4a)
+                Text("WAV, full quality").tag(AudioFormat.wav)
             }
-        } label: {
-            Label("Export", systemImage: "square.and.arrow.up")
+            .pickerStyle(.segmented)
+            Button { export { UIActivityViewController(activityItems: [$0], applicationActivities: nil) } } label: {
+                Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(Pill(prominent: true))
+            Button { export { UIDocumentPickerViewController(forExporting: [$0], asCopy: true) } } label: {
+                Label("Save to Files", systemImage: "folder").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(Pill())
+            Text("Tell people it was made, not recorded.").font(.footnote).foregroundStyle(Theme.muted)
         }
+        .disabled(model.rendering != nil)
+        .padding(.horizontal, 20)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+        .foregroundStyle(Theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { space in Color.clear.onAppear { height = space.size.height } })
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.background)
     }
 
-    private func share(_ format: AudioFormat) {
+    private func export(_ screen: @escaping (URL) -> UIViewController) {
         Task {
             guard let file = await model.render(turn.id, as: format),
                   let window = UIApplication.shared.connectedScenes
@@ -69,12 +94,12 @@ struct ClipControls: View {
                   var top = window.rootViewController
             else { return }
             while let next = top.presentedViewController { top = next }
-            let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+            let next = screen(file)
             // An iPad needs to know where the sheet points.
-            sheet.popoverPresentationController?.sourceView = top.view
-            sheet.popoverPresentationController?.sourceRect = CGRect(
+            next.popoverPresentationController?.sourceView = top.view
+            next.popoverPresentationController?.sourceRect = CGRect(
                 x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-            top.present(sheet, animated: true)
+            top.present(next, animated: true)
         }
     }
 }

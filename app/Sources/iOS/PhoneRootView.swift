@@ -3,134 +3,162 @@ import SwiftUI
 struct PhoneRootView: View {
     @Bindable var model: AppModel
     @Environment(\.scenePhase) private var phase
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var opening = true
     /// "iPhone" or "iPad", for sentences about the device in hand.
     private let device = UIDevice.current.model
 
     var body: some View {
-        Group {
-            if model.pairing == nil && !model.demo { ConnectView(model: model) } else { paired }
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if width == .regular { sideBySide } else { stacked }
+            if opening, !still { strike.transition(.opacity) }
         }
-        // A column on an iPad; no iPhone is this wide.
-        .frame(maxWidth: 728)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(Theme.ink)
-        .tint(Theme.accent)
-        .background(Theme.background.ignoresSafeArea())
-        .onOpenURL { model.offerPairing($0.absoluteString) }
-        .alert(
-            "Connect to \(model.offer?.host ?? "this Mac")?",
-            isPresented: Binding(get: { model.offer != nil }, set: { if !$0 { model.offer = nil } })
-        ) {
-            // Synchronous: the alert clears `offer` as soon as this returns.
-            Button("Connect") { model.acceptPairing() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text((model.pairing.map { "This replaces \($0.host). " } ?? "")
-                + "Your recordings and text will be sent to this Mac, over an encrypted connection.")
-        }
-    }
-
-    private var paired: some View {
-        VStack(spacing: 10) {
-            header
-            banners
-            if let voice = model.voice {
-                Picker("Screen", selection: $model.tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 680)  // Not stretched across an iPad.
-                .padding(.horizontal, 24)
-                if model.tab == .teach {
-                    TeachView(model: model, voice: voice)
-                } else {
-                    SpeakView(model: model, voice: voice)
-                }
-            } else if !model.unreachable && !model.unpaired {
-                welcome
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
+        .tint(Theme.accentText)
         .task { await model.load() }
+        .onChange(of: width, initial: true) { model.wide = width == .regular }
         .onChange(of: phase) {
-            if phase == .active && model.unreachable { Task { await model.load() } }
+            if phase == .active && (model.unreachable || model.away) { Task { await model.load() } }
         }
-        .sheet(isPresented: $model.creating) { NewVoiceSheet(model: model) }
-        .confirmationDialog(
-            "Delete this voice and all its takes?",
-            isPresented: Binding(get: { model.deleting != nil }, set: { if !$0 { model.deleting = nil } }),
-            titleVisibility: .visible, presenting: model.deleting
-        ) { id in
-            Button("Delete", role: .destructive) { Task { await model.deleteVoice(id) } }
+        .onOpenURL { model.open($0.absoluteString) }
+        .asks(model, inMenu: false)
+        .sheet(isPresented: $model.showingMenu, onDismiss: { model.menuPath = [] }) { MenuView(model: model) }
+    }
+
+    /// The mark is struck once, and rings on while the first screen appears under it.
+    private var strike: some View {
+        ForkMark(size: 150, rings: true)
+            .background(Theme.background.ignoresSafeArea())
+            .allowsHitTesting(false)
+            .task {
+                try? await Task.sleep(for: .milliseconds(650))
+                withAnimation(.easeOut(duration: 0.45)) { opening = false }
+            }
+    }
+
+    /// An iPhone: speaking is the screen, and recording is a page on top of it.
+    private var stacked: some View {
+        NavigationStack {
+            page { SpeakScreen(model: model) }
+                .toolbar { ToolbarItem(placement: .principal) { voiceName } }
+                .navigationDestination(isPresented: recording) { recordPage }
         }
     }
 
-    private var header: some View {
-        HStack {
-            Menu {
-                ForEach(model.voices) { voice in Button(voice.name) { model.selection = voice.id } }
-                Divider()
-                Button("New voice", systemImage: "plus") { model.beginNewVoice() }
-                if let voice = model.voice {
-                    Button("Delete \(voice.name)", systemImage: "trash", role: .destructive) { model.deleting = voice.id }
+    private var recording: Binding<Bool> {
+        Binding(get: { model.tab == .teach && model.taught != nil }, set: { if !$0 { leave() } })
+    }
+
+    private func leave() {
+        model.creating = false
+        model.tab = .speak
+    }
+
+    /// An iPad: everything in the sidebar, as in the window on a Mac.
+    private var sideBySide: some View {
+        NavigationSplitView(columnVisibility: .constant(.all)) {
+            List {
+                Section {
+                    place("Speak", "text.bubble", .speak)
+                    place("Add audio", "mic", .teach)
                 }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(model.voice?.name ?? "Vocula").font(Theme.serif(20))
-                    Image(systemName: "chevron.down").font(.caption)
-                }
+                VoiceRows(model: model)
             }
-            Spacer()
-            VoiceCount(count: model.voices.count)
-            Menu {
-                Link("Privacy policy", destination: privacyPolicy)
-                if model.demo {
-                    Button("Leave the demo") { model.unpair() }
+            .listStyle(.sidebar)
+            .safeAreaInset(edge: .bottom) {
+                Button { model.showSettings() } label: {
+                    Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 32).padding(.bottom, 8)
+            }
+            .navigationTitle("Vocula")
+            .toolbar(removing: .sidebarToggle)
+            .navigationSplitViewColumnWidth(280)
+        } detail: {
+            NavigationStack {
+                if model.tab == .teach, model.taught != nil {
+                    recordPage
                 } else {
-                    Button("Unpair from \(model.pairing?.host ?? "Mac")", role: .destructive) { model.unpair() }
+                    page { SpeakScreen(model: model) }.navigationTitle(model.speaker?.name ?? "Vocula")
                 }
-            } label: {
-                Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
-            .accessibilityLabel("More")
         }
-        .padding(.horizontal, 20)
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    private func place(_ title: String, _ symbol: String, _ tab: Tab) -> some View {
+        Button(title, systemImage: symbol) {
+            if tab == .speak { leave() } else if model.voice == nil { model.beginNewVoice() } else { model.addAudio() }
+        }
+        .foregroundStyle(Theme.ink)
+        .fontWeight(model.tab == tab ? .semibold : .regular)
+        .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
+    }
+
+    @ViewBuilder private var recordPage: some View {
+        if let voice = model.taught {
+            page { RecordScreen(model: model, voice: voice) }.navigationTitle(model.creating ? "New voice" : voice.name)
+        }
+    }
+
+    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            banners
+            content()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.background.ignoresSafeArea())
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var voiceName: some View {
+        Button { model.showingMenu = true } label: {
+            HStack(spacing: 5) {
+                Text(model.speaker?.name ?? "Vocula").font(.headline).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
+            }
+            .foregroundStyle(Theme.ink)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Voice: \(model.speaker?.name ?? "none"). Voices and settings")
     }
 
     @ViewBuilder private var banners: some View {
-        if model.demo {
-            Banner(
-                text: "Demo: you hear the system voice, not yours. Your own voice needs the free Vocula Mac app.",
-                action: "Connect a Mac", run: model.unpair)
-        }
         if model.unpaired {
-            Banner(text: "This \(device) is no longer paired.", action: "Pair again", run: model.unpair)
+            Banner(
+                text: "Your Mac no longer accepts this \(device).", action: "Pair again", run: model.showMac,
+                second: ("Use without a Mac", model.unpair))
         } else if model.unreachable {
             Banner(
-                text: "Can't reach your Mac. Keep it awake with Vocula running, on the same Wi-Fi, and allow Local Network.",
-                action: "Try again", run: { Task { await model.load() } },
+                text: "Can't reach your Mac.", action: "Try again", run: { Task { await model.load() } })
+        } else if model.away {
+            Banner(
+                text: "Your Mac is away, so this \(device) works on its own. Keep the Mac awake with Vocula running, on the same Wi-Fi, and allow Local Network.",
+                action: model.loading ? "Looking…" : "Try again", run: { Task { await model.load() } },
                 second: ("Open Settings", model.openSettings))
+        } else if model.offersMove {
+            Banner(
+                text: "\(model.recordingsHere) on this \(device) can move to your Mac, to copy your voice from.",
+                action: model.movingTakes ? "Moving…" : "Move",
+                run: { Task { await model.moveTakes() } },
+                second: ("Not now", { model.offersMove = false }), symbol: "laptopcomputer.and.arrow.down")
         }
-        if let error = model.error, !model.creating {
+        if let error = model.error {
             Banner(text: error, action: "Try again", run: { Task { await model.load() } })
         }
         if model.micDenied {
-            Banner(text: "Vocula cannot use the microphone.", action: "Open Settings", run: model.openSettings)
+            Banner(text: "The microphone is off for Vocula. You can still upload files.", action: "Open Settings", run: model.openSettings)
         }
-        if !model.unsent.isEmpty && !model.sending {
-            Banner(text: "Your last take was not sent.", action: "Send again", run: model.sendTake)
+        if !model.sendable.isEmpty && !model.sending {
+            Banner(
+                text: model.standalone ? "Your last take was not saved." : "Your last take was not sent.",
+                action: model.standalone ? "Save again" : "Send again", run: model.sendTake)
         }
-    }
-
-    private var welcome: some View {
-        VStack(spacing: 14) {
-            Spacer()
-            Text("Clone your voice locally").font(Theme.serif(28)).multilineTextAlignment(.center)
-            Text("Name it, then read a few lines aloud. Voices made on your Mac appear here too.")
-                .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-            Button("New voice") { model.beginNewVoice() }.buttonStyle(.borderedProminent).controlSize(.large)
-            Spacer()
-        }
-        .padding(.horizontal, 30)
     }
 }
