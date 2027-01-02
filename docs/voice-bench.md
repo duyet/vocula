@@ -70,3 +70,22 @@ Six speakers for each language, three women and three men. Each says four senten
 ## Speech and licences
 
 Only the ids, checksums and words of the recordings are in this repository. [LibriTTS](https://www.openslr.org/60/) is CC BY 4.0 (Zen et al., 2019). [Common Voice](https://commonvoice.mozilla.org/) is CC0; its users promise not to try to identify the speakers. Do not use the cloned voices for anything but this test.
+
+## Small models for the phone (Pocket TTS, Chatterbox Nano)
+
+`bench/phone/` makes the clips of two Core ML models on a Mac runner; the same scorers then judge them (`.github/workflows/phone-bench.yml`). This is written before the first run.
+
+**The decision.** Build a small model into Vocula only if, in English, all of these hold:
+
+1. Word errors are at most the real recordings' plus 2 points (3% for English, so 5%).
+2. At most 2 of 48 clips fail (*empty*, *cut off*, *runaway*, *error*). A clip that was skipped or could not be made counts as a failure, never as a fast or good one.
+3. Similarity is within the difference this test can see (the report's "detectable difference") of `voxcpm2-8bit`, the report's baseline. A larger gap is reported as a worse clone, and the owner decides whether the size is worth it. A gap below it is a tie.
+4. A person listens to six clips and agrees the voice is the speaker's. Scores do not replace this.
+
+Speed is not part of the decision: a virtual Mac has no Neural Engine, so its seconds say nothing about an iPhone. Memory of the process is read, but an iPhone figure needs a phone.
+
+**The noise.** 6 speakers, 4 sentences, 2 seeds, one run of each clip. The scorers' seed noise and detectable difference (from `bench/scoring.py`) are printed in the report; an effect smaller than them is not reported as an effect. Pocket TTS cannot be given a seed through FluidAudio's public calls, so its two "seeds" are two unseeded draws. Every number is kept with its run count, in `speak.json` (`runs_per_clip`, `seeds`).
+
+**What else a number could measure.** A failed clip leaves `"error"` in `speak.json` and no time; it is scored as all words missing. An empty or almost silent clip (under 0.3 s) is an error too. Chatterbox must have its watermark loaded, or the run stops: the watermark changes the audio that is scored.
+
+**Compute units.** Core ML does not report where an operation ran. `compute_units` in `speak.json` is what the packages' source asks for, not a measurement.
