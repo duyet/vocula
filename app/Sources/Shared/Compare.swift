@@ -285,7 +285,7 @@ struct CompareView: View {
             }
         case .listening:
             Button { model.showNames() } label: { label("Show the names") }
-                buttonStyle(Pill(prominent: true)).disabled(!round.canShow)
+                .buttonStyle(Pill(prominent: true)).disabled(!round.canShow)
         case .shown:
             let build = round.winner?.build, speaks = build != nil && build?.id == model.catalogue?.speaker(for: voice)?.id
             if speaks {
@@ -298,7 +298,7 @@ struct CompareView: View {
                         .buttonStyle(Pill(prominent: true))
                 }
                 Button { model.beginComparison() } label: { label("Another sentence") }
-                    buttonStyle(Pill(prominent: build == nil || speaks))
+                    .buttonStyle(Pill(prominent: build == nil || speaks))
             }
         }
     }
