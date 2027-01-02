@@ -1,0 +1,931 @@
+{
+ "datasets": {
+  "LibriTTS": {
+   "repo": "mythicinfinity/libritts",
+   "revision": "35f26bdafa9883b5524f17931216af78632db8eb",
+   "licence": "CC BY 4.0",
+   "part": "dev-clean",
+   "home": "https://www.openslr.org/60/"
+  },
+  "Common Voice 22 Vietnamese": {
+   "repo": "fsicoli/common_voice_22_0",
+   "revision": "ae911de250fe9375d08e2daa2105b671d659d446",
+   "licence": "CC0 1.0",
+   "part": "dev and test",
+   "home": "https://commonvoice.mozilla.org/"
+  }
+ },
+ "speakers": [
+  {
+   "name": "en-f1",
+   "language": "en",
+   "gender": "F",
+   "dataset": "LibriTTS",
+   "takes": [
+    {
+     "id": "3536_23268_000006_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "ac971e622bf61efdc0654fd96393c7759acbf1e5287253ef14718cbc646911f6",
+     "seconds": 8.17,
+     "text": "She, however, flattered herself that what she had said might be excused as a mistake, the lapse of memory, or some other trifling fault, when he should know the truth."
+    },
+    {
+     "id": "3536_23268_000019_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "dacf090ba30f369fb3d5e2a795b2bc290e4daa3a0acbb5f65219b74eb88485d6",
+     "seconds": 2.81,
+     "text": "\"Miss Milner, you shall not leave the house this evening.\""
+    },
+    {
+     "id": "3536_23268_000021_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "a4b41aaa61cffa41bfe4f7dcb3f3cbaf064cf00452de5988e791b00a962d1b8b",
+     "seconds": 6.32,
+     "text": "\"I command you to stay at home this evening.\" And he walked immediately out of the apartment by another door."
+    }
+   ],
+   "held_out": [
+    {
+     "id": "3536_8226_000021_000011.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "5d14eb8e1b9a0cb27db5de42694e889c4c93f72c4c8f28644c41e5b1cc233efc",
+     "seconds": 4.32,
+     "text": "\"Perhaps you could put on your coat, and walk out with me for a few minutes,\" said Trevelyan."
+    },
+    {
+     "id": "3536_8226_000010_000004.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "4279df8ce56d02ecb2b2685a9191ccfbced155317f90a2e3dd0dd2ebba1f376a",
+     "seconds": 9.68,
+     "text": "It ain't the regular line of business, Bozzle; and there ain't no good to be got, never, by going off the regular line.\" Whereupon Bozzle scratched his head and again read the letter."
+    },
+    {
+     "id": "3536_8226_000020_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "aac0b9d3ead98d93fc6522cb7bea2c5e285d29983011450cec9c4488e2f6677c",
+     "seconds": 8.85,
+     "text": "\"I'm not a taking of her part, b A woman as has a husband as finds her with her wittels regular, and with what's decent and comfortable beside, ought to be contented."
+    },
+    {
+     "id": "3536_8226_000021_000003.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "3d80f1ea2a97e6dd173150f18c061f61f489c3723789e75b20c2713de169fb26",
+     "seconds": 2.66,
+     "text": "Then Bozzle came forward and introduced his wife."
+    },
+    {
+     "id": "3536_8226_000029_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "a9fb93eb3604d94b3bc7abbc83998ef16f1435aae2bd273fbd25cbafdfa68783",
+     "seconds": 3.88,
+     "text": "Bozzle paused a moment before he replied, and then smiled as he spoke."
+    },
+    {
+     "id": "3536_8226_000017_000002.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "645626952426f1c7467c9f35de9ab1ae9f656468baba3d421eb0d4cb0a8e3d7e",
+     "seconds": 2.58,
+     "text": "He'll get the child fast enough if he'll go before the court.\""
+    }
+   ]
+  },
+  {
+   "name": "vi-f1",
+   "language": "vi",
+   "gender": "F",
+   "dataset": "Common Voice 22 Vietnamese",
+   "takes": [
+    {
+     "id": "common_voice_vi_25257405.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "9b8c13e0e2bbe2743f9dd59ba3c6fbb90cb5fecd59db63d60ef0db2d3b664b26",
+     "seconds": 3.06,
+     "text": "với Sự thật không thể chối cãi"
+    },
+    {
+     "id": "common_voice_vi_25257417.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "e708b15d3f46422fdab836b89f4b710a8e94eb62abe48f6b933f9c26be8bf497",
+     "seconds": 3.54,
+     "text": "Giàu có sống một mình nhưng hơn nửa năm nay"
+    },
+    {
+     "id": "common_voice_vi_25257423.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "58acc580ad437691beebb0c6ce97c01274d3570e6fd9c5b784775574fabad0ca",
+     "seconds": 2.63,
+     "text": "Xem thêm các bài thơ khác:"
+    },
+    {
+     "id": "common_voice_vi_25257438.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "751fef9e6844985edfa78140aa832d38f183e5d7b2925317d6ba758f4e241684",
+     "seconds": 4.56,
+     "text": "chỉ với một suy nghĩ mà Trinh đã gián tiếp giết người"
+    }
+   ],
+   "held_out": [
+    {
+     "id": "common_voice_vi_25257439.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "12c6912608014432d70e45fb17d07ddcb38a767e1f98aabece42ce6ec71f0ea4",
+     "seconds": 3.06,
+     "text": "Thật thà là cha dại."
+    },
+    {
+     "id": "common_voice_vi_25257445.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "6f2e30d9910e1648134fb9853e13b33135189ebe47e18ade5874391c80b79770",
+     "seconds": 2.7,
+     "text": "em không tin bà ấy lừa mình"
+    },
+    {
+     "id": "common_voice_vi_25257467.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "4e47747d9d90937497fab7829f8bd64a110644ccdd2834af3ca83f43c9c7a909",
+     "seconds": 3.09,
+     "text": "Sau khi vệ sinh cá nhân xong xuôi"
+    },
+    {
+     "id": "common_voice_vi_25257475.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "26b358cafcbb13365e6357d7b77a765bca9cceaffe9e49376496428869dddf03",
+     "seconds": 3.48,
+     "text": "nó không chống đỡ được thì họa lớn sẽ ập đến"
+    },
+    {
+     "id": "common_voice_vi_25257487.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "95aeb3b3856c21e1df843c69d97d6395240ce4e2dc04eaa8ae8d0b2cb28aa2dc",
+     "seconds": 3.33,
+     "text": "cho nên hiện tượng này cũng không có gì lạ"
+    },
+    {
+     "id": "common_voice_vi_25257488.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "9f0b7123666f8563db3cf99ed87e52aa66f6f15d006661186bb84c7e40cb5c59",
+     "seconds": 3.76,
+     "text": "Em đứng lặng mắt nhìn ai không nói"
+    }
+   ]
+  },
+  {
+   "name": "en-m1",
+   "language": "en",
+   "gender": "M",
+   "dataset": "LibriTTS",
+   "takes": [
+    {
+     "id": "2902_9008_000005_000007.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "faca6b1a239712c8dcee0dd54f103a643c626d02b57e8c40d1ee00b5e791af00",
+     "seconds": 5.06,
+     "text": "If the gods have deserted their oracles, they have not deserted the souls who aspire to them."
+    },
+    {
+     "id": "2902_9008_000006_000004.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "c409f19b840953294768f7c9aa0fddf053f105bc979871876210393758a775e9",
+     "seconds": 7.93,
+     "text": "To show oneself superior to the herd, by seeing boundless depths of living glory in myths which have become dark and dead to them...."
+    }
+   ],
+   "held_out": [
+    {
+     "id": "2902_9006_000000_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "c9f6c045a45a32e21a0e887a56a942816042ab4b85e20285fb930edab0e1ce9b",
+     "seconds": 2.78,
+     "text": "All LibriVox recordings are in the public domain."
+    },
+    {
+     "id": "2902_9006_000010_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "ea55e69749677fb8f44781c0cce52a7258f363f20fa317e0465d74d420bb245b",
+     "seconds": 7.23,
+     "text": "For a time had arrived, in which no teacher who did not put forth the most lofty pretensions to righteousness could expect a hearing."
+    },
+    {
+     "id": "2902_9006_000014_000005.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "950617693ac151f9f8bbf2156d75415d0407e5f0c8930a4b4d525411970c14a3",
+     "seconds": 4.11,
+     "text": "So thought many then, and, as I believe, not unwisely."
+    },
+    {
+     "id": "2902_9006_000008_000003.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "be2874ab85a22e86b59bc804e4b112c812f133b64137f31beefc9c0756b622a8",
+     "seconds": 5.3,
+     "text": "He dare not tell how evil people were; he will not be believed if he tells how good they were."
+    },
+    {
+     "id": "2902_9006_000020_000006.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "a573f7cbed9b82e0e7b0e2dab77b006c34d0f3429792d1b3783173a2943d5aee",
+     "seconds": 6.57,
+     "text": "The fifteen years before the time of this tale had decided the fate of Greece; the last four that of Rome itself."
+    },
+    {
+     "id": "2902_9006_000022_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#0",
+     "sha256": "3420df29f8f08cfa48c4114ee833611011a3715cbfa4bf2e40c4ea80144ae3f5",
+     "seconds": 5.65,
+     "text": "The Egyptian and Syrian Churches, therefore, were destined to labour not for themselves, but for us."
+    }
+   ]
+  },
+  {
+   "name": "vi-m1",
+   "language": "vi",
+   "gender": "M",
+   "dataset": "Common Voice 22 Vietnamese",
+   "takes": [
+    {
+     "id": "common_voice_vi_25225608.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "35d97f0d648790a00b02ff055291bfb9bed16f317d56ce4d01c68e29f37ab8c0",
+     "seconds": 3.42,
+     "text": "Ngày nào đó trên mặt trang kỷ niệm"
+    },
+    {
+     "id": "common_voice_vi_25225618.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "b5a69025aaaa8bab6ce1be4e6498eb926f85f4b4b8c59fe6dba095e6b1221c0d",
+     "seconds": 4.26,
+     "text": "Còn hai người nữa sẽ ở chung với A Hội"
+    },
+    {
+     "id": "common_voice_vi_25225635.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "a505128d00798308240517c0fa1621ef19575404af15c41e12f8eddb9e861dd7",
+     "seconds": 4.47,
+     "text": "Bực thế chứ, xe để đây sao lại xịt lốp được"
+    },
+    {
+     "id": "common_voice_vi_25225644.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "947b2f0ba02bd728a728aa8fdafbe162002358bfa0013b3ee7789d053aef05a6",
+     "seconds": 4.32,
+     "text": "suốt ngày đem hòn đá đó bên người con cũng thấy khó chịu"
+    }
+   ],
+   "held_out": [
+    {
+     "id": "common_voice_vi_25225727.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "3eef4f81eae66020bb4f01b97bb84de5baed01cfaf24b43cb0a7517884d1dc8c",
+     "seconds": 2.85,
+     "text": "Nhưng mà quý cô này tôi khuyên cô điều này"
+    },
+    {
+     "id": "common_voice_vi_25225743.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "3fd109d7d97dfb81f65b5061e2cea1e7178ce6639596978d0e709de087d6a1c4",
+     "seconds": 2.81,
+     "text": "Đời vô tình nghiệt ngã"
+    },
+    {
+     "id": "common_voice_vi_25225879.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "d135f398e8f5f3dc4a0156355554072a133045e4053888f88fe09cda280134db",
+     "seconds": 2.67,
+     "text": "Rất nhiều hình ảnh đủ mọi góc độ"
+    },
+    {
+     "id": "common_voice_vi_25225896.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "6ff9c35714dc877d14581d80ba7196d3f323adc78807c8277910b363db6d1772",
+     "seconds": 2.79,
+     "text": "mẹ em nghe em hỏi mà gào lên"
+    },
+    {
+     "id": "common_voice_vi_25225922.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "aa5a83f6c95d6ea791ae13afcd2eeffce7b891b3934c7af72f5b3ffe630575b0",
+     "seconds": 2.97,
+     "text": "Và thường đem lòng yêu thương cô chủ quán đây"
+    },
+    {
+     "id": "common_voice_vi_25225931.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "40cf84af8fb9bcdbafa4e44579b978cc332df6152439991f8c843007fbb273d4",
+     "seconds": 5.34,
+     "text": "Chị nghĩ rằng thà cho tên trộm lấy hết đồ đạc cũng được"
+    }
+   ]
+  },
+  {
+   "name": "en-f2",
+   "language": "en",
+   "gender": "F",
+   "dataset": "LibriTTS",
+   "takes": [
+    {
+     "id": "1462_170142_000001_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "6c8f2038b4f436923ab47f2421fa9ccfae6942af5cb5ab99ee92ebe82e2fbb55",
+     "seconds": 4.0,
+     "text": "The last two days of the voyage Bartley found almost intolerable."
+    },
+    {
+     "id": "1462_170142_000001_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "fc14ad3203528b96e4e11217384bf133c099a74f86216fb04f74999e5465b624",
+     "seconds": 7.32,
+     "text": "The stop at Queenstown, the tedious passage up the Mersey, were things that he noted dimly through his growing impatience."
+    },
+    {
+     "id": "1462_170142_000002_000008.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#1",
+     "sha256": "b20d8d0d24f274db57d9eccd449256264be203a3cb5605e1d9f732b5b4673b82",
+     "seconds": 2.72,
+     "text": "\"Oh, what a grand thing to happen on a raw day!"
+    }
+   ],
+   "held_out": [
+    {
+     "id": "1462_170145_000003_000002.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#2",
+     "sha256": "0952c5cbf24876af337711557bed5f6b43044d8aad3f87791a8f09c146dd25da",
+     "seconds": 8.01,
+     "text": "Besides his sleeping room and bath, there was a large room, formerly a painter's studio, which he used as a study and office."
+    },
+    {
+     "id": "1462_170145_000004_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#2",
+     "sha256": "946eabdabda3e3209176e1337360c06ba9b648d9c065f70e028d8d886d7db4e5",
+     "seconds": 9.99,
+     "text": "When Alexander came back from dinner he put more wood on his fire, made himself comfortable, and settled down at his desk, where he began checking over estimate sheets."
+    },
+    {
+     "id": "1462_170145_000004_000005.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#2",
+     "sha256": "4e58b0e2474605787d04db1491d42e04f4c14efb9e22ac73d428c5c24b667432",
+     "seconds": 3.61,
+     "text": "He stood for a moment in awkward constraint, his pipe in his hand."
+    },
+    {
+     "id": "1462_170145_000005_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#2",
+     "sha256": "207b69905ea40bea61f4ee279a0ebaaba655c90e8a50652656d46a899c78aa63",
+     "seconds": 3.62,
+     "text": "He pointed to a chair by the fire and went back to his worktable."
+    },
+    {
+     "id": "1462_170145_000006_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#2",
+     "sha256": "4c7dd7cd386a0aedd3ff3371726e15f5a2fb489e6dad0927aae9290da801d197",
+     "seconds": 4.52,
+     "text": "He was standing behind the table, turning over a pile of blueprints nervously."
+    },
+    {
+     "id": "1462_170145_000006_000002.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#2",
+     "sha256": "b801ab938096fbf3f0afa86ee298efbe32526dc08ecee9fecc05973c35a17d54",
+     "seconds": 7.29,
+     "text": "There was something about him that made Hilda wish herself at her hotel again, in the street below, anywhere but where she was."
+    }
+   ]
+  },
+  {
+   "name": "vi-f2",
+   "language": "vi",
+   "gender": "F",
+   "dataset": "Common Voice 22 Vietnamese",
+   "takes": [
+    {
+     "id": "common_voice_vi_25222780.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "90412c95b6b9a39b36737139ecac8721e1a5772ed0eaf42d1a0949fc06950e86",
+     "seconds": 2.79,
+     "text": "Quần đax mất tất cả chán chường tuyệt vọng"
+    },
+    {
+     "id": "common_voice_vi_25222810.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "64982ca703f41a6d7ab65ba29b5416ba08db3c6d771cf0258c6e45deac62b925",
+     "seconds": 3.87,
+     "text": "Đến giờ cho con ăn rồi mày ngồi đây đợi tao một lát nhá"
+    },
+    {
+     "id": "common_voice_vi_25222833.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "f3589407ec5a4b236e75b2f3aa0d673133067acac3b638989c7e42f4951f6cf0",
+     "seconds": 3.78,
+     "text": "Ngoài tính nước ngọt chảy tong tong thì mọi thứ dường như bất động"
+    },
+    {
+     "id": "common_voice_vi_25222862.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "eb6cd9199558c11c7a2bc1f7fe847e313d455ca0beadc4bfbf72f382f26f93bd",
+     "seconds": 2.67,
+     "text": "Đừng hôn, dù thấy cánh hoa tươi"
+    }
+   ],
+   "held_out": [
+    {
+     "id": "common_voice_vi_25222863.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "5c4f840a946e7863d0b848693c943c9a0d636ab92b01e1e06c5b2f64c1486dd7",
+     "seconds": 2.91,
+     "text": "Apheng lấy quạt tay choàng nó, nó liền hỏi"
+    },
+    {
+     "id": "common_voice_vi_25222882.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "9cfeab81b14a206a2cb9dcd47f829a55afd89b7165fb39d718541d7a9a67fb9b",
+     "seconds": 3.42,
+     "text": "Tôi vội chạy ra bên ngoài gọi mọi người vào bên trong"
+    },
+    {
+     "id": "common_voice_vi_25222893.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "5feaab6590a9fd6bed1d1dc549b4b03b61a86580f821670784cb5d09474c1ed6",
+     "seconds": 3.48,
+     "text": "Chinh lại tiếp tục một mình đắm chìm trong dục vọng Hư Ảo"
+    },
+    {
+     "id": "common_voice_vi_25223011.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "dad5903848fdd019edb791753a88fab691e2f2b39b69206a00714fe4d2dc361c",
+     "seconds": 2.76,
+     "text": "Hơn nữa thì bé kuman của tao biết phải làm gì"
+    },
+    {
+     "id": "common_voice_vi_25223030.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "8c1905f5f7e0278d877ad38932c117f780e2f646bfe6c8249434f9bbe3fa8a23",
+     "seconds": 2.88,
+     "text": "Khi đã Ở gần chủ được khoảng một thời gian nhất định"
+    },
+    {
+     "id": "common_voice_vi_25223031.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "74fa718cb096b6b500d61df6fe887a909902aeab9562e20955bf2eb6636e0c16",
+     "seconds": 3.06,
+     "text": "Nên mẹ bắt em tắt đèn đi ngủ sớm còn giữ sức"
+    }
+   ]
+  },
+  {
+   "name": "en-m2",
+   "language": "en",
+   "gender": "M",
+   "dataset": "LibriTTS",
+   "takes": [
+    {
+     "id": "251_136532_000000_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#4",
+     "sha256": "a612c02709e9092ebd3cdae58b2b87f24b85261b8d3bb3a00da9b012e4d4b0a6",
+     "seconds": 4.95,
+     "text": "Shortly afterward, the malady turned into a mild fever, from which she recovered."
+    },
+    {
+     "id": "251_136532_000000_000003.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#4",
+     "sha256": "b34ba593f4ac9b498c53a045e159d171077bb659b4f5f8280e042788cff6642a",
+     "seconds": 4.12,
+     "text": "Fitzgerald was still trying to find out how the germ had been transmitted."
+    },
+    {
+     "id": "251_136532_000002_000003.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#4",
+     "sha256": "1fa5c80420b8d0407050b29b7ec94e49749a71fe52ace3c924148ce2f0c12e03",
+     "seconds": 6.92,
+     "text": "He and Ivan Fitzgerald skinned and mounted it, and then dissected the carcass almost tissue by tissue."
+    }
+   ],
+   "held_out": [
+    {
+     "id": "251_137823_000003_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#5",
+     "sha256": "7a23a8591601829019cc544ecc918fb79ba653172699017b84f470defc5806ef",
+     "seconds": 6.78,
+     "text": "The eighteen year old inventor accepted the challenge with a smile. \"I'll be glad to try, sir,\" he replied."
+    },
+    {
+     "id": "251_137823_000004_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#5",
+     "sha256": "c246dd9ea1f15f2f5cf7123ff0a3f86d0f071f839e200268ae3a2e0b2a9c824b",
+     "seconds": 5.77,
+     "text": "Bud Barclay, a dark haired young flier and Tom Swift Jr's closest friend, chuckled."
+    },
+    {
+     "id": "251_137823_000004_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#5",
+     "sha256": "0592447e6210d961d448b97a8658ce8a02a9497dc03895d3f235661c0a9c185c",
+     "seconds": 4.91,
+     "text": "\"If anyone can get the bugs out of your new invention, genius boy here will do it!\""
+    },
+    {
+     "id": "251_137823_000005_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#5",
+     "sha256": "bbeaf8c77080d1b3b430fe3327973984c50d06580cf42410ed052ecf1aaa10c2",
+     "seconds": 5.3,
+     "text": "The two boys followed mr Faber and his engineers to a wooden building which was tightly guarded."
+    },
+    {
+     "id": "251_137823_000005_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#5",
+     "sha256": "aafba153f18f418ba0601806d6c0472447921819ccbf108645a5064019a33e17",
+     "seconds": 4.73,
+     "text": "Inside, a secret rocket telemetering device was mounted on its test stand."
+    },
+    {
+     "id": "251_137823_000006_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#5",
+     "sha256": "d19f60e8667a90778264992348d9389ab4aa82681f524d6f475de2494d247791",
+     "seconds": 5.55,
+     "text": "\"As you know, Tom,\" mr Faber began, \"the usual conditions of rocket flight will be-\""
+    }
+   ]
+  },
+  {
+   "name": "vi-m2",
+   "language": "vi",
+   "gender": "M",
+   "dataset": "Common Voice 22 Vietnamese",
+   "takes": [
+    {
+     "id": "common_voice_vi_21833214.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "ea7bebf34263ddc54e9a8a7fb52f1c06a3dbda8b1f26580cc009e1e71e8908de",
+     "seconds": 5.01,
+     "text": "Dứt lời Trinh vội bỏ ra ngoài quên lấy cả tiền"
+    },
+    {
+     "id": "common_voice_vi_21833242.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "20a6d448ddcf4bdc54565b927a0fd83d074ccc4a4f158a89f4d1d9fa20112d0c",
+     "seconds": 2.64,
+     "text": "Ở bên trong Trinh tự hỏi"
+    },
+    {
+     "id": "common_voice_vi_21833243.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "dd3f144f64af5f116991e0f09376e44a0cbed682ee80d1359b54cc3e4c735cc1",
+     "seconds": 3.87,
+     "text": "Nhưng đáng tiếc là thảo không hề xuất"
+    },
+    {
+     "id": "common_voice_vi_21833244.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "570508f24258cb15e31c0198a5e0285bc1e4d9bca3557987b87530a29ba4652e",
+     "seconds": 5.7,
+     "text": "Nó bắt hồn anh chàng ấy định biến anh ta thành một cặp đôi"
+    }
+   ],
+   "held_out": [
+    {
+     "id": "common_voice_vi_21833245.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "54bb85723cc58a7cb9a3415d44df44a19ee9c35fad93510b1b6409611e542ede",
+     "seconds": 5.66,
+     "text": "Mấy người cứ tin thầy cúng rồi mất mạng lại trách nhau"
+    },
+    {
+     "id": "common_voice_vi_21833251.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "0e13460a5ce6312630bf4fe2d65dadf0a5a7273ba58e4b4c3bcce46f79b7e649",
+     "seconds": 4.11,
+     "text": "Trước khi đi ra khỏi cửa Trinh có nghe bác sĩ nói"
+    },
+    {
+     "id": "common_voice_vi_21833253.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "ff86ed0de811eace31f7109a912e8170ecfbbc4e2f02d7e7cf6f530737fa3227",
+     "seconds": 6.29,
+     "text": "Nhớ Bác nói láo cây xoài em không ra quả thật"
+    },
+    {
+     "id": "common_voice_vi_21833254.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "c7f5bbbb57b9b4178738deea93787158058c8f90175a1bdf0b6a6dfa0998f934",
+     "seconds": 2.82,
+     "text": "Thả hổ về rừng"
+    },
+    {
+     "id": "common_voice_vi_21833255.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "08accd827ed9af4492c73f0939ba68e2c6be34ea56a6d67482b617f7e11088b2",
+     "seconds": 4.9,
+     "text": "Được rồi anh nghỉ ngơi rồi sẽ nhớ"
+    },
+    {
+     "id": "common_voice_vi_21833259.mp3",
+     "source": "audio/vi/dev/vi_dev_0.tar",
+     "sha256": "a3ffd6333b3aad143d873ee53eb25bd23a7d0aab3a4e659652c9bd3981885aba",
+     "seconds": 5.28,
+     "text": "Bố em liền cười bảo với chú"
+    }
+   ]
+  },
+  {
+   "name": "en-f3",
+   "language": "en",
+   "gender": "F",
+   "dataset": "LibriTTS",
+   "takes": [
+    {
+     "id": "6313_66129_000004_000003.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#10",
+     "sha256": "cdb42c596799f26f959a7c7b29432330f9287aa974a9b94e9f0e22397dce7fab",
+     "seconds": 7.95,
+     "text": "The fire would be ready and thus no time would be lost in preparing the first meal of the day, which, in this case, would be breakfast, dinner and supper all in one."
+    },
+    {
+     "id": "6313_66129_000011_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#10",
+     "sha256": "855c204bc9399a57386427bbea8cc836e016d07f6a772d928b7a949ec44d18f7",
+     "seconds": 3.24,
+     "text": "\"Cold water is the most nourishing thing we've touched since last night.\""
+    },
+    {
+     "id": "6313_66129_000013_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#10",
+     "sha256": "5bd71da7cc82d57d8447dd48106d89ff83cfac876f61dbab04c15f1ff8f1bacf",
+     "seconds": 3.84,
+     "text": "It must have come to life some time during the night and dug its way out,\" laughed Tad."
+    }
+   ],
+   "held_out": [
+    {
+     "id": "6313_76958_000004_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#11",
+     "sha256": "64b85430329363794a7fbb1c37378fa74c4a82a71f1685917ed5e8e631934c27",
+     "seconds": 3.66,
+     "text": "In a few moments the sound of singing was borne to the ears of the campers."
+    },
+    {
+     "id": "6313_76958_000008_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#11",
+     "sha256": "6008cfd774df77ca35d73bd14f2047a39d93bd3506afacf266015d6db8579d94",
+     "seconds": 7.02,
+     "text": "\"Little black bull came down the hillside, Down the hillside, down the hillside, Little black bull came down the hillside, Long time ago.\""
+    },
+    {
+     "id": "6313_76958_000009_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#11",
+     "sha256": "730929351f43da0e86b1c1d755781cb63fc568007c90bf135c84e45b93b7acbf",
+     "seconds": 5.93,
+     "text": "\"I don't call that much of a song,\" sniffed Chunky contemptuously after a moment of silence on the part of the group."
+    },
+    {
+     "id": "6313_76958_000010_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#11",
+     "sha256": "cd4d77981c3776fe1477fa0146486db05094557dbb0f7920f073950ebb663207",
+     "seconds": 3.0,
+     "text": "\"Better not try it out on the range,\" smiled the foreman."
+    },
+    {
+     "id": "6313_76958_000013_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#11",
+     "sha256": "ef39c5380da06009f579e310e16c315bac58ceebcaa049764403ed8dca526dc1",
+     "seconds": 2.55,
+     "text": "A loud laugh followed at Chunky's expense."
+    },
+    {
+     "id": "6313_76958_000014_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#11",
+     "sha256": "ae6a409c77e8634e9578cebd10775127136cb2f5fa29a8e1f3ab35638e854b59",
+     "seconds": 6.63,
+     "text": "\"When you get to be half as good a man on cows as your friend the Pinto, here, you'll be a full grown man,\" added Big foot."
+    }
+   ]
+  },
+  {
+   "name": "vi-f3",
+   "language": "vi",
+   "gender": "F",
+   "dataset": "Common Voice 22 Vietnamese",
+   "takes": [
+    {
+     "id": "common_voice_vi_25709570.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "704a58ba296fcba37bf8ec9b8134b9aef1976298f06b4267444c07d4d682850a",
+     "seconds": 3.24,
+     "text": "Tìm em trong đôi mắt của mùa thu"
+    },
+    {
+     "id": "common_voice_vi_25709798.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "1e7de3b0a9c0c60b2eac70b8ee4b39289289604ef77c9f3d3fd21d2e16629a9b",
+     "seconds": 2.85,
+     "text": "Cho mùa thu rơi thoáng nhẹ qua thềm"
+    },
+    {
+     "id": "common_voice_vi_25721582.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "187f5df705ba591e94fe463fd377c2039182b979ba526269c360abb529c19756",
+     "seconds": 2.81,
+     "text": "Bài viết liên quan"
+    },
+    {
+     "id": "common_voice_vi_25721610.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "7f8f723afa51a545357e9e999610c6e35a3ed4cc1d66e9276093db7c24137e74",
+     "seconds": 2.97,
+     "text": "Nhưng vẫn trồng loài hoa ấy si mê"
+    },
+    {
+     "id": "common_voice_vi_25721611.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "b701c2fdc9bce6a8a6229aa74732622bfb420135867f9ade3a2967aab1f33a30",
+     "seconds": 3.93,
+     "text": "Bông cúc chi, thạch thảo tím giao hòa"
+    }
+   ],
+   "held_out": [
+    {
+     "id": "common_voice_vi_25721629.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "0d0b542a7dcaa116ff8a01e20502c7e50da2a9406c8474eaf160250fed3a9560",
+     "seconds": 2.76,
+     "text": "Ngồi ở bên đường đốt nhang cúng"
+    },
+    {
+     "id": "common_voice_vi_25721631.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "dcc09cbc789b11cb5310687078da67f0794a99e489264e09d643d33d7e070a9f",
+     "seconds": 4.26,
+     "text": "Anh lái xe nghĩ hà ni Lo cho người yêu"
+    },
+    {
+     "id": "common_voice_vi_25721646.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "a119ddd9294b62207bb9cb2bcff55b17645e964b658e11dd18b3180a305f8cf9",
+     "seconds": 3.48,
+     "text": "Kịch bản văn nghệ chào mừng ngày Nhà giáo Việt Nam"
+    },
+    {
+     "id": "common_voice_vi_25721682.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "b9a7dadc54113b1eef8aca8ed0515561f62d806d721180f664e471002bc80799",
+     "seconds": 4.03,
+     "text": "Nụ hôn nồng tê tái lúc đắm say"
+    },
+    {
+     "id": "common_voice_vi_25721710.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "8c2334b0d72aa480333fde33f11552bf4924db87bb5606f774037c62f4174631",
+     "seconds": 4.08,
+     "text": "Trên dốc nhớ chợt trời lên cơn bão"
+    },
+    {
+     "id": "common_voice_vi_25721718.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "78b22a540005bb1c02b2ac02ae4cb31ba41279a45fa6f12afbccfd60ca1c7a59",
+     "seconds": 4.32,
+     "text": "Gió cồn cào se sắt đến rã rời"
+    }
+   ]
+  },
+  {
+   "name": "en-m3",
+   "language": "en",
+   "gender": "M",
+   "dataset": "LibriTTS",
+   "takes": [
+    {
+     "id": "2086_149214_000004_000003.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "6d4fb346adc317d42d5f55be1a5a52dc3079e6124b488a115a590d4fef458e6a",
+     "seconds": 8.24,
+     "text": "If he think fit, also, he may so manage his atmospherical medium as to bring out or mellow the lights and deepen and enrich the shadows of the picture."
+    },
+    {
+     "id": "2086_149214_000004_000005.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "5579653dae9e65b9b85e82284a784e212e74182cddc8c50b319ed4091c34e820",
+     "seconds": 5.13,
+     "text": "He can hardly be said, however, to commit a literary crime even if he disregard this caution."
+    }
+   ],
+   "held_out": [
+    {
+     "id": "2086_149220_000003_000001.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "135e7e372da1208f6517a1bcbc42e49c5de065b302e7c5bb2f6b088e96a535fa",
+     "seconds": 7.53,
+     "text": "A hop vine, springing from last year's root, was beginning to clamber over it, but would be long in covering the roof with its green mantle."
+    },
+    {
+     "id": "2086_149220_000003_000002.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "7b61305f4659560cce1583b94c6732cbc4f42922288771330e9e4cdf7bfdebbc",
+     "seconds": 6.59,
+     "text": "Three of the seven gables either fronted or looked sideways, with a dark solemnity of aspect, down into the garden."
+    },
+    {
+     "id": "2086_149220_000004_000002.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "8c8155c1f66f1173afaa0a1c34b29cefaea105122ff50f7e5836611c1848c84c",
+     "seconds": 7.29,
+     "text": "Phoebe saw, however, that their growth must have been checked by a degree of careful labor, bestowed daily and systematically on the garden."
+    },
+    {
+     "id": "2086_149220_000005_000000.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "993b823c1bb69e8a418a7b101a1cbde165aac23f16bdfd7157214492e120cadc",
+     "seconds": 6.35,
+     "text": "Phoebe wondered whose care and toil it could have been that had planted these vegetables, and kept the soil so clean and orderly."
+    },
+    {
+     "id": "2086_149220_000006_000004.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "314ffe2749db35ce11566259344cf6e53c3e5df2e6b4bc17e7148e2d38046452",
+     "seconds": 6.18,
+     "text": "How many aerial voyages might they have made, in quest of honey, or honey laden, betwixt dawn and sunset!"
+    },
+    {
+     "id": "2086_149220_000006_000005.wav",
+     "source": "data/dev.clean/dev.clean-00000-of-00003.parquet#7",
+     "sha256": "c2543ded0fd20bc0558b893828eb21c85f50b1191487ba11c98cdf7dda68c28d",
+     "seconds": 9.02,
+     "text": "Yet, late as it now was, there still arose a pleasant hum out of one or two of the squash blossoms, in the depths of which these bees were plying their golden labor."
+    }
+   ]
+  },
+  {
+   "name": "vi-m3",
+   "language": "vi",
+   "gender": "M",
+   "dataset": "Common Voice 22 Vietnamese",
+   "takes": [
+    {
+     "id": "common_voice_vi_23753753.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "3215eefeae9e328e265ed562d348e34afd21d578575262feafdaedcf18dd7ed5",
+     "seconds": 2.82,
+     "text": "À nhớ ra rồi nhớ rồi"
+    },
+    {
+     "id": "common_voice_vi_23753754.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "4f2fdd963fb89bf17b64a5cf6d1530c4c60af2ce36aef3a7bfffdc10d86b349e",
+     "seconds": 4.66,
+     "text": "Tôi xin phép rồi ngồi thưa chuyện với ông"
+    },
+    {
+     "id": "common_voice_vi_23753755.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "1a7c4a97acabb418942a549c6d5d3717fd1dbc5d09f7d38b530d8c4e4bd7f592",
+     "seconds": 3.42,
+     "text": "Rồi bất ngờ anh ta phóng vụt ra giường"
+    },
+    {
+     "id": "common_voice_vi_23753756.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "0af71a41eaa5115b0505ca4ff760719823d68e4cb796706999256656bc486fa8",
+     "seconds": 3.46,
+     "text": "Cũng không có hiệu nghiệm hay sao"
+    }
+   ],
+   "held_out": [
+    {
+     "id": "common_voice_vi_23753772.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "92dd562687db3abedbf6c20fd00807cf791c585d6c6eeebdf405767e39dab32a",
+     "seconds": 4.58,
+     "text": "Vậy thì tại sao không giúp mình chiếm được tình cảm của quân"
+    },
+    {
+     "id": "common_voice_vi_23753773.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "fc7cfd3642e15b4196c629060c796ca7e75b2d814c290df50ef0f35f41150410",
+     "seconds": 3.1,
+     "text": "Thì lắc đầu nói rằng không còn cách"
+    },
+    {
+     "id": "common_voice_vi_23753774.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "221d3e51fd322ae6430b787e0fdc5f9d4c55851bdd1d44ed24310b32d407e813",
+     "seconds": 2.93,
+     "text": "Câu hỏi khiến cho Tuấn ngẩng mặt lên nhìn"
+    },
+    {
+     "id": "common_voice_vi_23753775.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "c621ee18a31eee024d820fa1e0e232eed2d52ac9d742ae84646c55071bbe3724",
+     "seconds": 4.2,
+     "text": "Hà ni Lúc này mới hốt hoảng"
+    },
+    {
+     "id": "common_voice_vi_23753776.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "0ff3ea37d0a14c806a7e38439545c5dd53810dd194eb327e8a5204092b5f70e1",
+     "seconds": 2.8,
+     "text": "Có ý là muốn thăm bé"
+    },
+    {
+     "id": "common_voice_vi_23753782.mp3",
+     "source": "audio/vi/test/vi_test_0.tar",
+     "sha256": "f2eccee88e5982ba3f3e0acc65e7a177af34872ca9a275d8967261e8ca455784",
+     "seconds": 2.86,
+     "text": "Nhưng mà mày đi đâu"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,3 @@
+# Downloaded speech and generated clips stay out of git; only ids, checksums and scores go in.
+/data/
+/runs/

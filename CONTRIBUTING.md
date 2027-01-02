@@ -19,6 +19,7 @@ CI (`.github/workflows/ci.yml`) runs these on `macos-26` for pull requests and f
 | `engine/src/vocula/` | Python engine: `service.py` (HTTP service), `models.py` (speech models), `voices.py` and `audio.py` (takes and audio), `share.py` (iPhone access), `paths.py` (data folder and token) |
 | `engine/src/vocula/mcp_server.py`, `client.py` | MCP server for Claude Code, and the client it uses to reach the service |
 | `engine/tests/` | Engine tests |
+| `bench/` | Benchmark of the speech models; see [docs/voice-bench.md](docs/voice-bench.md) |
 | `app/Sources/Shared/` | Screens, app model and engine client used by both apps |
 | `app/Sources/Mac/` | Mac-only code, built with `app/Package.swift`, and from `app/project.yml` for TestFlight |
 | `app/Sources/iOS/` | iPhone-only code, built from `app/project.yml` |

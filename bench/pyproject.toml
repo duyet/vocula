@@ -1,0 +1,22 @@
+[project]
+name = "vocula-bench"
+version = "0"
+description = "Fetches the test voices, scores speech and writes the results table. Models run in ../engine."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "aiohttp",
+    "faster-whisper==1.2.1",
+    "fsspec",
+    "huggingface-hub",
+    "kaldi-native-fbank",
+    "num2words",
+    "numpy",
+    "onnxruntime",
+    "pyarrow",
+    "requests",
+    "scipy",
+    "soundfile",
+]
+
+[tool.uv]
+package = false
