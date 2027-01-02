@@ -41,12 +41,12 @@ One line of controls:
 
 ### iPhone alone
 
-Cloning on an iPhone alone is possible in **English**, with ready Core ML models, and not yet in **Vietnamese**. The page opens with that, per language of the person's own voices, before it names a model:
+Cloning on an iPhone alone is possible in **English** for now, with ready Core ML models, and not yet in the other languages. No language is put first or made the default: the page opens with what the phone can do for each language of the person's own voices, in the order of those voices, before it names a model. The mockup shows English and Vietnamese as two examples of the two kinds of line:
 
 > **English** For My voice. Needs one download, 405 MB.
-> **Vietnamese** For Mai. No model for an iPhone speaks it yet. A Mac does it.
+> **Another language** For Mai. No model for an iPhone speaks it yet. A Mac does it.
 
-Then the models for this iPhone, then one row "With a Mac". A person whose voices are all Vietnamese gets **Use a Mac** as the blue button, and no download that would not help them. The speak page says the same if Vietnamese is chosen: "This iPhone cannot say Vietnamese in your voice. Use a Mac."
+Then the models for this iPhone, then one row "With a Mac". A person whose voices are all in languages with no model for the phone gets **Use a Mac** as the blue button, and no download that would not help them. The speak page says the same for such a language: "This iPhone cannot say <language> in your voice. Use a Mac."
 
 First Pocket TTS (405 MB), second Chatterbox Nano (751 MB, iOS 18). Small models for other European and Asian languages exist too, and can follow. Both are planned. They go into the registry only when the app can run them.
 
@@ -73,7 +73,7 @@ First Pocket TTS (405 MB), second Chatterbox Nano (751 MB, iOS 18). Small models
 | No longer offered | "No longer offered: its licence changed. Your copy still works." Gone from the list if it is not downloaded | Remove |
 | Not for commercial use | A tag, and "For your own use only", before the download. Not shown on iPhone and iPad | Get |
 | Needs a newer app or iOS | "Needs Vocula 0.3.0 or newer", "Needs iOS 18" | Update |
-| Does not speak a voice's language | "Does not speak Vietnamese, which Mai uses" | Get |
+| Does not speak a voice's language | "Does not speak <language>, which Mai uses" | Get |
 | Not measured | "Not measured yet" in a dashed box | |
 
 The button says **Stop**, never Pause: today a large file starts again from zero. "Pause" comes with real resume (slice 11).
@@ -95,7 +95,7 @@ The action follows the state: **Get, 3.2 GB**, then **Hear it in my voice**, the
 
 Today only VoxCPM2 8-bit in English has such numbers. Another size of the same model does not borrow them.
 
-**Measured by others** is its own box: a plain number, its source, no scale and no mark. Their scale differs from ours, and the box says so. A maker's number about its own model reads "says its maker". All numbers of the survey are of this kind. (VoxCPM2's Vietnamese likeness is left out of the example: the survey gives it as 76.0 in one table and 80.0 and 83.3 in another.)
+**Measured by others** is its own box: a plain number, its source, no scale and no mark. Their scale differs from ours, and the box says so. A maker's number about its own model reads "says its maker". All numbers of the survey are of this kind. (VoxCPM2's likeness in one language is left out of the example: the survey gives it as 76.0 in one table and 80.0 and 83.3 in another.)
 
 **Engine** is a line to read ("MLX, chosen by Vocula"). Vocula picks the fastest one that works for each build and device. A person cannot judge that choice, so there is no picker.
 
@@ -189,7 +189,7 @@ One banner, never a window on top. It appears only when nothing is being made, r
 | Mac app from TestFlight | nothing, TestFlight does it | |
 | Mac engine older than the app | "The engine needs an update" | Copy the command |
 | iPhone, iPad | "Vocula 0.2.1 is in the App Store." | Update |
-| New model | "A new model speaks Vietnamese: ..." Only if it speaks a language of the person's voices and runs on the device | See it |
+| New model | "A new model speaks <language>: ..." Only if it speaks a language of the person's voices and runs on the device | See it |
 | New version of a model in use | In its row, no banner. "It may sound a little different. Compare first." The old files stay until the person chooses | Update |
 
 If the check fails, nothing is shown.
