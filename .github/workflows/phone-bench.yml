@@ -1,0 +1,117 @@
+name: Phone bench
+# Makes clips with two small Core ML models (Pocket TTS, Chatterbox Nano) and scores them like voice-bench.yml.
+# A virtual Mac has no Neural Engine: its speed says nothing about an iPhone. Read docs/voice-bench.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/phone-bench]
+    paths: [.github/workflows/phone-bench.yml]
+
+# No writes: results come back as an artifact, and a person commits them.
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-bench
+  cancel-in-progress: false
+
+env:
+  # Exact commits of the model files. Pocket TTS is pinned inside the program (ModelRegistry.revisionOverrides).
+  CHATTERBOX_REVISION: 3fb8f1a29cf456d82268b81c71b9b0fd54658542
+  PERTH_REVISION: f17228757ad4876c8e13f0cd606758ce1ea5e4de
+
+jobs:
+  speak:
+    runs-on: xcode-27
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: Select the newest released Xcode
+        run: |
+          # Released builds are /Applications/Xcode_<numbers>.app; betas have words in the name, and links are skipped.
+          newest=$(
+            for app in /Applications/Xcode_*.app; do
+              [ -L "$app" ] && continue
+              [[ "${app##*/}" =~ ^Xcode_[0-9]+(\.[0-9]+)*\.app$ ]] && echo "$app"
+            done | sort -V | tail -n 1
+          )
+          test -n "$newest" || { echo "no released Xcode found"; exit 1; }
+          sudo xcode-select -s "$newest/Contents/Developer"
+          xcodebuild -version
+          swift --version
+      - name: Write the jobs
+        run: |
+          for attempt in 1 2 3; do uv sync --locked --project bench && break; sleep $((attempt * 20)); done
+          uv run --locked --project bench bench/run.py --export jobs
+      - name: Download the Chatterbox files
+        run: |
+          uv run --with huggingface_hub python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          snapshot_download("iliasaz/chatterbox-nano-coreml", revision=os.environ["CHATTERBOX_REVISION"], local_dir="models/chatterbox-nano")
+          snapshot_download("iliasaz/perth-coreml", revision=os.environ["PERTH_REVISION"], local_dir="models/perth",
+                            allow_patterns=["PerthEncoder.mlpackage/*", "PerthEncoder.mlpackage/**/*", "perth_*.json"])
+          PY
+      - name: Build
+        run: swift build -c release --disable-automatic-resolution --package-path bench/phone
+      # One process for each model, so each one's peak memory is its own.
+      - name: Speak with Pocket TTS
+        run: bench/phone/.build/release/PhoneBench pocket-tts jobs bench/runs models/pocket-tts
+      - name: Speak with Chatterbox Nano
+        if: ${{ !cancelled() }}
+        run: bench/phone/.build/release/PhoneBench chatterbox-nano jobs bench/runs models/chatterbox-nano models/perth
+      - name: Swap used
+        if: ${{ !cancelled() }}
+        run: sysctl vm.swapusage
+      # Anyone can download the artifacts of a public repository, and the clips are copies of volunteers' voices.
+      - name: Seal the clips
+        if: ${{ !cancelled() }}
+        env:
+          BENCH_KEY: ${{ secrets.BENCH_KEY }}
+          MODEL: phone
+        run: |
+          set -o pipefail
+          tar -czf - bench/runs | openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass "env:${BENCH_KEY:+BENCH_KEY}" -out "$MODEL.sealed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ !cancelled() }}
+        with:
+          name: clips-phone
+          path: phone.sealed
+          if-no-files-found: error
+          retention-days: 3
+
+  # On Linux, where runners are plenty.
+  score:
+    needs: speak
+    if: ${{ !cancelled() && needs.speak.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: clips-*
+          path: sealed
+          merge-multiple: true
+      - name: Open the clips
+        env:
+          BENCH_KEY: ${{ secrets.BENCH_KEY }}
+        run: |
+          set -o pipefail
+          for file in sealed/*.sealed; do
+            openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 100000 -pass "env:${BENCH_KEY:+BENCH_KEY}" -in "$file" | tar -xzf -
+          done
+      - run: uv run --locked --project bench bench/run.py --score bench/runs/*
+      - run: |
+          uv run --locked --project bench bench/report.py
+          cat docs/voice-models.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: results
+          path: bench/results
