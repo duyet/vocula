@@ -53,6 +53,8 @@ On a Mac (M2, 16 GB):
 - On a Mac since downloads are pinned to exact files: a full download, the reuse of a model that an older Vocula
   downloaded, and a clip with the network off. No app has read the list of models from GitHub yet.
 - Choosing a model for one voice in the running apps.
+- **Models** in the running Mac app: getting, stopping, updating and removing a real model, hearing one before it is
+  chosen, and how much space macOS really gives back.
 
 ## Open
 

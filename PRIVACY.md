@@ -21,8 +21,10 @@ An iPhone or iPad makes none of these requests. The Mac makes two:
 
 | Asked | When | What the request contains |
 |---|---|---|
-| GitHub, for the public list of models | Once a day | The address of that file, the name "Vocula", and the mark GitHub gave the copy the Mac already has |
-| Hugging Face, for the files of a model | When you first use a model, or press the button for the speech model | The address of each file, and the name "Vocula" |
+| GitHub, for the public list of models | Once a day, and when you open **Models** if the list is older than an hour | The address of that file, the name "Vocula", and the mark GitHub gave the copy the Mac already has |
+| Hugging Face, for the files of a model | When you press **Get** or **Update** under **Models**, press the button for the speech model, or make a clip in the Mac app for a voice whose model is not on the Mac yet | The address of each file, and the name "Vocula" |
+
+Nothing that is done on a paired iPhone or iPad, or in Claude Code, starts the download of a model. They are told to get it on the Mac.
 
 Neither request contains your recordings, text, voices, language, Vocula's version, a cookie, an account or a login token, and no usage reports are sent. Like every site you visit, GitHub, Hugging Face and the networks that deliver their files see the IP address of your connection, and Hugging Face sees which model is downloaded. Their own privacy policies apply to that. When you install Vocula from its source, its Python packages come from their usual package host too.
 

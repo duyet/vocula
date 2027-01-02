@@ -16,7 +16,7 @@ CI (`.github/workflows/ci.yml`) runs these on `macos-26` for pull requests and f
 
 | Path | What is there |
 |---|---|
-| `engine/src/vocula/` | Python engine: `service.py` (HTTP service), `models.py` (speech models), `registry.py` (which models there are), `downloads.py` (their files), `voices.py` and `audio.py` (takes and audio), `share.py` (iPhone access), `paths.py` (data folder and token) |
+| `engine/src/vocula/` | Python engine: `service.py` (HTTP service), `models.py` (speech models), `registry.py` (which models there are), `downloads.py` (their files), `shelf.py` (getting and removing them, and what the Models page shows), `voices.py` and `audio.py` (takes and audio), `share.py` (iPhone access), `paths.py` (data folder and token) |
 | `engine/src/vocula/mcp_server.py`, `client.py` | MCP server for Claude Code, and the client it uses to reach the service |
 | `engine/tests/` | Engine tests |
 | `registry/` | The list of models that every Mac reads, its schema and its check |
@@ -38,18 +38,20 @@ All platforms (Mac, iPhone and iPad) share the bundle id `net.duyet.vocula`.
 
 - It is a second TLS listener (port 47822) that exists only while the owner turns it on, with its own token.
 - The phone accepts only the certificate whose fingerprint is in the pairing link, and only a `.local` host name.
-- A phone cannot choose where files are written, change sharing, change the model of a voice, or stop the Mac's own work. It can fetch only WAV files that Vocula stores.
+- A phone cannot choose where files are written, change sharing, change the model of a voice, get or remove a model, or stop the Mac's own work. It can fetch only WAV files that Vocula stores.
 
 **Model downloads**
 
-- The speech-to-text model downloads only when a person presses the button on the Mac. A phone cannot start that download.
-- A voice model downloads the first time speech is requested with it. This includes a request from a paired phone or an MCP client that names a model the Mac does not have yet.
-- Do not add a download that no user action asked for. The one exception is the list of models, once a day.
+- A download starts only when a person asks for it in the Mac app: **Get** or **Update** under **Models**, the button for the speech-to-text model, or a clip for a voice whose model is not here yet. The app shows that download and can stop it.
+- In the engine, only `POST /models/{id}` and `POST /stt` start one, and a phone may use neither. `POST /speak` never does: a phone or an MCP client that asks for a model the Mac lacks is told to get it there. Nobody may be at the Mac to see several gigabytes arrive.
+- Do not add a download that no user action asked for. The one exception is the list of models: once a day, and when a person opens **Models** if the list is older than an hour.
+- Never delete a file that Vocula did not fetch, and count as free only what the disk gives back. A file can be a hard link that another program has too.
+- A newer version of a model replaces nothing by itself. The older one stays in use until the person presses **Update**.
 - Model libraries run offline. They find files by name in Vocula's own folder, where each was checked.
 
 ### The model registry
 
-`registry/v1.json` lists the models. Every Mac asks for the copy on `main` once a day, so a merge reaches people without a release. It can only describe: the code that runs a model (`ADAPTERS` and `DEFAULT_MODEL` in `models.py`) and the owners whose files may be fetched (`OWNERS` in `downloads.py`) stay in the engine.
+`registry/v1.json` lists the models. Every Mac asks for the copy on `main` at least once a day while Vocula runs, so a merge reaches people without a release. It can only describe: the code that runs a model (`ADAPTERS` and `DEFAULT_MODEL` in `models.py`) and the owners whose files may be fetched (`OWNERS` in `downloads.py`) stay in the engine.
 
 To change it:
 

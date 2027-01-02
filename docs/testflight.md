@@ -96,7 +96,7 @@ Checked so far on a locally signed copy: the two first-run steps, loading voices
 
 | In the sandboxed app | |
 |---|---|
-| Voices, takes, speech, both model downloads, iPhone access | Work: the engine does them |
+| Voices, takes, speech, getting and removing models, iPhone access | Work: the engine does them |
 | Playing takes and speech, **Show in Finder**, **Copy file path** | Work once the folder is allowed |
 | The ⌃⌥R hot key | Works |
 | **Copy Claude Code setup** | Gives the path of a release install; it cannot look for a source checkout |
