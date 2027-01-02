@@ -188,7 +188,9 @@ async function main(mode) {
   console.log(`  Contact for App Review: ${empty.length ? `empty: ${empty.join(", ")}` : "set"}`);
   console.log(`  Content rights: ${app.attributes.contentRightsDeclaration ?? "not answered"}`);
   const age = info && (await api("GET", `appInfos/${info.id}/ageRatingDeclaration`))?.data?.attributes;
-  const open = Object.keys(age ?? {}).filter((key) => age[key] === null);
+  // Only for apps made for kids, games in South Korea, and a page of one's own: an empty one is an answer.
+  const optional = ["kidsAgeBand", "gracRatingClassificationNumber", "developerAgeRatingInfoUrl"];
+  const open = Object.keys(age ?? {}).filter((key) => age[key] === null && !optional.includes(key));
   console.log(`  Age rating: ${open.length ? `not answered: ${open.join(", ")}` : "answered"}`);
   const price = (await api("GET", `apps/${app.id}/appPriceSchedule`))?.data;
   console.log(`  Price: ${price ? "set" : "not set"}`);
