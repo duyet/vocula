@@ -241,6 +241,8 @@ extension AppModel {
                 addAudio()
                 recorderFor = selection
             case "settings": await showSettings()
+            case "update": updates.rehearse(.app("0.2.1"))
+            case "update-model": updates.rehearse(.model(NewModel(id: "voxcpm2", name: "VoxCPM2", language: "vi")))
             case "models", "models-first", "models-states", "model", "model-unmeasured", "cleanup":
                 rehearseRecordings()
                 voices.append(Voice(

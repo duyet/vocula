@@ -26,7 +26,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
             model.unlock.forget()
             ClipStore().deleteAll()
         }
-        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, recordings, read, voices, settings or mac.
+        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, recordings, read, voices, settings, mac or update.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
         return true
@@ -67,6 +67,8 @@ final class Delegate: NSObject, UIApplicationDelegate {
                 model.showSettings()
             case "mac":
                 model.showMac()
+            case "update":
+                model.updates.rehearse(.app("0.2.1"))
             default:
                 break
             }
