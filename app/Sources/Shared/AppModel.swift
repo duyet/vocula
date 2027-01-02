@@ -1061,6 +1061,7 @@ final class AppModel {
     var stage: String {
         if standalone { return "Speaking…" }  // There is no engine to wait for.
         switch progress?.stage {
+        case "checking": return "Checking the files…"
         case "loading": return "Loading the model…"
         case "speaking": return "Speaking sentence \((progress?.done ?? 0) + 1) of \(progress?.total ?? 1)…"
         default: return "Waiting for the engine…"
