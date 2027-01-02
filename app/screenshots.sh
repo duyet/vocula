@@ -16,7 +16,10 @@ app="$sim/Debug-iphonesimulator/Vocula.app"
 bundle=net.duyet.vocula
 
 # Stop a command that hangs: simulators sometimes never finish booting or launching.
-limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+limit() { perl -e 'alarm shift; exec @ARGV' "$@" || { echo "Failed, or took over $1 seconds: ${*:2}" >&2; return 1; }; }
+
+# A runner has too little memory for two simulators.
+xcrun simctl shutdown all || true
 
 shot() { # label, launch arguments
   local label=$1 pid welcomed=YES

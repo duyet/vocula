@@ -17,8 +17,8 @@ final class Unlock {
     private(set) var busy = false
     private(set) var loading = false
     private(set) var message: String?
-    /// Counts purchases, so that an answer asked for before one does not undo it.
-    private var bought = 0
+    /// Counts questions and purchases, so that an answer to an older question does not undo anything newer.
+    private var asked = 0
     /// Remembered, so that going offline does not lift the limit.
     private var offered = UserDefaults.standard.bool(forKey: Unlock.offeredKey)
 
@@ -29,6 +29,10 @@ final class Unlock {
                 if case .verified(let transaction) = update { await transaction.finish() }
                 await self?.refresh()
             }
+        }
+        Task { [weak self] in
+            // The end of a weekly plan is news of its status, not a transaction.
+            for await _ in Product.SubscriptionInfo.Status.updates { await self?.refresh() }
         }
         Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
@@ -56,16 +60,18 @@ final class Unlock {
     }
 
     func refresh() async {
-        let before = bought
+        asked += 1
+        let mine = asked
         var found: Set<String> = []
         for await entitlement in Transaction.currentEntitlements {
             if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
         }
-        guard bought == before else { return await refresh() }
+        guard mine == asked else { return }
         owned = found
         left = FreeClips().left()
     }
 
+    /// What can be bought. Asked again each time the app comes to the front, until the App Store answers.
     func load() async {
         guard products.isEmpty, !loading else { return }
         loading = true
@@ -83,7 +89,7 @@ final class Unlock {
             if owned?.contains(Self.lifetime) == true || owned?.contains(product.id) == true { return }
             switch try await purchase(product, options: []) {
             case .success(.verified(let transaction)):
-                bought += 1
+                asked += 1
                 owned = (owned ?? []).union([transaction.productID])
                 await transaction.finish()
             case .success(.unverified):

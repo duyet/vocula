@@ -1,14 +1,15 @@
 {
   "bundleId": "net.duyet.vocula",
   "locale": "en-US",
-  "subtitle": "Type it, hear it, share it",
+  "name": "Vocula: Text to Speech",
+  "subtitle": "Read aloud. Clone voice on Mac",
   "primaryCategory": "PRODUCTIVITY",
   "secondaryCategory": "UTILITIES",
   "copyright": "2027 Duyet Le",
   "privacyPolicyUrl": "https://github.com/duyet/vocula/blob/main/PRIVACY.md",
   "supportUrl": "https://github.com/duyet/vocula/issues",
   "marketingUrl": "https://github.com/duyet/vocula",
-  "keywords": "text to speech,tts,voice,speak,read aloud,narration,voiceover,effects,dictate,audio,offline",
+  "keywords": "voiceover,tts,offline,reader,effect,narrate,script,recorder,audio,export,language,own,deep,funny,say",
   "promotionalText": "Works on its own from the first start. No account and no ads.",
   "description": [
     "Type something and hear it. Each word lights up as it is said, and the voice on screen moves with the sound.",

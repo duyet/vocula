@@ -1,10 +1,11 @@
 # CI notes
 
-Lessons for a Swift app (XcodeGen, simulator tests) with a Python engine (uv) on GitHub-hosted macOS runners. Times are from this repository on `macos-26`; measure your own before you copy a fix.
+Lessons for a Swift app (XcodeGen, simulator tests) with a Python engine (uv) on GitHub-hosted macOS runners. Times are from this repository on `macos-26`, where it ran until 0.1.4; measure your own before you copy a fix.
 
 ## Runners are the limit, not minutes
 
 - Standard runners are free for public repositories, but a Free or Pro account runs only 5 macOS jobs at a time, across all its repositories. Jobs here waited from 5 minutes to nearly two hours to start, far longer than most of them ran.
+- GitHub has two pools of Macs: `macos-26`, which stops at Xcode 26, and `xcode-27`. App Store Connect takes only iOS 27 SDK builds from April 2027, so everything that ships builds on `xcode-27`. Either pool can keep a job waiting for an hour while the account has free slots.
 - Count macOS jobs per push. Join short jobs into one: each job queues, checks out and sets up on its own. Give each check step `if: ${{ !cancelled() }}` so one failure does not hide the others.
 - This repository runs every check, the simulator tests included, in one job. Steps that share a machine can trip over each other, so stop the apps and servers a test leaves running before the next check.
 - Split a job only when the parts need different permissions or secrets, or one must not block the other.
