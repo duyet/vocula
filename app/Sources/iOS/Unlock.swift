@@ -12,24 +12,12 @@ final class Unlock {
     /// Lifetime first.
     private(set) var products: [Product] = []
     /// What the person has bought and not lost since; nil until the App Store has said.
-    private(set) var owned: Set<String>?
+    var owned: Set<String>? { purchases.ids }
     private(set) var left = FreeClips().left()
     private(set) var busy = false
     private(set) var loading = false
     private(set) var message: String?
-    /// Asks the App Store what is owned. A question gets the newest answer, and an older one undoes nothing newer.
-    @ObservationIgnored private lazy var entitlements = Newest<Set<String>>(
-        read: {
-            var found: Set<String> = []
-            for await entitlement in Transaction.currentEntitlements {
-                if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
-            }
-            return found
-        },
-        apply: { [weak self] found in
-            self?.owned = found
-            self?.left = FreeClips().left()
-        })
+    private var purchases = Owned()
     /// Remembered, so that going offline does not lift the limit.
     private var offered = UserDefaults.standard.bool(forKey: Unlock.offeredKey)
 
@@ -37,7 +25,10 @@ final class Unlock {
         Task { [weak self] in
             // Purchases made on another device, approved by a parent, renewed or refunded.
             for await update in Transaction.updates {
-                if case .verified(let transaction) = update { await transaction.finish() }
+                if case .verified(let transaction) = update {
+                    if transaction.revocationDate != nil { self?.purchases.refund(transaction.productID) }
+                    await transaction.finish()
+                }
                 await self?.refresh()
             }
         }
@@ -70,7 +61,17 @@ final class Unlock {
         left = FreeClips().left()
     }
 
-    func refresh() async { await entitlements.ask() }
+    func refresh() async {
+        let question = purchases.ask()
+        var found: Set<String> = []
+        for await entitlement in Transaction.currentEntitlements {
+            if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
+        }
+        let before = unlocked
+        purchases.answer(found, to: question)
+        if unlocked, !before { message = nil }  // What it said about a purchase is over.
+        left = FreeClips().left()
+    }
 
     /// What can be bought. Asked again each time the app comes to the front, until the App Store answers.
     func load() async {
@@ -90,8 +91,7 @@ final class Unlock {
             if owned?.contains(Self.lifetime) == true || owned?.contains(product.id) == true { return }
             switch try await purchase(product, options: []) {
             case .success(.verified(let transaction)):
-                entitlements.outdate()
-                owned = (owned ?? []).union([transaction.productID])
+                purchases.buy(transaction.productID)
                 await transaction.finish()
             case .success(.unverified):
                 message = "The App Store could not confirm this purchase, so it is not unlocked. Try again later, or ask Apple for a refund at reportaproblem.apple.com."

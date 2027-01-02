@@ -787,6 +787,45 @@ final class FreeClipsTests: XCTestCase {
     }
 }
 
+final class OwnedTests: XCTestCase {
+    func testAPurchaseHoldsUntilTheAppStoreListsIt() {
+        var owned = Owned()
+        let before = owned.ask()
+        owned.buy("lifetime")
+        owned.answer([], to: before)
+        owned.answer([], to: owned.ask())
+        XCTAssertEqual(owned.ids, ["lifetime"])
+        owned.answer(["lifetime"], to: owned.ask())
+        owned.answer([], to: owned.ask())  // Listed once, so from now on the App Store decides.
+        XCTAssertEqual(owned.ids, [])
+    }
+
+    func testAnOlderAnswerUndoesNothingNewer() {
+        var owned = Owned()
+        XCTAssertNil(owned.ids)
+        let older = owned.ask(), newer = owned.ask()
+        owned.answer(["weekly"], to: newer)
+        owned.answer([], to: older)
+        XCTAssertEqual(owned.ids, ["weekly"])
+    }
+
+    func testAnAnswerCountsWhileANewerQuestionIsOpen() {
+        var owned = Owned()
+        let first = owned.ask()
+        _ = owned.ask()
+        owned.answer(["lifetime"], to: first)
+        XCTAssertEqual(owned.ids, ["lifetime"])
+    }
+
+    func testARefundIsNotKept() {
+        var owned = Owned()
+        owned.buy("lifetime")
+        owned.refund("lifetime")
+        owned.answer([], to: owned.ask())
+        XCTAssertEqual(owned.ids, [])
+    }
+}
+
 final class ClipStoreTests: XCTestCase {
     /// A clip of another day plays sentence by sentence, with the same words lit, and the effect it had.
     func testAClipComesBackAsItWas() throws {
