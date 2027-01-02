@@ -59,14 +59,19 @@ private struct PanelView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(model.line.isEmpty ? (model.heard.isEmpty ? "Say anything" : model.heard) : model.line)
-                .font(Theme.display(18))
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .truncationMode(.head)  // The newest words matter.
-            Waveform(levels: model.levels, slots: 48)
+            if model.line.isEmpty {
+                Text(model.heard.isEmpty ? "Say anything" : model.heard)
+                    .font(Theme.display(18))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .truncationMode(.head)  // The newest words matter.
+            } else {
+                PracticeLine(model: model, size: 18)
+            }
+            LiveWave(model: model)
         }
         .padding(20)
         .frame(width: 460, height: 150)
+        .foregroundStyle(Theme.ink)
     }
 }

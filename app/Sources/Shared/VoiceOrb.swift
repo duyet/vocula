@@ -49,10 +49,10 @@ struct VoiceOrb: View {
 
     @StateObject private var drop = Drop()
     @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.scenePhase) private var phase
+    @Watched() private var watched
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: active ? nil : 1.0 / 30, paused: still || phase != .active)) { frame in
+        TimelineView(.animation(minimumInterval: active ? nil : 1.0 / 30, paused: still || !(watched || active))) { frame in
             let _ = drop.advance(to: frame.date, level: still ? 0 : level(frame.date), form: form)
             Canvas { context, size in
                 _ = frame.date  // A new date is a new drawing.

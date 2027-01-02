@@ -48,11 +48,8 @@ struct PhoneRootView: View {
     }
 
     private var recording: Binding<Bool> {
-        Binding(get: { model.tab == .teach && shown != nil }, set: { if !$0 { leave() } })
+        Binding(get: { model.tab == .teach && model.taught != nil }, set: { if !$0 { leave() } })
     }
-
-    /// The voice whose recordings are on the page, which may not be made yet.
-    private var shown: Voice? { model.creating ? Voice.new(model.newName) : model.voice }
 
     private func leave() {
         model.creating = false
@@ -83,7 +80,7 @@ struct PhoneRootView: View {
             .navigationSplitViewColumnWidth(280)
         } detail: {
             NavigationStack {
-                if model.tab == .teach, shown != nil {
+                if model.tab == .teach, model.taught != nil {
                     recordPage
                 } else {
                     page { SpeakScreen(model: model) }.navigationTitle(model.speaker?.name ?? "Vocula")
@@ -103,8 +100,8 @@ struct PhoneRootView: View {
     }
 
     @ViewBuilder private var recordPage: some View {
-        if let shown {
-            page { RecordScreen(model: model, voice: shown) }.navigationTitle(model.creating ? "New voice" : shown.name)
+        if let voice = model.taught {
+            page { RecordScreen(model: model, voice: voice) }.navigationTitle(model.creating ? "New voice" : voice.name)
         }
     }
 
@@ -163,12 +160,5 @@ struct PhoneRootView: View {
                 text: model.standalone ? "Your last take was not saved." : "Your last take was not sent.",
                 action: model.standalone ? "Save again" : "Send again", run: model.sendTake)
         }
-    }
-}
-
-private extension Voice {
-    /// Not made until its first recording.
-    static func new(_ name: String) -> Voice {
-        Voice(id: "", name: name, takes: [], cleanSeconds: 0, ready: false, reference: [:])
     }
 }

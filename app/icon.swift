@@ -1,6 +1,6 @@
 #!/usr/bin/env swift
-// Draws the app icons. iPhone and iPad: a tuning fork on blue, and the prongs of a second one that
-// answers it. Mac: white waveform bars on a terracotta square. Run: swift app/icon.swift
+// Draws the app icons: a tuning fork on blue, and the prongs of a second one that answers it.
+// Run: swift app/icon.swift, then copy mac-1024.png to app/icon/mac.png, which build.sh uses.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -37,7 +37,7 @@ func write(_ name: String, pixels: Int, mac: Bool, draw: (CGContext) -> Void) {
     print("Wrote \(icon.path)")
 }
 
-/// The same fork as Sources/iOS/ForkMark.swift, at rest.
+/// The same fork as Sources/Shared/ForkMark.swift, at rest.
 func fork(top: Int, bottom: Int, mark: Int) -> (CGContext) -> Void {
     { context in
         let sky = CGGradient(
@@ -69,24 +69,6 @@ func fork(top: Int, bottom: Int, mark: Int) -> (CGContext) -> Void {
     }
 }
 
-func bars(_ context: CGContext) {
-    let size: CGFloat = 1024
-    context.setFillColor(color(0xC15F3C))
-    context.fill(CGRect(x: 0, y: 0, width: size, height: size))
-
-    context.setFillColor(color(0xFFFFFF))
-    let heights: [CGFloat] = [190, 380, 600, 460, 270]
-    let width: CGFloat = 84
-    let gap: CGFloat = 60
-    var x = (size - CGFloat(heights.count) * width - CGFloat(heights.count - 1) * gap) / 2
-    for height in heights {
-        let bar = CGRect(x: x, y: (size - height) / 2, width: width, height: height)
-        context.addPath(CGPath(roundedRect: bar, cornerWidth: width / 2, cornerHeight: width / 2, transform: nil))
-        context.fillPath()
-        x += width + gap
-    }
-}
-
 write("icon-1024", pixels: 1024, mac: false, draw: fork(top: 0x2A8BFF, bottom: 0x0058D0, mark: 0xFFFFFF))
 write("icon-dark-1024", pixels: 1024, mac: false, draw: fork(top: 0x34343A, bottom: 0x111114, mark: 0x4B9DFF))
-for pixels in [16, 32, 64, 128, 256, 512, 1024] { write("mac-\(pixels)", pixels: pixels, mac: true, draw: bars) }
+for pixels in [16, 32, 64, 128, 256, 512, 1024] { write("mac-\(pixels)", pixels: pixels, mac: true, draw: fork(top: 0x2A8BFF, bottom: 0x0058D0, mark: 0xFFFFFF)) }

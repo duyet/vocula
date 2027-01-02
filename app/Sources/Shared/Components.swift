@@ -1,5 +1,7 @@
 import SwiftUI
 
+let privacyPolicy = URL(string: "https://github.com/duyet/vocula/blob/main/PRIVACY.md")!
+
 struct Banner: View {
     let text: String
     let action: String
@@ -10,15 +12,16 @@ struct Banner: View {
     var body: some View {
         Group {
             #if os(macOS)
-            HStack { label; Spacer(); buttons }
+            HStack { label; Spacer(); buttons.buttonStyle(Pill()) }
             #else
             VStack(alignment: .leading, spacing: 0) { label; HStack(spacing: 20) { buttons.linkStyle() } }
                 .frame(maxWidth: .infinity, alignment: .leading)
             #endif
         }
         #if os(macOS)
-        .padding(10)
-        .background(Theme.accent.opacity(0.14))
+        .padding(.leading, 14).padding([.vertical, .trailing], 8)
+        .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 24).padding(.bottom, 8)
         #else
         .font(.callout)
         .padding([.horizontal, .top], 14)
@@ -107,6 +110,7 @@ struct SpeechModelNotice: View {
                         Button(String(format: speech.state == "failed" ? "Try again (%.1f GB)" : "Download (%.1f GB)", speech.gb)) {
                             Task { await model.downloadSpeechModel() }
                         }
+                        .buttonStyle(Pill())
                         #else
                         Text("Download it in Vocula on your Mac.").font(.callout).foregroundStyle(Theme.muted)
                         #endif

@@ -39,7 +39,7 @@ struct MacView: View {
             .buttonStyle(Pill())
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         } header: {
-            Text("On the Mac, open Vocula, choose **iPhone access** and turn it on. Then scan the code it shows.")
+            Text("On the Mac, open Vocula, then **Settings**, and turn on **iPhone access**. Then scan the code it shows.")
                 .font(.callout).foregroundStyle(Theme.ink).textCase(nil).padding(.bottom, 8)
         } footer: {
             if let problem = model.linkProblem { Text(problem).foregroundStyle(Theme.record) }

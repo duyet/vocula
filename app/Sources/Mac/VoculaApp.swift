@@ -7,11 +7,76 @@ struct VoculaApp: App {
     var body: some Scene {
         Window("Vocula", id: "main") {
             RootView(model: delegate.model)
-                .frame(minWidth: 760, minHeight: 560)
+                .frame(minWidth: 780, minHeight: 560)
         }
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1040, height: 680)
+        .commands {
+            CommandGroup(replacing: .appSettings) { SettingsButton(model: delegate.model).keyboardShortcut(",") }
+        }
+        // The app goes on with its window closed, for the hot key.
+        MenuBarExtra {
+            OpenButton()
+            SettingsButton(model: delegate.model)
+            Divider()
+            Text("Hold ⌃⌥R to record from any app")
+            Divider()
+            Button("Quit Vocula") { NSApp.terminate(nil) }
+        } label: {
+            Image(nsImage: ForkMark.menuIcon).accessibilityLabel("Vocula")
+        }
     }
+}
+
+private struct OpenButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Open Vocula") {
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+}
+
+private struct SettingsButton: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Settings…") {
+            openWindow(id: "main")
+            NSApp.activate(ignoringOtherApps: true)
+            Task { await model.showSettings() }
+        }
+        .disabled(model.setup != nil)  // There is no engine to set up anything in yet.
+    }
+}
+
+extension ForkMark {
+    /// The mark at rest, in the colour of the menu bar.
+    static let menuIcon: NSImage = {
+        let parts: [(CGPath, CGFloat)] = [
+            (prongs(0).cgPath, 88), (stem.cgPath, 88), (bar(262).cgPath, 60), (bar(762).cgPath, 60),
+        ]
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.translateBy(x: 9, y: 9)
+            context.scaleBy(x: 0.027, y: 0.027)
+            context.translateBy(x: -512, y: -514)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            for (path, width) in parts {
+                context.setLineWidth(width)
+                context.addPath(path)
+                context.strokePath()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
 }
 
 @MainActor
@@ -26,9 +91,9 @@ final class Delegate: NSObject, NSApplicationDelegate {
         hotKey = HotKey(
             onPress: { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.model.tab = .teach  // Where a free take is checked before saving.
-                    self.model.startRecording()
+                    guard let self, self.model.voice != nil else { return }
+                    self.model.addAudio()  // Where a free take is checked before saving.
+                    self.model.startRecording(held: true)
                     if self.model.recording { self.panel.show(self.model) }
                 }
             },
@@ -39,8 +104,40 @@ final class Delegate: NSObject, NSApplicationDelegate {
                     if self?.model.lines.isEmpty == true { NSApp.activate(ignoringOtherApps: true) }
                 }
             })
+        #if DEBUG
+        if let screen = UserDefaults.standard.string(forKey: "show") { model.show(screen) }
+        #endif
     }
 
     // Stay alive with the window closed so the hot key keeps working.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
+
+#if DEBUG
+extension AppModel {
+    /// Opens a given screen for pictures: see screenshots-mac.sh.
+    fileprivate func show(_ screen: String) {
+        if UserDefaults.standard.bool(forKey: "dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            switch screen {
+            case "new": beginNewVoice()
+            case "teach": addAudio()
+            case "read":
+                addAudio()
+                recorderFor = selection
+            case "settings": await showSettings()
+            case "options":
+                text = "Most backups fail on the day you need them. Here is a small habit that fixes it."
+                showingOptions = true
+            case "playing":
+                await rehearse("Most backups fail on the day you need them. Here is a small habit that fixes it. Once a month, pick one file and restore it somewhere new, and then open it to see that it is whole.")
+            case "clip":
+                await rehearse("The first clip, which is still here.")
+                await rehearse("Good morning! This is Vocula.")
+            default: break
+            }
+        }
+    }
+}
+#endif

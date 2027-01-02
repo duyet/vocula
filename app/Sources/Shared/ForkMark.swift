@@ -12,10 +12,10 @@ struct ForkMark: View {
 
     @StateObject private var forks = Forks()
     @Environment(\.accessibilityReduceMotion) private var still
-    @Environment(\.scenePhase) private var phase
+    @Watched() private var watched
 
     var body: some View {
-        TimelineView(.animation(paused: still || phase != .active || !(forks.ringing || humming))) { frame in
+        TimelineView(.animation(paused: still || !watched || !(forks.ringing || humming))) { frame in
             let _ = still ? () : forks.advance(to: frame.date, humming: humming)
             Canvas { context, room in
                 _ = frame.date
@@ -48,21 +48,14 @@ struct ForkMark: View {
             }
         }
         context.stroke(Self.prongs(forks.struck * 30), with: .color(Theme.accent), style: line)
-        var stem = Path()
-        stem.move(to: CGPoint(x: 512, y: 562))
-        stem.addLine(to: CGPoint(x: 512, y: 796))
-        context.stroke(stem, with: .color(Theme.accent), style: line)
+        context.stroke(Self.stem, with: .color(Theme.accent), style: line)
         for side in [-1.0, 1] {
-            let x = 512 + side * (250 + forks.answer * 34)
-            var bar = Path()
-            bar.move(to: CGPoint(x: x, y: 290))
-            bar.addLine(to: CGPoint(x: x, y: 400))
-            context.stroke(bar, with: .color(Theme.accent), style: StrokeStyle(lineWidth: 60, lineCap: .round))
+            context.stroke(Self.bar(512 + side * (250 + forks.answer * 34)), with: .color(Theme.accent), style: StrokeStyle(lineWidth: 60, lineCap: .round))
         }
     }
 
     /// The U of the fork with its tips `out` apart from where they rest.
-    private static func prongs(_ out: Double) -> Path {
+    static func prongs(_ out: Double) -> Path {
         func y(_ step: Int) -> Double { 452 - Double(step) / 7 * 220 }
         return Path { path in
             path.move(to: CGPoint(x: 402 - out * Forks.bend[7], y: y(7)))
@@ -70,6 +63,19 @@ struct ForkMark: View {
             path.addArc(tangent1End: CGPoint(x: 402, y: 562), tangent2End: CGPoint(x: 512, y: 562), radius: 110)
             path.addArc(tangent1End: CGPoint(x: 622, y: 562), tangent2End: CGPoint(x: 622, y: 452), radius: 110)
             for step in 1...7 { path.addLine(to: CGPoint(x: 622 + out * Forks.bend[step], y: y(step))) }
+        }
+    }
+
+    static let stem = Path { path in
+        path.move(to: CGPoint(x: 512, y: 562))
+        path.addLine(to: CGPoint(x: 512, y: 796))
+    }
+
+    /// A prong of the second fork.
+    static func bar(_ x: Double) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: x, y: 290))
+            path.addLine(to: CGPoint(x: x, y: 400))
         }
     }
 

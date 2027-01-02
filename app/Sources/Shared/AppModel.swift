@@ -6,18 +6,7 @@ import AppKit
 import UIKit
 #endif
 
-enum Tab: String, CaseIterable {
-    case teach = "Teach", speak = "Speak"
-
-    /// An iPhone can speak at once; on the Mac a voice comes first.
-    static var first: Tab {
-        #if os(iOS)
-        .speak
-        #else
-        .teach
-        #endif
-    }
-}
+enum Tab { case teach, speak }
 
 /// A recorded take that has not reached the engine yet.
 struct PendingTake: Identifiable {
@@ -89,7 +78,7 @@ final class AppModel {
     var selection: String? {
         didSet { if selection != oldValue { replacing = nil } }
     }
-    var tab = Tab.first
+    var tab = Tab.speak
     var error: String?
     var note: String?
 
@@ -150,14 +139,23 @@ final class AppModel {
     var text = ""
     var model = "voxcpm2-8bit"
     var style = ""
-    var showStyle = false
+    /// What the next clips get. An iPhone chooses it for each clip instead.
+    private(set) var effect = VoiceEffect.normal
     var generating = false
     var progress: Progress?
     var turns: [Turn] = []
+    /// The earlier clip that was brought back, if any.
+    private var shown: UUID?
+    /// The clip whose effect or export is being made.
+    var rendering: UUID?
+    private var playRequest = 0
 
     #if os(macOS)
     private var engine = Engine()
-    var showingPhoneAccess = false
+    /// The mark being struck, over the first screen.
+    var opening = true
+    var showingOptions = false
+    var showingSettings = false
     var sharing: Sharing?
     /// Set while the sandboxed app waits for the engine or its data folder.
     var setup: Setup?
@@ -178,8 +176,6 @@ final class AppModel {
     var menuPath: [MenuPage] = []
     /// An iPad lists the voices beside the screen, so its menu is Settings alone.
     var wide = false
-    /// The earlier clip that was brought back, if any.
-    private var shown: UUID?
     /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
     var offer: Pairing?
     var linkProblem: String?
@@ -192,9 +188,6 @@ final class AppModel {
     private var newlyPaired = false
     var unreachable = false
     var unpaired = false
-    /// The clip whose effect or export is being made.
-    var rendering: UUID?
-    private var playRequest = 0
     #endif
     private var job: String?
     private var generation: Task<Void, Never>?
@@ -207,6 +200,10 @@ final class AppModel {
     var standalone: Bool { engine.standalone != nil }
     /// Who says the text: the chosen voice, or without a Mac the one built into the device.
     var speaker: Voice? { standalone ? .builtIn : voice }
+    /// The voice whose recordings are on the page, which may not be made yet.
+    var taught: Voice? { creating ? .new(newName) : voice }
+    /// The voice that will be deleted once the person says so.
+    var doomed: Voice? { voices.first { $0.id == deleting } }
     var thread: [Turn] { turns.filter { $0.voiceID == speaker?.id } }
     var languages: [String] {
         if standalone { return BuiltInVoice.languages }
@@ -245,10 +242,7 @@ final class AppModel {
     func choose(model id: String) {
         let before = language
         model = id
-        if selectedModel?.styles == false {
-            style = ""
-            showStyle = false
-        }
+        if selectedModel?.styles == false { style = "" }
         refreshListening()
         if before != Language.auto, !languages.contains(before) {
             note = "\(selectedModel?.label ?? "This model") cannot speak \(Language.name(before))."
@@ -315,22 +309,23 @@ final class AppModel {
         takesHere = standalone ? 0 : ((try? Standalone().voices()) ?? []).reduce(0) { $0 + $1.takes.count }
         if takesHere > 0, newlyPaired { offersMove = true }
         if !standalone { newlyPaired = false }
+        #else
+        if voices.isEmpty, !creating { beginNewVoice() }
         #endif
         if voice == nil { selection = voices.first?.id }
         speechModel = try await engine.speechModel()  // Last: a failure shows, and can be retried.
     }
 
+    /// No form: a name that is free, and the page where the first recording is made.
     func beginNewVoice() {
-        newName = ""
         consent = false
         error = nil
         creating = true
-        #if os(iOS)
-        // No form: a name that is free, and the page where the first recording is made.
         let names = Set(voices.map { $0.name.lowercased() })
         newName = (["My voice"] + (2...99).map { "My voice \($0)" }).first { !names.contains($0.lowercased()) } ?? ""
         note = nil
         tab = .teach
+        #if os(iOS)
         showingMenu = false
         #endif
     }
@@ -354,6 +349,8 @@ final class AppModel {
             selection = voices.first?.id
             #if os(iOS)
             tab = .speak  // The page of a voice that is gone.
+            #else
+            if voices.isEmpty { beginNewVoice() }
             #endif
         }
     }
@@ -378,12 +375,13 @@ final class AppModel {
         note = nil
     }
 
-    func startRecording(for use: Use = .take) {
+    /// `held` while a key is down, which nobody keeps down through a question about the microphone.
+    func startRecording(for use: Use = .take, held: Bool = false) {
         guard !recording, !finishing, use == .dictation || selection != nil else { return }
         if use == .dictation, !appleListens, !speechReady {
             note = standalone
                 ? "This device cannot write down \(Language.name(language)) yet. Type the words instead."
-                : "Dictation in \(Language.name(language)) needs the speech model. Get it in Teach."
+                : "Dictation in \(Language.name(language)) needs the speech model. Get it in Add audio."
             return
         }
         guard use == .dictation || !sending else {
@@ -392,13 +390,10 @@ final class AppModel {
         }
         switch Recorder.permission {
         case .notDetermined:
-            // Ask now. On the Mac the next press records, as nobody holds the button through a question.
             Task {
                 micDenied = !(await Recorder.requestPermission())
                 refreshListening()
-                #if os(iOS)
-                if !micDenied { startRecording(for: use) }
-                #endif
+                if !micDenied, !held { startRecording(for: use) }
             }
             return
         case .denied, .restricted:
@@ -518,11 +513,7 @@ final class AppModel {
 
     private func finish(_ wav: Data, seconds: Double) async {
         if seconds < 0.8 {
-            #if os(macOS)
-            note = use == .dictation ? "Hold the button while you talk." : "Hold the button for the whole line."
-            #else
-            note = use == .dictation ? "That was too short. Tap again and talk." : "That was too short. Read the whole line."
-            #endif
+            note = use == .dictation ? "That was too short. Try again and talk." : "That was too short. Read the whole line."
             return
         }
         if use == .take, !recordingLine.isEmpty, let owner = recordingVoice {
@@ -794,9 +785,7 @@ final class AppModel {
         player.stop()
         clearPlaying()
         guard let index = turns.firstIndex(where: { $0.id == turn.id }) else { return }
-        #if os(iOS)
         shown = turn.id
-        #endif
         turns[index].playing = 0
         for (sentence, clip) in turns[index].clips.enumerated() {
             queue(clip, sentence: sentence, turn: turn.id)
@@ -809,9 +798,7 @@ final class AppModel {
     }
 
     private func clearPlaying() {
-        #if os(iOS)
         playRequest += 1  // An effect still being made must no longer start playing.
-        #endif
         for index in turns.indices { turns[index].playing = nil }
     }
 
@@ -841,13 +828,17 @@ final class AppModel {
         text = ""
         stopPlaying()
         var turn = Turn(voiceID: speaker.id, voiceName: speaker.name, text: request)
-        turn.playing = 0
+        turn.effect = effect
+        turn.playing = effect == .normal ? 0 : nil  // An effect is added to the finished clip.
         turns.append(turn)
-        #if os(iOS)
         shown = nil
-        #endif
         job = turn.id.uuidString
-        generation = Task { await generate(turn.id, voice: speaker.id, text: request, language: said) }
+        let quiet = playRequest
+        generation = Task {
+            await generate(turn.id, voice: speaker.id, text: request, language: said)
+            let made = turns.first { $0.id == turn.id }
+            if made?.effect != .normal, made?.file != nil, playRequest == quiet { await playEffect(turn.id) }
+        }
     }
 
     private func generate(_ id: UUID, voice: String, text: String, language: String) async {
@@ -917,6 +908,20 @@ final class AppModel {
         if let index = turns.firstIndex(where: { $0.id == id }) { change(&turns[index]) }
     }
 
+    #if DEBUG
+    /// A clip made without the engine, for pictures of the app.
+    func rehearse(_ text: String) async {
+        guard let voice else { return }
+        var turn = Turn(voiceID: voice.id, voiceName: voice.name, text: text)
+        turn.playing = 0
+        turns.append(turn)
+        let id = turn.id
+        let stage = Standalone(folder: FileManager.default.temporaryDirectory.appendingPathComponent("vocula-rehearsal"))
+        try? await stage.speak(text: text, language: "en", job: id.uuidString) { try await self.apply($0, to: id) }
+        update(id) { $0.finished = true }
+    }
+    #endif
+
     /// What the engine is doing, while a clip is being made.
     var stage: String {
         if standalone { return "Speaking…" }  // There is no engine to wait for.
@@ -937,21 +942,121 @@ final class AppModel {
         await run { try await engine.cancel(job: job) }
     }
 
+    /// The clip on screen, and the others, newest first.
+    var onStage: Turn? { thread.first { $0.id == shown } ?? thread.last }
+    var earlier: [Turn] { thread.filter { $0.id != onStage?.id }.reversed() }
+
+    /// Put a clip's words back in the box, to change them and speak again.
+    func edit(_ turn: Turn) {
+        stopPlaying()
+        text = turn.text
+    }
+
+    /// Opens the chosen voice's recordings.
+    func addAudio() {
+        creating = false
+        tab = .teach
+        #if os(iOS)
+        showingMenu = false
+        #endif
+    }
+
+    /// Go on with the first recording of a new voice: it is made only now, after the person said whose it is.
+    func confirmed(_ next: @escaping () -> Void) {
+        guard creating else { return next() }
+        Task {
+            await createVoice()
+            if !creating { next() }
+        }
+    }
+
+    /// Never offered over text the person wrote.
+    var canSurprise: Bool {
+        Lines.surprise[language] != nil && (text.isEmpty || Lines.surprise.values.joined().contains(text))
+    }
+
+    /// A few lines to try on the empty screen.
+    var suggestions: [String] { Array((Lines.surprise[language] ?? Lines.surprise["en"]!).prefix(3)) }
+
+    func say(_ line: String) {
+        spoken = nil
+        text = line
+        send()
+    }
+
+    func surprise() {
+        if let line = Lines.surprise[language]?.filter({ $0 != text }).randomElement() { text = line }
+    }
+
+    /// Play a finished clip, with its effect if it has one.
+    func play(_ turn: Turn) {
+        if turn.effect == .normal {
+            replay(turn)
+        } else {
+            Task { await playEffect(turn.id) }
+        }
+    }
+
+    func choose(_ effect: VoiceEffect, for id: UUID) {
+        update(id) { turn in
+            turn.effect = effect
+            turn.error = nil
+        }
+        if let turn = turns.first(where: { $0.id == id }) { play(turn) }
+    }
+
+    private func playEffect(_ id: UUID) async {
+        stopPlaying()
+        shown = id
+        let request = playRequest
+        guard let url = await render(id, as: .wav), request == playRequest, let clip = try? Player.load(url)
+        else { return }
+        update(id) { $0.playing = -1 }
+        player.enqueue(clip) { [weak self] in self?.update(id) { $0.playing = nil } }
+    }
+
+    /// A copy of the clip with its effect applied, made off the main thread.
+    func render(_ id: UUID, as format: AudioFormat) async -> URL? {
+        guard rendering == nil, let turn = turns.first(where: { $0.id == id }), let file = turn.file
+        else { return nil }
+        rendering = id
+        defer { rendering = nil }
+        let effect = turn.effect
+        let name = clipName(voice: turn.voiceName, text: turn.text, effect: effect)
+        update(id) { $0.error = nil }
+        do {
+            return try await Task.detached { try renderClip(file, effect: effect, format: format, name: name) }.value
+        } catch {
+            update(id) { turn in
+                turn.effect = .normal
+                turn.error = effect == .normal ? "Couldn't export this clip." : "Couldn't apply \(effect.rawValue)."
+            }
+            return nil
+        }
+    }
+
     #if os(macOS)
-    func copySetup() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(Engine.mcpCommand, forType: .string)
-        note = "Copied. Paste it into a terminal."
+    func open(_ voice: Voice) {
+        stopRecording()  // It belongs to the voice on the page.
+        selection = voice.id
+        creating = false
+        note = nil
+    }
+
+    func showSettings() async {
+        showingSettings = true
+        await run { sharing = try await engine.sharing() }
+    }
+
+    /// For the clip on screen, and the next ones.
+    func choose(_ effect: VoiceEffect) {
+        self.effect = effect
+        if let turn = onStage, turn.file != nil { choose(effect, for: turn.id) }
     }
 
     func chooseDataFolder() {
         DataFolder.choose()
         Task { await load() }
-    }
-
-    func showPhoneAccess() async {
-        await run { sharing = try await engine.sharing() }
-        showingPhoneAccess = true
     }
 
     func setPhoneAccess(_ enabled: Bool) async {
@@ -971,10 +1076,6 @@ final class AppModel {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
     #else
-    /// The clip on screen, and the others, newest first.
-    var onStage: Turn? { thread.first { $0.id == shown } ?? thread.last }
-    var earlier: [Turn] { thread.filter { $0.id != onStage?.id }.reversed() }
-
     func showSettings() {
         menuPath = wide ? [] : [.settings]
         showingMenu = true
@@ -986,12 +1087,6 @@ final class AppModel {
         showingMenu = true
     }
 
-    /// Put a clip's words back in the box, to change them and speak again.
-    func edit(_ turn: Turn) {
-        stopPlaying()
-        text = turn.text
-    }
-
     /// Without a Mac a recorded voice cannot speak, so choosing one opens its recordings.
     func open(_ voice: Voice) {
         selection = voice.id
@@ -999,22 +1094,6 @@ final class AppModel {
         if !standalone { UserDefaults.standard.set(voice.id, forKey: "voice") }
         tab = standalone ? .teach : .speak
         showingMenu = false
-    }
-
-    /// Opens the chosen voice's recordings.
-    func addAudio() {
-        creating = false
-        tab = .teach
-        showingMenu = false
-    }
-
-    /// Go on with the first recording of a new voice: it is made only now, after the person said whose it is.
-    func confirmed(_ next: @escaping () -> Void) {
-        guard creating else { return next() }
-        Task {
-            await createVoice()
-            if !creating { next() }
-        }
     }
 
     /// A link the Camera app handed over.
@@ -1173,71 +1252,6 @@ final class AppModel {
 
     func openSettings() {
         UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
-    }
-
-    /// Never offered over text the person wrote.
-    var canSurprise: Bool {
-        Lines.surprise[language] != nil && (text.isEmpty || Lines.surprise.values.joined().contains(text))
-    }
-
-    /// A few lines to try on the empty screen.
-    var suggestions: [String] { Array((Lines.surprise[language] ?? Lines.surprise["en"]!).prefix(3)) }
-
-    func say(_ line: String) {
-        spoken = nil
-        text = line
-        send()
-    }
-
-    func surprise() {
-        if let line = Lines.surprise[language]?.filter({ $0 != text }).randomElement() { text = line }
-    }
-
-    /// Play a finished clip, with its effect if it has one.
-    func play(_ turn: Turn) {
-        if turn.effect == .normal {
-            replay(turn)
-        } else {
-            Task { await playEffect(turn.id) }
-        }
-    }
-
-    func choose(_ effect: VoiceEffect, for id: UUID) {
-        update(id) { turn in
-            turn.effect = effect
-            turn.error = nil
-        }
-        if let turn = turns.first(where: { $0.id == id }) { play(turn) }
-    }
-
-    private func playEffect(_ id: UUID) async {
-        stopPlaying()
-        shown = id
-        let request = playRequest
-        guard let url = await render(id, as: .wav), request == playRequest, let clip = try? Player.load(url)
-        else { return }
-        update(id) { $0.playing = -1 }
-        player.enqueue(clip) { [weak self] in self?.update(id) { $0.playing = nil } }
-    }
-
-    /// A copy of the clip with its effect applied, made off the main thread.
-    func render(_ id: UUID, as format: AudioFormat) async -> URL? {
-        guard rendering == nil, let turn = turns.first(where: { $0.id == id }), let file = turn.file
-        else { return nil }
-        rendering = id
-        defer { rendering = nil }
-        let effect = turn.effect
-        let name = clipName(voice: turn.voiceName, text: turn.text, effect: effect)
-        update(id) { $0.error = nil }
-        do {
-            return try await Task.detached { try renderClip(file, effect: effect, format: format, name: name) }.value
-        } catch {
-            update(id) { turn in
-                turn.effect = .normal
-                turn.error = effect == .normal ? "Couldn't export this clip." : "Couldn't apply \(effect.rawValue)."
-            }
-            return nil
-        }
     }
     #endif
 

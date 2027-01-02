@@ -4,7 +4,7 @@
 
 Clone your voice locally. Vocula clones your voice on your own Mac, so Claude Code can narrate videos in it, and your recordings stay on your devices. Vocula is Latin for a small voice.
 
-Read a line while holding the microphone. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
+Read a line aloud. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 
 ![Speak screen](docs/speak.png)
 
@@ -39,9 +39,9 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 
 ## Use
 
-1. **New voice**, then confirm it is your voice or that the speaker agreed.
-2. **Teach.** Pick a language, then hold the microphone, or ⌃⌥R from any app, and read the line.
-3. **Speak.** Type a script, or hold the small microphone to dictate it, and press Return. Each sentence plays as soon as it is ready.
+1. Confirm it is your voice, or that the speaker agreed. The **+** beside **Voices** adds another voice.
+2. **Add audio.** Drop files, or press **Record audio** and read the line. Holding ⌃⌥R records from any app.
+3. **Speak.** Type a script, or press **Dictate** and say it, and press Return. Each sentence plays as soon as it is ready.
 
 ## Languages
 
@@ -88,7 +88,7 @@ Releases also carry an unsigned `.ipa`, for people who sign apps with their own 
 
 In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
 
-To pair, in the Mac app choose **iPhone access**, turn it on, and scan the code in the app or with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks.
+To pair, in the Mac app open **Settings**, turn on **iPhone access**, and scan the code in the app or with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks.
 
 ## Claude Code
 

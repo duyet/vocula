@@ -99,6 +99,7 @@ jobs:
           curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health
           sleep 20
           pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
+          screencapture -x shots/mac-first-run.png || echo "::warning::no picture of the Mac screen"
 
       - name: Create a voice with one take, and turn iPhone access on
         if: env.DEVICES == 'true'
@@ -115,16 +116,13 @@ jobs:
           echo "::add-mask::$link"
           echo "TEST_RUNNER_VOCULA_LINK=$link" >> "$GITHUB_ENV"
 
-      - name: Picture of the Mac app showing the voice
+      - name: Pictures of the Mac app showing the voice
         if: env.DEVICES == 'true'
         run: |
           pkill -x Vocula
           sleep 2
-          open app/build/Vocula.app
-          sleep 15
-          pgrep -x Vocula || { echo "The Mac app is no longer running"; exit 1; }
-          screencapture -x shots/mac.png || echo "::warning::no picture of the Mac screen"
-          pkill -x Vocula
+          ./app/screenshots-mac.sh
+          cp -R app/build/screenshots-mac shots/mac
 
       # The app only says "can't reach your Mac", so check the runner's side before blaming it.
       - name: Call the engine on its phone port

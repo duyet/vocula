@@ -4,16 +4,27 @@ import SwiftUI
 struct Pill: ButtonStyle {
     var prominent = false
     var wide = true
+    /// Instead of the accent, for what records.
+    var color: Color?
+    #if os(macOS)
+    private let weight = Font.Weight.medium
+    private var height: CGFloat { 32 }
+    private var side: CGFloat { 14 }
+    #else
+    private let weight = Font.Weight.semibold
+    private var height: CGFloat { wide ? 52 : 44 }
+    private var side: CGFloat { wide ? 24 : 16 }
+    #endif
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(.body.weight(weight))
             .lineLimit(1)
-            .foregroundStyle(prominent ? Theme.onAccent : Theme.ink)
-            .padding(.horizontal, wide ? 24 : 16)
-            .frame(minHeight: wide ? 52 : 44)
-            .background(prominent ? Theme.accent : Theme.surface, in: Capsule())
+            .foregroundStyle(!prominent ? Theme.ink : color == nil ? Theme.onAccent : .white)
+            .padding(.horizontal, side)
+            .frame(minHeight: height)
+            .background(prominent ? color ?? Theme.accent : Theme.surface, in: Capsule())
             .overlay(Capsule().stroke(prominent ? .clear : Theme.line))
             .contentShape(Capsule())
             .opacity(enabled ? 1 : 0.4)

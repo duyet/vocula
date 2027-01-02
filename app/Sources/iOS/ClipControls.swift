@@ -9,25 +9,7 @@ struct ClipControls: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                Button { turn.sounding ? model.stopPlaying() : model.play(turn) } label: {
-                    Image(systemName: turn.sounding ? "stop.fill" : "play.fill")
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(width: 44, height: 44)
-                        .background(Theme.accent, in: Circle())
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(Press())
-                .accessibilityLabel(turn.sounding ? "Stop playing" : "Play")
-                ClipWave(model: model, turn: turn)
-                if let duration = turn.duration {
-                    Text(model.rendering == turn.id ? "…" : String(format: "%d:%02d", Int(duration.rounded()) / 60, Int(duration.rounded()) % 60))
-                        .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
-                }
-            }
-            .padding(.leading, 8).padding(.trailing, 18).padding(.vertical, 8)
-            .background(Theme.surface, in: Capsule())
-            .overlay(Capsule().stroke(Theme.line))
+            ClipPlayer(model: model, turn: turn)
             if turn.file != nil { effects }
             if turn.file != nil {
                 Button { sharing = true } label: {

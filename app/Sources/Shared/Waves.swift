@@ -31,6 +31,39 @@ struct ClipWave: View {
     }
 }
 
+/// Play or stop, the clip as bars, and its length.
+struct ClipPlayer: View {
+    let model: AppModel
+    let turn: Turn
+    #if os(macOS)
+    private let button: CGFloat = 38
+    #else
+    private let button: CGFloat = 44
+    #endif
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { turn.sounding ? model.stopPlaying() : model.play(turn) } label: {
+                Image(systemName: turn.sounding ? "stop.fill" : "play.fill")
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: button, height: button)
+                    .background(Theme.accent, in: Circle())
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .buttonStyle(Press())
+            .accessibilityLabel(turn.sounding ? "Stop playing" : "Play")
+            ClipWave(model: model, turn: turn)
+            if let duration = turn.duration {
+                Text(model.rendering == turn.id ? "…" : String(format: "%d:%02d", Int(duration.rounded()) / 60, Int(duration.rounded()) % 60))
+                    .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.leading, 8).padding(.trailing, 18).padding(.vertical, 8)
+        .background(Theme.surface, in: Capsule())
+        .overlay(Capsule().stroke(Theme.line))
+    }
+}
+
 /// The voice being recorded, running in from the right.
 struct LiveWave: View {
     let model: AppModel

@@ -1,22 +1,26 @@
 import SwiftUI
 
-/// The Mac has warm neutrals with a clay accent and serif words; the iPhone and iPad have plain
-/// neutrals with the system's blue, which leave the colour to the voice itself.
+/// Plain neutrals with the system's blue, which leave the colour to the voice itself.
 enum Theme {
     #if os(macOS)
-    static let background = color(0xFAF9F5, 0x262624)
-    static let sidebar = color(0xF0EEE6, 0x1F1E1D)
-    static let surface = color(0xFFFFFF, 0x30302E)
-    static let bubble = color(0xF0EEE6, 0x1A1918)
-    static let line = color(0xE3E0D5, 0x43423E)
-    static let ink = color(0x1F1E1D, 0xF5F4EF)
-    static let muted = color(0x73726C, 0xA6A49C)
-    static let accent = color(0xB4532F, 0xD97757)  // Light: white text on it reads at 4.5:1 or better.
+    static let background = color(0xFFFFFF, 0x1C1C1F)
+    static let sidebar = color(0xF4F4F6, 0x28282C)
+    /// The page that is open, in the sidebar.
+    static let selected = color(0xDEDEE0, 0x48484B)
+    static let surface = color(0xFFFFFF, 0x2C2C30)
+    static let bubble = color(0xE9E9ED, 0x3A3A3F)
+    static let line = color(0xE3E3E7, 0x3A3A3F)
+    static let small = Font.callout
+    static let note = Font.body
     #else
     static let background = color(0xF6F6F8, 0x111113)
     static let surface = color(0xFFFFFF, 0x1C1C1F)
     static let bubble = color(0xE9E9ED, 0x2C2C30)
     static let line = color(0xE6E6EA, 0x303034)
+    /// The type of marks on the meter, and of what stands beside a number.
+    static let small = Font.caption
+    static let note = Font.subheadline
+    #endif
     static let ink = color(0x0C0C0E, 0xF5F5F7)
     static let muted = color(0x63636A, 0xA3A3AB)
     static let accent = color(0x0064D6, 0x2F8BFF)
@@ -29,7 +33,6 @@ enum Theme {
     /// The one spring of screens, sheets and pages, and the looser one of the meter.
     static let move = Animation.spring(response: 0.39, dampingFraction: 0.87)
     static let fill = Animation.spring(response: 0.66, dampingFraction: 0.63)
-    #endif
 
     /// The type of titles and of words that will be spoken.
     static func display(_ size: CGFloat) -> Font {
@@ -45,7 +48,7 @@ enum Theme {
         }
         return .system(style, weight: .semibold)
         #else
-        return .system(size: size, design: .serif)
+        return .system(size: size, weight: .semibold)
         #endif
     }
 
@@ -71,28 +74,36 @@ enum Theme {
 extension View {
     /// A text-only button that reads as a link.
     func linkStyle() -> some View {
-        #if os(macOS)
-        buttonStyle(.link)
-        #else
-        buttonStyle(TouchLink())
-        #endif
+        buttonStyle(TextLink())
     }
 }
 
-#if os(iOS)
-/// A link tall enough to tap.
-private struct TouchLink: ButtonStyle {
+/// On a touch screen it is tall enough to tap.
+private struct TextLink: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(enabled ? Theme.accentText : Theme.muted)
+            #if os(iOS)
             .frame(minHeight: 44)
+            #endif
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.5 : 1)
     }
 }
-#endif
+
+/// Whether anyone is looking: what only moves for show stops in an app that is behind others.
+@propertyWrapper
+struct Watched: DynamicProperty {
+    #if os(macOS)
+    @Environment(\.controlActiveState) private var window
+    var wrappedValue: Bool { window != .inactive }
+    #else
+    @Environment(\.scenePhase) private var phase
+    var wrappedValue: Bool { phase == .active }
+    #endif
+}
 
 struct IconButton: View {
     let symbol: String

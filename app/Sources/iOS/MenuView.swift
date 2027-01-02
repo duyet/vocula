@@ -103,11 +103,8 @@ struct VoiceRows: View {
     private var background: Color? { model.wide ? nil : Theme.surface }
 
     private func detail(_ voice: Voice) -> String {
-        let seconds = "\(Int(voice.cleanSeconds)) s"
-        if model.standalone { return "\(seconds) recorded" }
-        if !voice.ready { return "Needs a clean line" }
-        return seconds + (voice.cleanSeconds >= voice.bestSeconds ?? 12 ? ", best"
-            : voice.cleanSeconds >= voice.minSeconds ?? 5 ? ", good" : "")
+        if model.standalone { return "\(Int(voice.cleanSeconds)) s recorded" }
+        return voice.ready ? voice.amount : "Needs a clean line"
     }
 
     private func row(_ voice: Voice, _ detail: String, chosen: Bool, run: @escaping () -> Void) -> some View {
@@ -222,8 +219,6 @@ private struct Questions: ViewModifier {
     let model: AppModel
     let inMenu: Bool
 
-    private var doomed: Voice? { model.voices.first { $0.id == model.deleting } }
-
     private func asking(_ open: @escaping () -> Bool, close: @escaping () -> Void) -> Binding<Bool> {
         Binding(get: { open() && model.showingMenu == inMenu }, set: { if !$0 { close() } })
     }
@@ -243,15 +238,13 @@ private struct Questions: ViewModifier {
                     + "What you type and record from now on is sent to this Mac, over an encrypted connection.")
             }
             .confirmationDialog(
-                "Delete “\(doomed?.name ?? "")”?",
+                "Delete “\(model.doomed?.name ?? "")”?",
                 isPresented: asking({ model.deleting != nil }, close: { model.deleting = nil }),
                 titleVisibility: .visible, presenting: model.deleting
             ) { id in
                 Button("Delete", role: .destructive) { Task { await model.deleteVoice(id) } }
             } message: { _ in
-                Text("The voice and its \(doomed?.takes.count == 1 ? "recording" : "\(doomed?.takes.count ?? 0) recordings").")
+                Text(model.doomed?.belongings ?? "")
             }
     }
 }
-
-let privacyPolicy = URL(string: "https://github.com/duyet/vocula/blob/main/PRIVACY.md")!
