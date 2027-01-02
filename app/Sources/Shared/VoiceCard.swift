@@ -8,7 +8,7 @@ extension AppModel {
     /// A ready sentence, played from the clip already made if there is one, and said otherwise.
     /// What is typed in the box stays.
     func hear(_ sentence: VoicePage.Sentence) {
-        guard comparison?.round == nil else { return }  // A comparison is heard by itself.
+        guard mayHear else { return }  // A comparison is heard by itself, and a recording is not played over.
         if let kept = sentence.kept, let turn = turns.first(where: { $0.id == kept }) {
             play(turn)
             return
@@ -23,8 +23,10 @@ extension AppModel {
         turns.map {
             VoicePage.Made(
                 id: $0.id, voice: $0.voiceID, text: $0.text,
-                plain: $0.finished && !$0.peaks.isEmpty && $0.error == nil && $0.effect == .normal,
-                made: $0.made, model: $0.model)
+                plain: VoicePage.plain(
+                    finished: $0.finished, sound: !$0.peaks.isEmpty, failed: $0.error != nil, effect: $0.effect != .normal,
+                    stopped: $0.stopped),
+                made: $0.made, model: $0.model, takes: $0.takes)
         }
     }
 }
@@ -38,7 +40,7 @@ struct VoiceCard: View {
         guard voice.ready else { return [] }
         return VoicePage.sentences(
             model.suggestions, voice: voice.id, model: model.catalogue?.speaker(for: voice)?.id,
-            recorded: voice.takes.compactMap(\.created).max(), made: model.madeClips)
+            recorded: voice.takes.compactMap(\.created).max(), takes: voice.takes.map(\.id), made: model.madeClips)
     }
 
     private var recordings: [Take] {
@@ -68,14 +70,14 @@ struct VoiceCard: View {
             heading("Hear \(voice.name)")
             ForEach(sentences, id: \.text) { sentence in
                 row(sentence.text, caption: caption(sentence)) { model.hear(sentence) }
-                    .disabled(model.comparison?.round != nil || model.generating && sentence.kept == nil)
+                    .disabled(!model.mayHear || model.generating && sentence.kept == nil)
             }
             ForEach(recordings) { take in
                 row(
                     take.transcript.isEmpty ? "Your recording" : take.transcript,
                     caption: String(format: "Your recording · %.0f s", take.quality.seconds)
                 ) { model.playTake(take.path) }
-                .disabled(model.comparison?.round != nil)
+                .disabled(!model.mayHear)
             }
         }
     }
