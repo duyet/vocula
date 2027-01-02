@@ -53,7 +53,7 @@ jobs:
           # The newest runtime's first device of each kind.
           pick() {
             xcrun simctl list devices available -j | jq -r --arg kind "$1" '
-              [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+              [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-[0-9-]+$"))
                | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
                   device: (.value[] | select(.name | startswith($kind)))}]
               | sort_by(.version) | last | .device | "\(.udid) \(.name)"'
