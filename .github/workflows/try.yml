@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   try:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: ./app/select-xcode.sh
       - name: Boot
         run: |
           device=$(xcrun simctl list devices available -j | jq -r --arg kind "${{ matrix.kind }}" '
@@ -53,12 +54,13 @@ jobs:
           name: try-${{ matrix.kind }}
           path: shots
   mac:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: ./app/select-xcode.sh
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: |
           for attempt in 1 2 3; do uv sync --locked && break; sleep 20; done
