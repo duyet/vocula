@@ -298,6 +298,12 @@ final class AppModel {
         }
     }
 
+    /// The Mac may have given the voice on the page another model meanwhile.
+    func learn(_ models: [Model]) {
+        self.models = models
+        modelChanged()
+    }
+
     /// Another voice or another model may take no style, or speak other languages.
     private func modelChanged() {
         if selectedModel?.styles == false { style = "" }
@@ -355,8 +361,7 @@ final class AppModel {
     private func fetch() async throws {
         try await engine.start()
         voices = try await engine.voices()
-        models = try await engine.models()
-        refreshListening()
+        learn(try await engine.models())
         #if os(iOS)
         if !standalone {  // Clips of a voice that was deleted on the Mac.
             deleteClips { clip in clip.voiceID != Voice.builtIn.id && !voices.contains { $0.id == clip.voiceID } }
@@ -979,7 +984,7 @@ final class AppModel {
             // The engine may have been stopped since launch.
             try await engine.start()
             try await engine.speak(
-                voice: voice, text: text, language: language, style: style, job: id.uuidString
+                voice: voice, text: text, language: language, style: takesStyle ? style : "", job: id.uuidString
             ) { event in
                 try await self.apply(event, to: id)
             }

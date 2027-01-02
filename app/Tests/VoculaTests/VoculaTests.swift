@@ -204,6 +204,22 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(model.modelGone)
     }
 
+    /// A phone that kept its style would have every clip refused.
+    func testAStyleGoesWhenTheMacGivesTheVoiceAModelWithoutStyles() {
+        func speaker(_ id: String, styles: Bool) -> Model {
+            Model(id: id, label: id, languages: "", codes: ["en"], downloadGb: 1, tested: true, styles: styles, default: styles)
+        }
+        let models = [speaker("standard", styles: true), speaker("plain", styles: false)]
+        let model = AppModel()
+        model.voices = [Voice(id: "v", name: "V", takes: [], cleanSeconds: 0, ready: true, reference: [:])]
+        model.selection = "v"
+        model.learn(models)
+        model.style = "Calm"
+        model.voices = [Voice(id: "v", name: "V", takes: [], cleanSeconds: 0, ready: true, reference: [:], model: "plain")]
+        model.learn(models)
+        XCTAssertEqual(model.style, "")
+    }
+
     func testHeardWordsLightUpInOrder() {
         let model = AppModel()
         model.heard = "the quiet river"
