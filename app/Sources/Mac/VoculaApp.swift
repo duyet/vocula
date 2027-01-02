@@ -84,6 +84,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     private let panel = RecordPanel()
     private var hotKey: HotKey?
+    /// The recording under way was started by the key, so letting go ends it.
+    private var held = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -91,17 +93,21 @@ final class Delegate: NSObject, NSApplicationDelegate {
         hotKey = HotKey(
             onPress: { [weak self] in
                 MainActor.assumeIsolated {
-                    guard let self, self.model.voice != nil else { return }
+                    // Never instead of a recording started by hand, or for another voice than the page shows.
+                    guard let self, self.model.voice != nil, !self.model.creating, !self.model.recording else { return }
                     self.model.addAudio()  // Where a free take is checked before saving.
                     self.model.startRecording(held: true)
-                    if self.model.recording { self.panel.show(self.model) }
+                    self.held = self.model.recording
+                    if self.held { self.panel.show(self.model) }
                 }
             },
             onRelease: { [weak self] in
                 MainActor.assumeIsolated {
-                    self?.model.stopRecording()
-                    self?.panel.hide()
-                    if self?.model.lines.isEmpty == true { NSApp.activate(ignoringOtherApps: true) }
+                    guard let self, self.held else { return }
+                    self.held = false
+                    self.model.stopRecording()
+                    self.panel.hide()
+                    if self.model.lines.isEmpty { NSApp.activate(ignoringOtherApps: true) }
                 }
             })
         #if DEBUG

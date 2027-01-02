@@ -90,7 +90,7 @@ On first start the app shows two steps and moves on by itself when both are done
    ~/.local/bin/vocula-service
    ```
 
-2. **Allow the data folder.** Press **Choose the folder…**, then **Allow**. The app gets read-only access to `~/Library/Application Support/Vocula` and remembers it.
+2. **Allow the data folder.** Press **Choose the folder…**, then **Allow**. The app only reads `~/Library/Application Support/Vocula`, and remembers it with a read-only bookmark.
 
 Checked so far on a locally signed copy: the two first-run steps, loading voices and models, and reading takes from the folder. Not yet checked on a signed build: the folder panel itself, the microphone, new speech, hearing playback, the hot key, Finder and copy-path, starting a download and turning on iPhone access. The table says what each is expected to do.
 

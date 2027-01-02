@@ -318,6 +318,7 @@ final class AppModel {
 
     /// No form: a name that is free, and the page where the first recording is made.
     func beginNewVoice() {
+        stopRecording()  // It belongs to the voice on the page.
         consent = false
         error = nil
         creating = true
@@ -1044,6 +1045,7 @@ final class AppModel {
     }
 
     func showSettings() async {
+        sharing = nil  // Never a code from before the engine was started again.
         showingSettings = true
         await run { sharing = try await engine.sharing() }
     }
