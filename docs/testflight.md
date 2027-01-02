@@ -112,3 +112,13 @@ Keep only one of the two Mac apps installed: they share a name and that bundle i
 
 - **Encryption:** `ITSAppUsesNonExemptEncryption` is false. The app uses the system's TLS and hashes the Mac's certificate; both are exempt.
 - **Privacy manifest** (`app/Resources/PrivacyInfo.xcprivacy`): no tracking and no data collected by the developer; recordings and text go only to the owner's own Mac. The one required-reason API is `UserDefaults`, for the chosen language. Answer the App Privacy questions in App Store Connect the same way: **Data Not Collected**.
+
+## What testers sent
+
+Anyone can read the logs and artifacts of this public repository, so comments, screenshots and crash logs are encrypted for the holder of the key to `app/store/feedback.pub`, without the tester's email. That key stays outside the repository.
+
+```bash
+gh workflow run app-store.yml -R duyet/vocula --ref main -f mode=feedback
+gh run download RUN_ID -R duyet/vocula -n feedback
+node app/store/feedback.mjs open feedback.sealed KEY.pem FOLDER
+```
