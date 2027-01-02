@@ -20,7 +20,7 @@ Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac 
 
 Two things. The first is asked in every copy, whether from the App Store, TestFlight or built by you. The second is asked by itself, and only in the copy from the App Store.
 
-**1. Which purchases exist, and which you own.** When the app starts and each time it comes to the front, Vocula asks Apple's App Store, through StoreKit, which purchases it offers and which of them this Apple Account owns. That is how the daily limit on new clips is lifted. StoreKit answers from the device or from Apple's own servers, and Apple sees the request as it does for any app. Vocula sends no request of its own for this, and the answer is not sent on to the developer or anyone else.
+**1. Which purchases exist, and which you own.** When the app starts, each time it comes to the front and when you open the page about unlimited clips, Vocula asks Apple's App Store, through StoreKit, which of its purchases this Apple Account owns. It also asks which purchases it offers, until the App Store has answered once. Buying, and **Restore purchases**, go to Apple too. That is how the daily limit on new clips is lifted. StoreKit answers from the device or from Apple's own servers, and Apple sees the request as it does for any app. Vocula sends no request of its own for this, and the answer is not sent on to the developer or anyone else.
 
 **2. Whether a newer Vocula is out.**
 

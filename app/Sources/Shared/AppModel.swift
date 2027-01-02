@@ -34,7 +34,7 @@ struct Turn: Identifiable {
     var model: String?
     /// The recordings of the voice when it was made. Absent in a clip kept by an older app.
     var takes: [String]?
-    /// Stopped before its end, or cut short when the Mac went away: it is what was said until then.
+    /// Stopped before its last sentence, or cut short when the Mac went away: it is what was said until then.
     var stopped = false
     var sentences: [String] = []
     /// The sound of each sentence. Empty for a clip of another day until it is played.
@@ -458,7 +458,13 @@ final class AppModel {
         if voice == nil { selection = voices.first?.id }
         // A phone needs it too, to know the model of each voice before the Models page opens. A device without a
         // Mac has the built-in voice only.
-        if !standalone { take(try await engine.catalogue()) }
+        if !standalone {
+            do {
+                take(try await engine.catalogue())
+            } catch let error as EngineError where error.older && engine.pairing != nil {
+                // The Mac has Vocula 0.1.5 or older. Everything but the Models page works with it.
+            }
+        }
         // Every voice of the Mac is known now, so the picks of a voice that is gone can go.
         // Never while a Mac is away: the device then lists its own voices only.
         if !standalone { picks = VoicePage.kept(picks, among: voices.map(\.id)) }
@@ -1108,7 +1114,7 @@ final class AppModel {
         // Stopped, or the Mac went away: what was said until then is a clip too.
         if let turn = turns.first(where: { $0.id == id }), turn.file == nil, !turn.clips.isEmpty {
             update(id) {
-                $0.stopped = true
+                $0.stopped = $0.total == 0 || $0.clips.count < $0.total
                 $0.duration = turn.clips.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate }
             }
             keep(id)
