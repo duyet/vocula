@@ -20,11 +20,25 @@ struct PhoneRootView: View {
         .task { await model.load() }
         .onChange(of: width, initial: true) { model.wide = width == .regular }
         .onChange(of: phase) {
+            if phase == .active { Task { await model.unlock.refresh() } }
             if phase == .active && (model.unreachable || model.away) { Task { await model.load() } }
         }
         .onOpenURL { model.open($0.absoluteString) }
         .asks(model, inMenu: false)
         .sheet(isPresented: $model.showingMenu, onDismiss: { model.menuPath = [] }) { MenuView(model: model) }
+        .sheet(isPresented: $model.showingUnlock) { unlock }
+        .onChange(of: model.unlock.unlocked) { if model.unlock.unlocked { model.showingUnlock = false } }
+    }
+
+    private var unlock: some View {
+        NavigationStack {
+            UnlockView(model: model)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Not now") { model.showingUnlock = false } }
+                }
+        }
+        .presentationDragIndicator(.visible)
     }
 
     /// The mark is struck once, and rings on while the first screen appears under it.

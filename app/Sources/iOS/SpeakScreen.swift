@@ -121,10 +121,17 @@ struct SpeakScreen: View {
                 model.dictating ? "Listening…" : "Type what you want to hear", text: $model.text, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($typing)
+                .accessibilityIdentifier("words")
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
             if let note = model.note, model.text.isEmpty {
                 Text(note).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 6)
+            }
+            if model.unlock.limited, model.unlock.left <= 2 {
+                Button(model.unlock.left == 0 ? "No free clips left today" : "\(model.unlock.left) free \(model.unlock.left == 1 ? "clip" : "clips") left today") {
+                    model.showingUnlock = true
+                }
+                .font(.footnote).linkStyle().padding(.horizontal, 6)
             }
             if options { choices.transition(.opacity) }
             HStack(spacing: 2) {
@@ -202,6 +209,7 @@ struct SpeakScreen: View {
         }
         .buttonStyle(Pill(prominent: true, wide: false))
         .contentTransition(.symbolEffect(.replace))
+        .accessibilityIdentifier("speak")  // An iPad has a page named Speak too.
         .disabled(!model.generating && (
             model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.recording || model.finishingDictation))
     }

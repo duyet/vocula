@@ -21,6 +21,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         Standalone.clearClips()
         #if DEBUG
+        if UserDefaults.standard.bool(forKey: "forgetClips") { model.unlock.forget() }
         // Opens a given screen for CI screenshots: -show speak, playing, clip, new, teach, read, menu, settings or mac.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif

@@ -68,7 +68,7 @@ struct UploadNote { let voice: String; let text: String; let takes: [String] }
 enum Use { case take, dictation }
 
 #if os(iOS)
-enum MenuPage { case settings, advanced, mac }
+enum MenuPage { case settings, unlock, advanced, mac }
 #endif
 
 @MainActor @Observable
@@ -173,6 +173,9 @@ final class AppModel {
     private var loadAgain = false
     /// The menu behind the voice's name: voices, and Settings as its last row.
     var showingMenu = false
+    let unlock = Unlock()
+    /// The day's free clips are used up.
+    var showingUnlock = false
     var menuPath: [MenuPage] = []
     /// An iPad lists the voices beside the screen, so its menu is Settings alone.
     var wide = false
@@ -823,6 +826,12 @@ final class AppModel {
     func send() {
         let request = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !generating, !recording, !finishingDictation, !request.isEmpty, let speaker, speaker.ready else { return }
+        #if os(iOS)
+        guard unlock.allowsClip() else {  // The words stay in the box.
+            showingUnlock = true
+            return
+        }
+        #endif
         let said = textLanguage
         spoken = nil
         generating = true
@@ -883,6 +892,10 @@ final class AppModel {
         case "audio":
             guard let path = event.path, let sentence = event.text, let index = event.index else { return }
             let clip = try Player.load(try await engine.file(path))
+            #if os(iOS)
+            // Once something can be heard, so a clip that fails costs nothing.
+            if turns.first(where: { $0.id == id })?.clips.isEmpty == true { unlock.spend() }
+            #endif
             update(id) { turn in
                 turn.sentences.append(sentence)
                 turn.clips.append(clip)

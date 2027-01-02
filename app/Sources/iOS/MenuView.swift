@@ -13,6 +13,7 @@ struct MenuView: View {
             .navigationDestination(for: MenuPage.self) { page in
                 switch page {
                 case .settings: SettingsPage(model: model)
+                case .unlock: UnlockView(model: model).menuPage("Unlimited clips", model: model)
                 case .advanced: AdvancedPage(model: model)
                 case .mac: MacView(model: model)
                 }
@@ -145,6 +146,14 @@ private struct SettingsPage: View {
 
     var body: some View {
         List {
+            if model.unlock.limited || model.unlock.unlocked {
+                Section {
+                    NavigationLink(value: MenuPage.unlock) {
+                        LabeledContent("Unlimited clips", value: model.unlock.unlocked ? "On" : "\(model.unlock.left) free left today")
+                    }
+                }
+                .listRowBackground(Theme.surface)
+            }
             Section {
                 Button { model.openSettings() } label: {
                     LabeledContent("Microphone", value: microphone)

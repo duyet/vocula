@@ -235,6 +235,20 @@ final class StandaloneTests: XCTestCase {
     }
 }
 
+/// The limit decides who is asked to pay, so it must neither skip a day nor carry one over.
+final class FreeClipsTests: XCTestCase {
+    func testClipsRunOutAndComeBackTheNextDay() throws {
+        let clips = FreeClips(defaults: try XCTUnwrap(UserDefaults(suiteName: "vocula-free-clips-test")))
+        clips.forget()
+        defer { clips.forget() }
+        let evening = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 23, minute: 59)))
+        XCTAssertEqual(clips.left(on: evening), FreeClips.daily)
+        for _ in 0...FreeClips.daily { clips.spend(on: evening) }
+        XCTAssertEqual(clips.left(on: evening), 0)
+        XCTAssertEqual(clips.left(on: evening.addingTimeInterval(120)), FreeClips.daily)
+    }
+}
+
 final class ReadingTests: XCTestCase {
     private let text = "Hi there.  How are you?"
     private let sentences = ["Hi there.", "How are you?"]

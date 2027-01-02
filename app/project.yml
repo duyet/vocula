@@ -91,6 +91,9 @@ targets:
     platform: iOS
     sources:
       - path: UITests
+        excludes: ["*.storekit"]
+      - path: UITests/Vocula.storekit
+        buildPhase: resources
     dependencies:
       - target: Vocula
     settings:
