@@ -126,12 +126,14 @@ Vocula does not train model weights. Each take is scored for level, clipping, no
 | `voxcpm2-8bit` | 3.2 GB | Default, tried in English, Vietnamese and French |
 | `voxcpm2-4bit` | 2.3 GB | Untested |
 | `voxcpm2-bf16` | 5.0 GB | Untested |
-| `qwen3-tts` | 2.4 GB | Untested, no Vietnamese |
-| `chatterbox` | 2.6 GB | Untested, English |
+| `qwen3-tts` | 2.5 GB | Untested, no Vietnamese |
+| `chatterbox` | 3.2 GB | Untested, English |
 
 Each voice keeps the model you choose for it in the Mac's **Settings**, after a restart too. A paired iPhone and Claude Code use the same one. Claude Code can name another for one request. If a voice's model is not available any more, the default speaks and Vocula says so.
 
-To add a model, add a `Spec` to [`engine/src/vocula/models.py`](engine/src/vocula/models.py). Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) model that clones from reference audio fits.
+[`registry/v1.json`](registry/v1.json) lists the models, and the exact files of each with their size and SHA-256. Only those files are downloaded, and a file that is different is refused. They are kept in `~/Library/Application Support/Vocula/models`. A model that an older Vocula downloaded is checked and used again without another download.
+
+To add a model, see [The model registry](CONTRIBUTING.md#the-model-registry). Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) model that clones from reference audio fits.
 
 ## Speed
 
@@ -139,7 +141,7 @@ On an M2 with 16 GB, the 8-bit model takes about 1.5 to 2 seconds to make 1 seco
 
 ## Privacy
 
-Recordings, voices and generated audio stay in `~/Library/Application Support/Vocula`. Speech recognition runs on the device with Apple's recognizer, or on your Mac with the speech model; an iPhone sends that audio to your paired Mac. The network is used only to download packages and models.
+Recordings, voices and generated audio stay in `~/Library/Application Support/Vocula`. Speech recognition runs on the device with Apple's recognizer, or on your Mac with the speech model; an iPhone sends that audio to your paired Mac. The network is used only to download packages and models, and once a day to ask GitHub for the newest list of models. That request says nothing about you, your voices or this Mac, but GitHub sees its IP address. See [PRIVACY.md](PRIVACY.md).
 
 The app and MCP server share one local service on `127.0.0.1:47821`, so only one copy of the model is in memory. It needs a token from an owner-only file and refuses browser requests. The model unloads after 10 idle minutes.
 

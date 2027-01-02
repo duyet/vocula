@@ -16,9 +16,10 @@ CI (`.github/workflows/ci.yml`) runs these on `macos-26` for pull requests and f
 
 | Path | What is there |
 |---|---|
-| `engine/src/vocula/` | Python engine: `service.py` (HTTP service), `models.py` (speech models), `voices.py` and `audio.py` (takes and audio), `share.py` (iPhone access), `paths.py` (data folder and token) |
+| `engine/src/vocula/` | Python engine: `service.py` (HTTP service), `models.py` (speech models), `registry.py` (which models there are), `downloads.py` (their files), `voices.py` and `audio.py` (takes and audio), `share.py` (iPhone access), `paths.py` (data folder and token) |
 | `engine/src/vocula/mcp_server.py`, `client.py` | MCP server for Claude Code, and the client it uses to reach the service |
 | `engine/tests/` | Engine tests |
+| `registry/` | The list of models that every Mac reads, its schema and its check |
 | `app/Sources/Shared/` | Screens, app model and engine client used by both apps |
 | `app/Sources/Mac/` | Mac-only code, built with `app/Package.swift`, and from `app/project.yml` for TestFlight |
 | `app/Sources/iOS/` | iPhone-only code, built from `app/project.yml` |
@@ -43,7 +44,28 @@ All platforms (Mac, iPhone and iPad) share the bundle id `net.duyet.vocula`.
 
 - The speech-to-text model downloads only when a person presses the button on the Mac. A phone cannot start that download.
 - A voice model downloads the first time speech is requested with it. This includes a request from a paired phone or an MCP client that names a model the Mac does not have yet.
-- Do not add a download that no user action asked for.
+- Do not add a download that no user action asked for. The one exception is the list of models, once a day.
+- Model libraries run offline. They find files by name in Vocula's own folder, where each was checked.
+
+### The model registry
+
+`registry/v1.json` lists the models. Every Mac asks for the copy on `main` once a day, so a merge reaches people without a release. It can only describe: the code that runs a model (`ADAPTERS` and `DEFAULT_MODEL` in `models.py`) and the owners whose files may be fetched (`OWNERS` in `downloads.py`) stay in the engine.
+
+To change it:
+
+1. Take the commit, sizes and SHA-256 from Hugging Face's own answer, `https://huggingface.co/api/models/<owner>/<name>?blobs=true`. It gives the SHA-256 of large files; download small ones at that commit and compute it. Read what you add: a hash proves which file it is, not that it is good.
+2. List only files the model needs. Data only: no Python and no pickle.
+3. Put a number under `measured` only if Vocula measured it, with method, device and date. What others say goes to `reported`, with who said it.
+4. Raise `serial` and set `updated`. Apps refuse a lower serial.
+5. Copy both files to the engine, and run the check, as CI does:
+
+```bash
+cp registry/v1.json engine/src/vocula/registry.json
+cp registry/v1.schema.json engine/src/vocula/registry.schema.json
+uv run --project engine python registry/check.py
+```
+
+`needs_vocula` says which version first has the code for a build; older ones leave the build out. The default model and the speech-to-text model have to keep working in every version that reads `v1.json`, or those versions refuse the whole file. A change that cannot do that needs a `v2.json`.
 
 **App**
 

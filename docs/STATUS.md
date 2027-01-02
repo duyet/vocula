@@ -26,6 +26,8 @@ As of 2027-01-02.
 ## Checked by CI
 
 - Engine tests, Swift unit tests, and the Mac app starting its engine.
+- The list of models in `registry/`: its schema, its copy in the engine, and that the engine can run every build. The
+  downloads are tested against a small local server, not Hugging Face.
 - The iPhone and iPad app pairing with a real engine in the simulator, over loopback: the simulator on
   GitHub runners cannot look up the Mac's `.local` name.
 - On an iPhone and an iPad alone: making a clip, effects, sharing, clips that stay, recording and deleting a voice with a
@@ -48,6 +50,9 @@ On a Mac (M2, 16 GB):
 - Any physical iPhone or iPad, including the `.local` lookup when pairing.
 - Practice lines in other languages, by a native speaker.
 - Voice models other than the default `voxcpm2-8bit`.
+- On a Mac since downloads are pinned to exact files: a full download, the reuse of a model that an older Vocula
+  downloaded, and a clip with the network off. No app has read the list of models from GitHub yet.
+- Choosing a model for one voice in the running apps.
 
 ## Open
 

@@ -13,7 +13,18 @@ Vocula has no accounts, analytics, advertising or tracking. The developer receiv
 | How many clips you made today | Kept on the device | To count the free ones |
 | Camera | Only looks for the pairing code, when you choose to scan one. No picture is kept | To pair a Mac |
 
-Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac is optional. Without one, the device's built-in voice speaks and nothing leaves the device. Recordings made before pairing stay on the device until you choose to move them, and like your clips they are left out of iCloud backups. Nothing is sent to the developer or to any third-party service. The Mac downloads the speech model from Hugging Face, which sends none of your recordings or text.
+Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac is optional. Without one, the device's built-in voice speaks and nothing leaves the device. Recordings made before pairing stay on the device until you choose to move them, and like your clips they are left out of iCloud backups. None of your recordings, text or clips are sent to the developer or to any third-party service.
+
+## What the Mac asks the internet for
+
+An iPhone or iPad makes none of these requests. The Mac makes two:
+
+| Asked | When | What the request contains |
+|---|---|---|
+| GitHub, for the public list of models | Once a day | The address of that file, the name "Vocula", and the mark GitHub gave the copy the Mac already has |
+| Hugging Face, for the files of a model | When you first use a model, or press the button for the speech model | The address of each file, and the name "Vocula" |
+
+Neither request contains your recordings, text, voices, language, Vocula's version, a cookie, an account or a login token, and no usage reports are sent. Like every site you visit, GitHub, Hugging Face and the networks that deliver their files see the IP address of your connection, and Hugging Face sees which model is downloaded. Their own privacy policies apply to that. When you install Vocula from its source, its Python packages come from their usual package host too.
 
 ## Keeping and deleting
 
