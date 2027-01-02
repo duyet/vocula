@@ -1,0 +1,35 @@
+# Checks, fills in or submits the App Store page of the iPhone and iPad app. Started by hand only.
+# What it can and cannot do: docs/app-store.md.
+name: App Store
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: check only reads, apply fills in the page, submit sends it to App Review
+        type: choice
+        options: [check, apply, submit]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-store
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    # Holds the secrets, and only lets a run from main read them.
+    environment: testflight
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: node --test app/store/store.test.mjs
+      - run: node app/store/store.mjs "$MODE"
+        env:
+          MODE: ${{ inputs.mode }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
