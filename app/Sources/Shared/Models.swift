@@ -11,6 +11,13 @@ struct Catalogue: Decodable {
     var methods: [String: Method] = [:]
     let models: [Listing]
     let downloads: [Stored]
+    /// The newest released app.
+    var app: Release?
+
+    struct Release: Decodable {
+        struct Mac: Decodable { let version: String }
+        var mac: Mac?
+    }
 }
 
 /// A model. Its builds are the sizes one can get.

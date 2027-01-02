@@ -164,6 +164,7 @@ class Shelf:
                 models.append({**model, "builds": builds})
         return {
             "free": downloads.free(),
+            "app": self.registry.data["app"],
             "methods": self.registry.data["methods"],
             "models": models,
             "downloads": self._rows(),

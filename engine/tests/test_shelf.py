@@ -408,6 +408,10 @@ class ShelfTest(ServerTest):
             self.ask("POST", "/models/chatterbox")
         self.assertNotIn("chatterbox", [view["id"] for view in self.ask("GET", "/models")])
 
+    def test_the_list_says_which_app_is_the_newest(self):
+        self.state.registry.data["app"] = {"mac": {"version": "0.2.1"}}
+        self.assertEqual(self.ask("GET", "/catalogue")["app"], {"mac": {"version": "0.2.1"}})
+
     def test_a_withdrawn_model_shows_only_where_it_is(self):
         known = self.state.registry
         model = next(model for model in known.data["models"] if model["id"] == "chatterbox")
