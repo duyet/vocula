@@ -1,6 +1,34 @@
-/// Lines to read aloud. Knowing the words means every guided take has an exact transcript.
+/// Texts to read aloud. Knowing the words means every guided take has an exact transcript.
 /// A language without lines here is taught by saying anything.
 enum Lines {
+    /// What one recording reads: 12 to 18 seconds, which is as much as a voice needs (docs/reference-length.md),
+    /// so nobody has to stop and start again after each line.
+    static func passages(_ language: String) -> [String] {
+        if let told = told[language] { return told }
+        let lines = all[language] ?? [], gap = ["zh", "ja"].contains(language) ? "" : " "
+        return stride(from: 0, to: lines.count, by: 3).map { lines[$0..<min($0 + 3, lines.count)].joined(separator: gap) }
+    }
+
+    /// Earlier versions read one line at a time.
+    static func has(_ text: String, in language: String) -> Bool {
+        passages(language).contains(text) || all[language]?.contains(text) == true
+    }
+
+    private static let told = [
+        "en": [
+            "The quiet river carried every word back to us. We sat on the old wooden bridge, shared some warm bread, and watched seven small boats drift past the harbour. Nobody wanted to go home yet.",
+            "Please call me when the train arrives at the station. I will bring an umbrella, two cups of black coffee, and the yellow jacket you forgot last week. It should be easy to find me!",
+            "Why would anyone leave a warm kitchen on a night like this? The rain is knocking on the window, the soup is almost ready, and somebody has to check if there is enough cheese.",
+            "In this video, we will build a small tool step by step. First we measure twice, and then we cut only once. Take a breath, check the numbers, and try it again. Thank you for watching!",
+        ],
+        "vi": [
+            "Dòng sông lặng lẽ mang từng lời nói quay về. Chúng tôi ngồi trên cây cầu gỗ cũ, chia nhau ổ bánh mì nóng và nhìn bảy chiếc thuyền nhỏ trôi qua bến. Chưa ai muốn về nhà cả.",
+            "Khi tàu đến ga thì nhớ gọi cho tôi nhé. Tôi sẽ mang theo một chiếc ô, hai ly cà phê đen và chiếc áo màu vàng bạn để quên tuần trước. Tìm tôi dễ lắm!",
+            "Sao lại có người muốn ra ngoài vào một đêm như thế này? Mưa đang gõ vào cửa sổ, nồi canh sắp chín rồi, và phải có ai đó xem nhà còn đủ trứng không chứ.",
+            "Trong video này, chúng ta sẽ làm một công cụ nhỏ theo từng bước. Đo hai lần rồi mới cắt một lần. Hít một hơi, kiểm tra lại số liệu rồi thử lần nữa. Cảm ơn bạn đã xem, hẹn gặp lại!",
+        ],
+    ]
+
     static let test = [
         "en": "This is how I sound now. Does it feel like me?",
         "vi": "Đây là giọng của tôi lúc này. Nghe có giống tôi không?",

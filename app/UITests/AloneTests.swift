@@ -33,6 +33,71 @@ final class AloneTests: XCTestCase {
         capture("alone-2-share")
     }
 
+    /// A tone stands in for the person's voice, as a simulator has no microphone.
+    func testRecordsAVoiceInOneReading() {
+        let text = "The quiet river carried every word back to us. We sat on the old wooden bridge, shared some warm bread, and watched seven small boats drift past the harbour. Nobody wanted to go home yet."
+        start(["-language", "en", "-microphone", text])
+        XCTAssert(words.waitForExistence(timeout: 60))
+        openVoices()
+        app.buttons["New voice"].firstMatch.tap()
+        let record = app.buttons["Record audio"]
+        XCTAssert(record.waitForExistence(timeout: 10))
+        XCTAssertFalse(record.isEnabled, "Recording is possible before saying whose voice it is")
+        app.buttons["This is my voice, or the speaker agreed."].tap()
+        record.tap()
+        XCTAssert(app.buttons["Done"].waitForExistence(timeout: 20), "It is not recording")
+        capture("alone-4-reading")
+        // Nobody taps Done: it stops after the last word, saves, and goes on to the next text.
+        XCTAssert(app.staticTexts["Text 2 of 4"].waitForExistence(timeout: 30), "The reading did not end by itself")
+        capture("alone-5-read")
+        app.buttons["Close"].tap()
+        let take = clip(text)
+        XCTAssert(take.waitForExistence(timeout: 10), "The recording is not listed")
+        app.buttons["Play recording"].firstMatch.tap()
+        capture("alone-6-recordings")
+
+        app.buttons["Recording options"].firstMatch.tap()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssert(take.waitForNonExistence(timeout: 10), "The recording was not deleted")
+
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.buttons["Speak"].firstMatch.tap()
+        } else {
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        XCTAssert(words.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Saved on this device."].exists, "News about a recording is shown where one speaks")
+        openVoices()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My voice'")).firstMatch.press(forDuration: 1.2)
+        XCTAssert(app.buttons["Delete voice…"].waitForExistence(timeout: 10))
+        app.buttons["Delete voice…"].tap()
+        XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 10), "It was deleted without asking")
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My voice'")).firstMatch.waitForNonExistence(timeout: 10))
+    }
+
+    func testEveryPageOfSettingsOpens() {
+        start()
+        XCTAssert(words.waitForExistence(timeout: 60))
+        openVoices()
+        app.buttons["Settings"].tap()
+        XCTAssert(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        let unlimited = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Unlimited clips'")).firstMatch
+        XCTAssert(unlimited.waitForExistence(timeout: 20), "The store offers nothing")
+        capture("alone-7-settings")
+        unlimited.tap()
+        XCTAssert(app.buttons["Restore purchases"].waitForExistence(timeout: 20))
+        capture("alone-8-unlimited")
+        app.navigationBars.buttons["Settings"].tap()
+        app.buttons["Advanced"].tap()
+        XCTAssert(app.navigationBars["Advanced"].waitForExistence(timeout: 10))
+        capture("alone-9-advanced")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Use a Mac'")).firstMatch.tap()
+        XCTAssert(app.buttons["Paste the link"].waitForExistence(timeout: 10))
+        app.buttons["Done"].tap()
+        XCTAssert(words.waitForExistence(timeout: 10))
+    }
+
     func testLifetimeUnlocksClipsForGood() {
         start()
         useUpFreeClips()
@@ -63,8 +128,8 @@ final class AloneTests: XCTestCase {
     // MARK: Steps
 
     /// As on a first start, and without a Mac that another test paired.
-    private func start() {
-        app.launchArguments = ["-usesMac", "<false/>", "-forgetClips", "YES"]
+    private func start(_ more: [String] = []) {
+        app.launchArguments = ["-usesMac", "<false/>", "-forgetClips", "YES"] + more
         app.launch()
     }
 
@@ -72,6 +137,13 @@ final class AloneTests: XCTestCase {
         app.terminate()
         app.launchArguments = ["-usesMac", "<false/>"]
         app.launch()
+    }
+
+    /// On an iPhone they are behind the voice's name, and on an iPad beside the screen.
+    private func openVoices() {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice: '")).firstMatch.tap()
+        XCTAssert(app.buttons["New voice"].waitForExistence(timeout: 10))
     }
 
     private var words: XCUIElement { app.descendants(matching: .any)["words"].firstMatch }
@@ -103,7 +175,7 @@ final class AloneTests: XCTestCase {
     }
 
     private func buy(_ plan: String, _ action: String) {
-        let offer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", plan)).firstMatch
+        let offer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Vocula \(plan)")).firstMatch
         XCTAssert(offer.waitForExistence(timeout: 20), "\(plan) is not offered")
         offer.tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", action)).firstMatch.tap()

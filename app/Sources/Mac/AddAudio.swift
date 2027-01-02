@@ -166,7 +166,7 @@ struct AddAudioView: View {
     }
 
     private func source(of take: Take) -> String {
-        (take.source ?? (Lines.all[take.language]?.contains(take.transcript) == true ? "Read aloud" : "Your own words"))
+        (take.source ?? (Lines.has(take.transcript, in: take.language) ? "Read aloud" : "Your own words"))
             + ", " + Language.name(take.language)
     }
 
@@ -199,7 +199,7 @@ struct AddAudioView: View {
             VStack(spacing: 14) {
                 if !model.lines.isEmpty, model.pending == nil {
                     HStack(spacing: 12) {
-                        Text("Line \(model.lineIndex + 1) of \(model.lines.count)").monospacedDigit().foregroundStyle(Theme.muted)
+                        Text("Text \(model.lineIndex + 1) of \(model.lines.count)").monospacedDigit().foregroundStyle(Theme.muted)
                         Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
                         Spacer()
                     }
@@ -242,7 +242,7 @@ struct AddAudioView: View {
                 Button("Hear a test sentence", systemImage: "play.fill") { model.hearTest() }
                     .buttonStyle(Pill()).disabled(model.generating || model.transcribing)
             }
-            Button(model.lines.isEmpty ? "Record" : "Read this line", systemImage: "mic.fill") { model.startRecording() }
+            Button(model.lines.isEmpty ? "Record" : "Start reading", systemImage: "mic.fill") { model.startRecording() }
                 .buttonStyle(Pill(prominent: true)).disabled(model.transcribing).keyboardShortcut(.defaultAction)
         }
     }

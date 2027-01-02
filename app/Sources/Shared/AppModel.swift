@@ -218,7 +218,7 @@ final class AppModel {
         choice == Language.auto && offersAuto || languages.contains(choice) ? choice : Language.device(among: languages)
     }
     /// A language without practice lines is taught by saying anything.
-    var lines: [String] { Lines.all[language] ?? [] }
+    var lines: [String] { Lines.passages(language) }
     var line: String { lines.isEmpty ? "" : lines[lineIndex % lines.count] }
     var speechReady: Bool { speechModel?.state == "ready" }
     var needsSpeechModel: Bool { !appleListens && speechModel != nil && !speechReady }
@@ -268,7 +268,7 @@ final class AppModel {
         return next
     }
 
-    private static func words(_ text: String) -> [String] {
+    static func words(_ text: String) -> [String] {
         text.lowercased().split(separator: " ")
             .map { $0.filter { $0.isLetter || $0.isNumber } }
             .filter { !$0.isEmpty }
@@ -460,8 +460,13 @@ final class AppModel {
         // A long take would swamp the reference clip, so free speech stops by itself.
         let limit: Double = use == .dictation ? 60 : lines.isEmpty ? 18 : 30
         secondsLeft = Int(limit)
+        let words = use == .take && liveWords ? Self.words(line).count : 0
         clock = Task {
+            var quiet = 0
             while !Task.isCancelled, take == current, recording {
+                // A second after the last word was heard, the text is read and nobody has to tap Done.
+                quiet = words > 0 && wordsHeard == words ? quiet + 1 : 0
+                if quiet > 5 { return stopRecording() }
                 secondsLeft = max(0, Int((limit - recorder.seconds).rounded(.up)))
                 if recorder.seconds >= limit { return stopRecording() }
                 try? await Task.sleep(for: .milliseconds(200))
@@ -517,7 +522,7 @@ final class AppModel {
 
     private func finish(_ wav: Data, seconds: Double) async {
         if seconds < 0.8 {
-            note = use == .dictation ? "That was too short. Try again and talk." : "That was too short. Read the whole line."
+            note = use == .dictation ? "That was too short. Try again and talk." : "That was too short. Read the whole text."
             return
         }
         if use == .take, !recordingLine.isEmpty, let owner = recordingVoice {
@@ -658,6 +663,9 @@ final class AppModel {
                 note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
                 if standalone { note = "Saved on this device." }
                 if let kept { note = kept }
+                #if os(iOS)
+                if tab == .speak { note = nil }  // About a page that was left, and not about speaking.
+                #endif
                 // Not if another line or redo was chosen meanwhile.
                 if !lines.isEmpty && line == transcript && replacing == nil {
                     lineIndex = (lineIndex + 1) % lines.count
@@ -755,13 +763,13 @@ final class AppModel {
         } else if !lines.isEmpty {
             // Reading a different line must not delete this one.
             replacing = nil
-            note = "That take is not a practice line. Record a new one, then delete the old one."
+            note = "That recording has other words. Record a new one, then delete the old one."
             return
         }
         replacing = take.id
         recorderFor = selection
         heard = ""
-        note = lines.isEmpty ? "Record it again to replace that take." : "Read the line again to replace that take."
+        note = lines.isEmpty ? "Record it again to replace that take." : "Read the text again to replace that take."
     }
 
     func delete(_ take: Take) async {

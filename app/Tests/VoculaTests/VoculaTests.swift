@@ -100,9 +100,9 @@ final class ModelTests: XCTestCase {
 
     func testRedoKeepsItsLineAndAPickedLanguageStartsOver() {
         let model = AppModel()
-        model.redo(take(language: "vi", transcript: Lines.all["vi"]![4]))
+        model.redo(take(language: "vi", transcript: Lines.passages("vi")[2]))
         XCTAssertEqual(model.language, "vi")
-        XCTAssertEqual(model.lineIndex, 4)
+        XCTAssertEqual(model.lineIndex, 2)
         model.choose(language: "en")
         XCTAssertEqual(model.lineIndex, 0)
     }
@@ -128,6 +128,28 @@ final class ModelTests: XCTestCase {
         let model = AppModel()
         model.heard = "the quiet river"
         XCTAssertEqual(model.wordsHeard, 3)
+    }
+}
+
+@MainActor
+final class LinesTests: XCTestCase {
+    /// One reading should be enough for the best voice, and not so long that the reference clip drowns in it.
+    func testEveryPassageIsReadInOneGoAndHeardToItsEnd() {
+        for language in Lines.all.keys {
+            XCTAssertGreaterThanOrEqual(Lines.passages(language).count, 3, language)
+            for passage in Lines.passages(language) { XCTAssertTrue(Lines.has(passage, in: language)) }
+        }
+        let model = AppModel()
+        for language in ["en", "vi"] {  // What the app offers before it knows more.
+            model.choose(language: language)
+            for index in model.lines.indices {
+                model.lineIndex = index
+                model.heard = model.line
+                XCTAssertEqual(model.wordsHeard, AppModel.words(model.line).count, model.line)
+            }
+        }
+        for passage in Lines.passages("en") { XCTAssertTrue((30...42).contains(passage.split(separator: " ").count), passage) }
+        model.choose(language: "en")
     }
 }
 

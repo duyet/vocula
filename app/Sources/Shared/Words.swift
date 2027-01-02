@@ -40,7 +40,7 @@ struct SpokenWords: View {
     }
 }
 
-/// The line to read aloud, with words lighting up as they are heard.
+/// The text to read aloud, with words lighting up as they are heard.
 struct PracticeLine: View {
     let model: AppModel
     var size = 28.0
@@ -53,7 +53,7 @@ struct PracticeLine: View {
                     : word.offset < heard ? Theme.ink : word.offset == heard ? Theme.accentText : Theme.muted
                 return text + Text((word.offset == 0 ? "" : " ") + word.element).foregroundColor(color)
             }
-            .font(Theme.display(size))
+            .font(Theme.display(model.line.count < 90 ? size : min(size, 22)))
             .tracking(-0.5)
             .lineSpacing(4)
             .multilineTextAlignment(.center)
