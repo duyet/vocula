@@ -2,7 +2,7 @@
 name: Preview
 on:
   push:
-    branches: [feat/standalone-iphone]
+    branches: [preview/standalone-iphone]
 permissions:
   contents: read
 concurrency:
@@ -20,32 +20,10 @@ jobs:
       - if: ${{ !cancelled() }}
         run: swift test
         working-directory: app
-      - name: What the app does after launch
-        if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() }}
         run: |
           brew install xcodegen
-          cd app
-          xcodegen generate
-          mkdir -p build/screenshots
-          xcodebuild -project Vocula.xcodeproj -target Vocula -sdk iphonesimulator -configuration Debug \
-            CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build/sim-out" -quiet build 2>&1 | grep -v warning | tail -5
-          device=$(xcrun simctl create look "iPhone 17 Pro Max")
-          time xcrun simctl bootstatus "$device" -b
-          xcrun simctl install "$device" build/sim-out/Debug-iphonesimulator/Vocula.app
-          for still in no yes; do
-            [ $still = yes ] && xcrun simctl spawn "$device" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
-            time pid=$(xcrun simctl launch "$device" net.duyet.vocula -show speak | awk '{print $NF}')
-            for second in 3 12 40; do
-              sleep $((second == 3 ? 3 : second == 12 ? 9 : 28))
-              echo "== still $still, $second s"; uptime; ps -o pid,%cpu,time,rss -p "$pid"
-              ps -Ao %cpu,comm -r | head -6
-              sample "$pid" 2 -file "build/screenshots/sample-$still-$second.txt" >/dev/null 2>&1 || true
-              perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl io "$device" screenshot "build/screenshots/look-$still-$second.png" >/dev/null 2>&1 || echo "no picture"
-            done
-            xcrun simctl terminate "$device" net.duyet.vocula || true
-          done
-      - if: ${{ !cancelled() }}
-        run: ./app/screenshots.sh "iPhone 1[67] Pro Max" "iPad mini"
+          ./app/screenshots.sh "iPhone 1[67] Pro Max" "iPad mini"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
