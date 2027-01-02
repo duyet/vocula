@@ -32,6 +32,7 @@ struct ClipControls: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .disabled(model.rendering != nil)  // One at a time, or the second would stay silent.
     }
 
     private func choose(_ effect: VoiceEffect) {
@@ -108,6 +109,7 @@ struct ClipList: View {
 
     @ViewBuilder private func actions(_ turn: Turn) -> some View {
         Button("Use the words again", systemImage: "text.insert") { model.edit(turn) }
+            .disabled(!model.text.isEmpty)  // Never over what the person is writing.
         if turn.file != nil { ShareActions(model: model, turn: turn) }
         Divider()
         Button("Delete", systemImage: "trash", role: .destructive) { model.delete(turn) }

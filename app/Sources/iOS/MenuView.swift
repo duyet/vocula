@@ -157,7 +157,8 @@ private struct Questions: ViewModifier {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 // Asked before the Mac in a link is trusted.
-                Text((model.pairing.map { "This replaces \($0.host). " } ?? "")
+                Text((model.pairing.map { $0.cert == model.offer?.cert ? "" : "This replaces \($0.host). " } ?? "")
+                    + (model.losesClips(to: model.offer) ? "The clips it made are deleted from this \(device). " : "")
                     + "What you type and record from now on is sent to this Mac, over an encrypted connection.")
             }
             .confirmationDialog(

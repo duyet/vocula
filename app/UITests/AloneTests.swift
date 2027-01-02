@@ -50,16 +50,18 @@ final class AloneTests: XCTestCase {
 
     /// A clip is still there on another day: it plays, its words can be used again, and it can be deleted.
     func testKeepsClips() {
+        let line = "Keep this one, because it is long enough to be still playing when somebody looks for the button."
         start()
-        say("Keep this one.")
+        say(line)
         restart()
-        let kept = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep this one.'")).firstMatch
+        let kept = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Keep this one,'")).firstMatch
         XCTAssert(kept.waitForExistence(timeout: 60), "The clip was not kept")
         capture("alone-10-kept")
         app.buttons["Clip options"].firstMatch.tap()
         app.buttons["Use the words again"].tap()
-        XCTAssertEqual(words.value as? String, "Keep this one.")
-        words.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20))
+        XCTAssertEqual(words.value as? String, line)
+        restart()  // An empty box again.
+        XCTAssert(kept.waitForExistence(timeout: 60))
         kept.tap()
         XCTAssert(app.buttons["Stop playing"].waitForExistence(timeout: 10), "It does not play")
         XCTAssert(app.buttons["Effect: Normal"].exists)
@@ -84,10 +86,10 @@ final class AloneTests: XCTestCase {
         app.buttons["This is my voice, or the speaker agreed"].tap()
         record.tap()
         XCTAssert(app.buttons["Done"].waitForExistence(timeout: 20), "It is not recording")
-        capture("alone-4-reading")
         app.buttons["Start over"].tap()
         XCTAssert(app.buttons["Done"].waitForExistence(timeout: 10), "It does not record again")
         XCTAssertFalse(app.staticTexts["Text 2 of 4"].exists, "Starting over saved the first try")
+        capture("alone-4-reading")
         // Nobody taps Done: it stops after the last word, saves, and goes on to the next text.
         XCTAssert(app.staticTexts["Text 2 of 4"].waitForExistence(timeout: 30), "The reading did not end by itself")
         capture("alone-5-read")

@@ -162,14 +162,14 @@ struct SpeakScreen: View {
                 #endif
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
-            if model.writingStyle {
+            if model.takesStyle, model.writingStyle {
                 TextField("Calm, a bit slower", text: $model.style)
                     .textFieldStyle(.plain)
                     .padding(.horizontal, 12).frame(minHeight: 36)
                     .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 12))
                     .transition(.opacity)
             }
-            if !model.style.isEmpty { aside("With a style, cloning skips your transcripts and may sound less like you.") }
+            if model.takesStyle, !model.style.isEmpty { aside("With a style, cloning skips your transcripts and may sound less like you.") }
             if let note = model.note, model.text.isEmpty { aside(note) }
             #if os(iOS)
             if model.unlock.limited { freeClips }
@@ -206,10 +206,18 @@ struct SpeakScreen: View {
     }
     #endif
 
+    /// With fewer words where they do not all fit.
     private var tools: some View {
+        ViewThatFits(in: .horizontal) {
+            tools(short: false)
+            tools(short: true)
+        }
+    }
+
+    private func tools(short: Bool) -> some View {
         HStack(spacing: 0) {
-            LanguageMenu(languages: model.languages, selected: model.textLanguage) { model.spoken = $0 }
-            if !model.standalone, model.selectedModel?.styles != false { StyleMenu(model: model) }
+            LanguageMenu(languages: model.languages, selected: model.textLanguage, short: short) { model.spoken = $0 }
+            if model.takesStyle { StyleMenu(model: model, short: short) }
             Button {
                 model.dictating ? model.stopRecording() : model.startRecording(for: .dictation)
             } label: {

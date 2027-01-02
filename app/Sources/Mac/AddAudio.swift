@@ -202,7 +202,10 @@ private struct DropArea: View {
         VStack(spacing: 8) {
             Button("Record audio", systemImage: "mic.fill") { model.startRecording() }
                 .buttonStyle(Pill(prominent: true))
-            Button("Or upload a recording") { model.pickingFiles = true }.linkStyle()
+            HStack(spacing: 6) {
+                Button("Or upload a recording") { model.pickingFiles = true }.linkStyle()
+                RecordingLanguage(model: model)
+            }
             Text(model.dropTargeted ? "Drop to add" : "You can also drop files here: WAV, MP3, M4A and more, one speaker each.")
                 .font(.callout).foregroundStyle(Theme.muted)
         }

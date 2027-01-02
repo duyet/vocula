@@ -20,6 +20,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         Standalone.clearClips()
+        try? FileManager.default.removeItem(at: exportFolder)
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "forgetClips") {
             model.unlock.forget()

@@ -36,6 +36,7 @@ struct ShareActions: View {
     private func save(_ format: AudioFormat) {
         Task {
             guard let clip = await model.render(turn.id, as: format) else { return }
+            defer { try? FileManager.default.removeItem(at: clip) }
             let panel = NSSavePanel()
             panel.nameFieldStringValue = clip.lastPathComponent
             panel.allowedContentTypes = [format == .m4a ? .mpeg4Audio : .wav]

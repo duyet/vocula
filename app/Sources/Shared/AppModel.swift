@@ -212,16 +212,22 @@ final class AppModel {
 
     var voice: Voice? { voices.first { $0.id == selection } }
     var selectedModel: Model? { models.first { $0.id == model } }
+    /// Whether what speaks can be told how to sound.
+    var takesStyle: Bool { !standalone && selectedModel?.styles != false }
     /// Working without a Mac. Never so on the Mac itself.
     var standalone: Bool { engine.standalone != nil }
     /// Who says the text: the chosen voice, or without a Mac the one built into the device.
     var speaker: Voice? { standalone ? .builtIn : voice }
     /// The voice whose recordings are on the page, which may not be made yet.
     var taught: Voice? { creating ? .new(newName) : voice }
-    /// What goes with it: "The voice, its 4 recordings and its 2 clips."
+    /// What goes with it: "The voice, its 4 recordings and its 2 clips." A Mac keeps the clips in its folder.
     var belongings: String {
         guard let doomed else { return "" }
+        #if os(macOS)
+        let clips = 0
+        #else
         let clips = turns.filter { $0.voiceID == doomed.id }.count
+        #endif
         func count(_ number: Int, _ what: String) -> String { number == 1 ? "its \(what)" : "its \(number) \(what)s" }
         return clips == 0 ? "The voice and \(count(doomed.takes.count, "recording"))."
             : "The voice, \(count(doomed.takes.count, "recording")) and \(count(clips, "clip"))."
@@ -327,6 +333,9 @@ final class AppModel {
         models = try await engine.models()
         refreshListening()
         #if os(iOS)
+        if !standalone {  // Clips of a voice that was deleted on the Mac.
+            deleteClips { clip in clip.voiceID != Voice.builtIn.id && !voices.contains { $0.id == clip.voiceID } }
+        }
         if voice == nil, !standalone {
             let last = UserDefaults.standard.string(forKey: "voice")
             selection = voices.first { $0.id == last }?.id
@@ -375,12 +384,14 @@ final class AppModel {
     func deleteVoice(_ id: String) async {
         await run {
             try await engine.deleteVoice(id)
+            #if os(iOS)
+            deleteClips { $0.voiceID == id }  // Before anything else can fail: no list would show them again.
+            #endif
             unsent.removeAll { $0.voice == id }
             voices.first { $0.id == id }?.takes.forEach { Engine.forget($0.path) }
             voices = try await engine.voices()
             selection = voices.first?.id
             #if os(iOS)
-            deleteClips { $0.voiceID == id }
             tab = .speak  // The page of a voice that is gone.
             #else
             if voices.isEmpty { beginNewVoice() }
@@ -934,6 +945,13 @@ final class AppModel {
             turn.finished = true
             if turn.clips.isEmpty { turn.playing = nil }
         }
+        #if os(iOS)
+        // Stopped, or the Mac went away: what was said until then is a clip too.
+        if let turn = turns.first(where: { $0.id == id }), turn.file == nil, !turn.clips.isEmpty {
+            update(id) { $0.duration = turn.clips.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate } }
+            keep(id)
+        }
+        #endif
         poll.cancel()
         progress = nil
         generating = false
@@ -945,6 +963,7 @@ final class AppModel {
             guard let path = event.path, let sentence = event.text, let index = event.index else { return }
             let clip = try Player.load(try await engine.file(path))
             #if os(iOS)
+            Engine.forget(path)
             // Once something can be heard, so a clip that fails costs nothing.
             if turns.first(where: { $0.id == id })?.clips.isEmpty == true { unlock.spend() }
             #endif
@@ -974,10 +993,13 @@ final class AppModel {
     /// Save a finished clip, or its new effect. It stays on screen if it cannot be saved.
     private func keep(_ id: UUID) {
         #if os(iOS)
-        guard let turn = turns.first(where: { $0.id == id }), turn.file != nil else { return }
+        guard let turn = turns.first(where: { $0.id == id }) else { return }
         do {
             let file = try store.keep(turn)
             update(id) { $0.file = file }
+            // The store's own copy is the only one left, so that deleting the clip deletes its sound.
+            if let made = turn.file { Engine.forget(made.path) }
+            Standalone.forget(job: id.uuidString)
         } catch {
             update(id) { $0.error = "This clip could not be kept. Share it before you close Vocula." }
         }
@@ -1118,6 +1140,7 @@ final class AppModel {
         let request = playRequest
         guard let url = await render(id, as: .wav), request == playRequest, let clip = try? Player.load(url)
         else { return }
+        try? FileManager.default.removeItem(at: url)
         update(id) { $0.playing = -1 }
         player.enqueue(clip) { [weak self] in self?.update(id) { $0.playing = nil } }
     }
@@ -1336,6 +1359,11 @@ final class AppModel {
         }
     }
 
+    /// Clips go with the Mac that made them. The same Mac can be paired again, and has the same certificate.
+    func losesClips(to new: Pairing?) -> Bool {
+        pairing != nil && new?.cert != pairing?.cert && turns.contains { $0.voiceID != Voice.builtIn.id }
+    }
+
     /// False if a recording only this app holds could not be saved first.
     private func switchMac(_ new: Pairing?) -> Bool {
         do {
@@ -1344,6 +1372,7 @@ final class AppModel {
             self.error = error.localizedDescription
             return false
         }
+        if losesClips(to: new) { deleteClips { $0.voiceID != Voice.builtIn.id } }
         use(Engine.current(new))
         Standalone.clearClips()
         Pairing.save(new)
@@ -1354,7 +1383,6 @@ final class AppModel {
         UserDefaults.standard.removeObject(forKey: "usesMac")
         UserDefaults.standard.removeObject(forKey: "voice")
         offer = nil
-        deleteClips { $0.voiceID != Voice.builtIn.id }  // Made by the Mac that is left.
         linkProblem = nil
         return true
     }
