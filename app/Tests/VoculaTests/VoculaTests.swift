@@ -398,3 +398,42 @@ final class MotionTests: XCTestCase {
         XCTAssertLessThan(each / Double(frames), 0.0008)  // A tenth of a frame, even in this debug build.
     }
 }
+
+final class VoicePageTests: XCTestCase {
+    private func made(_ text: String, voice: String = "mine", plain: Bool = true) -> VoicePage.Made {
+        VoicePage.Made(id: UUID(), voice: voice, text: text, plain: plain)
+    }
+
+    /// A sentence already said is played again. It is not made again, as every clip counts toward the free ones.
+    func testASentenceAlreadyMadeIsKept() {
+        let old = made("Good morning."), new = made(" Good morning.\n")
+        let result = VoicePage.sentences(["Good morning.", "Hello."], voice: "mine", made: [old, new])
+        XCTAssertEqual(result.map(\.kept), [new.id, nil], "The newest clip of the sentence is kept, and a new one is made otherwise")
+    }
+
+    /// A clip by another voice, or with an effect, is not this voice as it sounds.
+    func testOnlyThisVoicesPlainClipsStandIn() {
+        let result = VoicePage.sentences(
+            ["One.", "Two."], voice: "mine", made: [made("One.", voice: "other"), made("Two.", plain: false)])
+        XCTAssertEqual(result.map(\.kept), [nil, nil])
+    }
+
+    func testOnlyTheFirstFewSentencesAreOffered() {
+        XCTAssertEqual(VoicePage.sentences(["a", "b", "c"], voice: "mine", made: []).count, 2)
+        XCTAssertEqual(VoicePage.sentences(["a"], voice: "mine", made: []).count, 1)
+    }
+
+    func testTheNewestRecordingsComeFirstAndThoseWithAProblemLast() {
+        let all = [("a", false), ("b", true), ("c", false), ("d", false)].map { VoicePage.Recording(id: $0.0, problem: $0.1) }
+        XCTAssertEqual(VoicePage.recordings(all), ["d", "c"])
+        XCTAssertEqual(VoicePage.recordings(all, limit: 4), ["d", "c", "a", "b"])
+        XCTAssertEqual(VoicePage.recordings([]), [])
+    }
+
+    func testRecordingsAreJudgedInWords() {
+        XCTAssertEqual(VoicePage.quality(scores: [], problems: 0), "No recordings yet")
+        XCTAssertEqual(VoicePage.quality(scores: [90, 80], problems: 0), "Clear recordings")
+        XCTAssertEqual(VoicePage.quality(scores: [70, 65], problems: 0), "Fair recordings")
+        XCTAssertEqual(VoicePage.quality(scores: [40, 70], problems: 2), "Noisy recordings, 2 to check")
+    }
+}
