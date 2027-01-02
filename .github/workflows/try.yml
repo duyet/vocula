@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          # The newest code, also for a job that waited an hour.
+          ref: ${{ github.ref_name }}
       - run: ./app/select-xcode.sh
       - name: Boot
         run: |
@@ -60,6 +62,8 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          # The newest code, also for a job that waited an hour.
+          ref: ${{ github.ref_name }}
       - run: ./app/select-xcode.sh
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - run: |
