@@ -72,7 +72,7 @@ struct RecordScreen: View {
     @ViewBuilder private var about: some View {
         if model.standalone {
             VStack(spacing: 0) {
-                Text("Your own voice speaks only with a Mac.")
+                Text("Your own voice speaks only with a Mac. Recordings stay on this \(device), and you can move them to one later.")
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 Button("Use a Mac") { model.showMac() }.linkStyle().font(.footnote)
             }
