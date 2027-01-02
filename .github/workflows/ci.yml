@@ -71,6 +71,18 @@ jobs:
           uv run python -m unittest discover -s tests
         working-directory: engine
 
+      # One wrong merge of this file reaches every Mac within a day.
+      - name: Check the model registry
+        if: ${{ !cancelled() }}
+        env:
+          # What the file is compared with: on main the commit before this push.
+          OLD: ${{ github.ref == 'refs/heads/main' && github.event.before || 'main' }}
+        run: |
+          git fetch -q --depth 1 origin "$OLD"
+          # Absent before the first merge, and then there is nothing to compare with.
+          git show FETCH_HEAD:registry/v1.json > "$RUNNER_TEMP/old.json" && old="$RUNNER_TEMP/old.json"
+          uv run --project engine python registry/check.py ${old:+"$old"}
+
       - name: Build the Mac app
         if: ${{ !cancelled() }}
         run: ./app/build.sh
