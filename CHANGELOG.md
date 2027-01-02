@@ -2,6 +2,20 @@
 
 What changed for the people who use Vocula. The newest version is first.
 
+## 0.2.0
+
+Your own voice has a page as complete as the built-in one.
+
+**Your own voice**
+
+- Under the box there are sentences to hear in your voice, one tap each, and your own recordings to play. A sentence that was made before plays from your clips, and is not made again.
+- "Improve this voice" says how much speech there is and how clear it is. **Read a text aloud** starts the flowing text at once, and **Add audio files** takes files from your device.
+- The Mac and the iPad have these too, next to the box.
+
+**Without a Mac**
+
+- Your own voice cannot speak on an iPhone or iPad alone. The page says so first, with the button to use a Mac, and still lets you play and add recordings.
+
 ## 0.1.5
 
 Every page on iPhone, iPad and Mac was drawn again, with less empty space and fewer steps.
