@@ -28,6 +28,8 @@ from .voices import Library, VoiceError, detect_language
 
 MAX_BODY = 20 * 1024 * 1024
 MAX_TEXT = 8000
+# More than four clips are too many to keep in mind.
+MAX_COMPARED = 4
 IDLE_UNLOAD_SECONDS = 600
 STREAM_KEEP_SECONDS = 3600
 KEPT_JOBS = 8
@@ -214,11 +216,11 @@ class State:
                 sf.write(path, audio, rate)
                 emit({"event": "audio", "index": index, "total": total, "text": sentence, "path": str(path)})
 
-        pace = None
+        pace = spent = None
 
         # Each request gets its own reference clip, which deleting a take cannot pull away.
         def generate():
-            nonlocal pace
+            nonlocal pace, spent
             with tempfile.TemporaryDirectory(prefix="reference-", dir=data_dir()) as scratch:
                 language = str(body.get("language") or "") or detect_language(text)
                 ref, transcript = self.library.reference(voice["id"], language, Path(scratch))
@@ -226,8 +228,9 @@ class State:
                     raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
                 ready, began = self.engine.loaded == spec.id, time.monotonic()
                 samples, rate, segments = self.engine.speak(spec, text, str(ref), transcript, style, on_chunk, stop)
+                spent = time.monotonic() - began - self.engine.loading
                 if ready and len(samples) >= PACE_SECONDS * rate:
-                    pace = (time.monotonic() - began) * rate / len(samples)
+                    pace = spent * rate / len(samples)
                 return samples, rate, segments
 
         with self.hold(spec):
@@ -259,8 +262,35 @@ class State:
             "model": spec.id,
             "voice": voice["name"],
             "took_seconds": round(time.monotonic() - started, 1),
+            "speaking_seconds": round(spent, 1),
             **({"note": note} if note else {}),
         }
+
+    def compare(self, body: dict, emit, stop=None) -> dict:
+        """Say one text with several models, one after another. If one cannot, the others still do."""
+        names = body.get("models")
+        if not isinstance(names, list) or not 2 <= len(names) <= MAX_COMPARED:
+            raise VoiceError(f"Choose 2 to {MAX_COMPARED} models to compare.")
+        specs = [self.named_model(name) for name in map(str, names)]
+        with contextlib.ExitStack() as held:
+            for spec in specs:
+                held.enter_context(self.hold(spec))
+            for index, spec in enumerate(specs):
+                if stop and stop.is_set():
+                    raise Cancelled("Cancelled.")
+                # Only heard here, so it goes where streamed sentences do, and is deleted like them.
+                path = data_dir() / "stream" / f"{secrets.token_hex(6)}.wav"
+                try:
+                    made = self.speak(body | {"model": spec.id, "out_path": str(path)}, stop=stop)
+                except Cancelled:
+                    raise
+                except Exception as error:
+                    if not isinstance(error, VoiceError):
+                        traceback.print_exc()
+                    emit({"event": "clip", "index": index, "error": str(error)})
+                else:
+                    emit({"event": "clip", "index": index, "path": made["path"], "took": made["speaking_seconds"]})
+        return {}
 
     @staticmethod
     def _target(out_path, overwrite: bool) -> Path:
@@ -432,8 +462,8 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
             self.end_headers()
             self.wfile.write(content)
 
-        def _stream(self, body: dict) -> None:
-            """Answer /speak with one JSON line per event while the audio is being made."""
+        def _stream(self, make, body: dict) -> None:
+            """Answer /speak or /compare with one JSON line per event while the audio is being made."""
             events: queue.Queue = queue.Queue()
             job = state.job(body.get("job"), remote)
 
@@ -444,7 +474,7 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
 
             def work():
                 try:
-                    emit({"event": "done", **state.speak(body, emit, job and job["stop"])})
+                    emit({"event": "done", **make(body, emit, job and job["stop"])})
                 except Exception as error:
                     if not isinstance(error, (VoiceError, Cancelled)):
                         traceback.print_exc()
@@ -468,7 +498,7 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
                         continue
                     self.wfile.write(json.dumps(event, ensure_ascii=False).encode() + b"\n")
                     self.wfile.flush()
-                    if event["event"] != "audio":
+                    if event["event"] in ("done", "error"):
                         return
             except OSError:
                 # A phone that went to the background collects the result later.
@@ -493,14 +523,16 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
                     return self._reply(413, {"error": "That upload is too large."})
                 url = urlsplit(self.path)
                 content = self.rfile.read(length)
-                if self.command == "POST" and url.path == "/speak":
+                if self.command == "POST" and url.path in ("/speak", "/compare"):
                     request = json.loads(content or b"{}")
                     if isinstance(request, dict):
                         if remote:  # A phone never chooses where files are written on the Mac.
                             request.pop("out_path", None)
                             request.pop("overwrite", None)
+                        if url.path == "/compare":
+                            return self._stream(state.compare, request)
                         if request.get("stream"):
-                            return self._stream(request)
+                            return self._stream(state.speak, request)
                         content = json.dumps(request).encode()
                 query = parse_qs(url.query)
                 if self.command == "GET" and url.path == "/audio":

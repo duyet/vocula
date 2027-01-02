@@ -373,6 +373,10 @@ class ShelfTest(ServerTest):
         self.state.worker.submit(lambda: None).result()
         self.assertFalse(self.state.engine.holding)
 
+    def test_the_apps_learn_which_models_need_the_words(self):
+        builds = [build for model in self.ask("GET", "/catalogue")["models"] for build in model["builds"]]
+        self.assertEqual([build["id"] for build in builds if build["words"]], ["qwen3-tts"])
+
     def test_the_pace_on_this_mac_comes_from_clips_long_enough_to_tell(self):
         fetch((part(),))
         voice, now = self.voice(), [0.0]

@@ -187,6 +187,7 @@ class Shelf:
         return view | state | {
             "name": spec.label,
             "default": spec.id == DEFAULT_MODEL,
+            "words": spec.adapter.needs_transcript,
             "lack": None if state["newest"] else self.lack(spec),
             "pace": downloads.last_use(spec.parts)[1],
         }
