@@ -98,6 +98,7 @@ final class UpdateWatch {
         defaults.set(Date(), forKey: "updates.asked")
         var request = URLRequest(url: Self.lookup, timeoutInterval: 10)
         request.httpShouldHandleCookies = false
+        request.setValue("en", forHTTPHeaderField: "Accept-Language")  // Else the system adds the person's own languages.
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         guard let (data, response) = try? await session.data(for: request),
