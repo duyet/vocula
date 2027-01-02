@@ -32,6 +32,10 @@ struct Turn: Identifiable {
     var made = Date()
     /// The model that spoke it. Absent when that is not known, as in a clip kept by an older app.
     var model: String?
+    /// The recordings of the voice when it was made. Absent in a clip kept by an older app.
+    var takes: [String]?
+    /// Stopped before its end, or cut short when the Mac went away: it is what was said until then.
+    var stopped = false
     var sentences: [String] = []
     /// The sound of each sentence. Empty for a clip of another day until it is played.
     var clips: [AVAudioPCMBuffer] = []
@@ -452,9 +456,12 @@ final class AppModel {
         if voices.isEmpty, !creating { beginNewVoice() }
         #endif
         if voice == nil { selection = voices.first?.id }
-        #if os(macOS)
-        take(try await engine.catalogue())
-        #endif
+        // A phone needs it too, to know the model of each voice before the Models page opens. A device without a
+        // Mac has the built-in voice only.
+        if !standalone { take(try await engine.catalogue()) }
+        // Every voice of the Mac is known now, so the picks of a voice that is gone can go.
+        // Never while a Mac is away: the device then lists its own voices only.
+        if !standalone { picks = VoicePage.kept(picks, among: voices.map(\.id)) }
         speechModel = try await engine.speechModel()  // Last: a failure shows, and can be retried.
     }
 
@@ -971,12 +978,19 @@ final class AppModel {
         }
     }
 
+    /// Nothing is played over a comparison, a recording or a dictation.
+    var mayHear: Bool { comparison?.round == nil && !recording && !finishingDictation }
+
     func playTake(_ path: String) {
+        guard mayHear else { return }
         player.stop()
         clearPlaying()
+        let request = playRequest
         Task {
             await run {
                 let clip = try Player.load(try await engine.file(path))
+                // A comparison or a recording may have begun while the file came.
+                guard request == playRequest, mayHear else { return }
                 player.enqueue(clip) {}
             }
         }
@@ -1046,6 +1060,7 @@ final class AppModel {
         var turn = Turn(voiceID: speaker.id, voiceName: speaker.name, text: request)
         turn.effect = effect
         turn.model = other ?? catalogue?.speaker(for: speaker)?.id
+        turn.takes = speaker.takes.map(\.id)
         turn.playing = effect == .normal ? 0 : nil  // An effect is added to the finished clip.
         turns.append(turn)
         shown = turn.id
@@ -1092,7 +1107,10 @@ final class AppModel {
         #if os(iOS)
         // Stopped, or the Mac went away: what was said until then is a clip too.
         if let turn = turns.first(where: { $0.id == id }), turn.file == nil, !turn.clips.isEmpty {
-            update(id) { $0.duration = turn.clips.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate } }
+            update(id) {
+                $0.stopped = true
+                $0.duration = turn.clips.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate }
+            }
             keep(id)
         }
         #endif
