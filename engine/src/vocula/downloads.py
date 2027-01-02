@@ -130,13 +130,15 @@ def _files(home: Path, revision: str) -> tuple[File, ...]:
 
 def _write(path: Path, text: str) -> None:
     """The whole text, or what was there before."""
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     draft = path.with_suffix(".new")
     draft.write_text(text)
     draft.replace(path)
 
 
-def fetch(parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda stage, done: None) -> None:
+def fetch(
+    parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda stage, done: None, network: bool = True
+) -> None:
     """Get what is missing. `progress` hears "checking" or "downloading", and the bytes that are here by then."""
     done = 0
     for part in parts:
@@ -154,6 +156,8 @@ def fetch(parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda
                 checking = lambda: progress("checking", done)
                 try:
                     if not _reuse(part, file, target, checking):
+                        if not network:
+                            raise VoiceError(f"{file.path} is damaged.")
                         _download(part, file, target, checking, lambda more: progress("downloading", done + more))
                 except OSError as error:
                     if error.errno not in (errno.ENOSPC, errno.EDQUOT):
@@ -171,10 +175,31 @@ def fetch(parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda
         _write(root() / part.name / "refs" / "main", part.revision)
 
 
+def adopt(models: Iterable[tuple[Part, ...]]) -> None:
+    """Take over models that lie complete in the shared cache, where Vocula until 0.1.5 kept its own. No network.
+
+    Once: a model that the person removes here must not come back.
+    """
+    done = root() / "adopted"
+    if done.exists():
+        return
+    for parts in models:
+        if all(any(_is_here(path, file) for path in _shared(part, file)) for part in parts for file in part.files):
+            try:
+                fetch(parts, network=False)
+            except (OSError, VoiceError) as error:
+                print(f"{parts[0].repo} is not used from the shared cache: {error}")
+    _write(done, "")
+
+
+def _shared(part: Part, file: File) -> Iterator[Path]:
+    return SHARED.glob(f"{part.name}/snapshots/*/{file.path}")
+
+
 def _reuse(part: Part, file: File, target: Path, checking: Callable[[], None]) -> bool:
     """Take the same file from another program's downloads, or an older Vocula's."""
     draft = target.with_name(f"{target.name}.reused")
-    for known in SHARED.glob(f"{part.name}/snapshots/*/{file.path}"):
+    for known in _shared(part, file):
         if not _is_here(known, file):
             continue
         checking()

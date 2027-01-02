@@ -57,6 +57,10 @@ class State:
             if spec.adapter.kind == "voice" and (spec.offered or spec.folder())
         }
 
+    def adopt(self) -> None:
+        """Use what was downloaded before this version had its own folder."""
+        downloads.adopt(spec.parts for spec in self.registry.specs.values())
+
     def stt_status(self) -> dict:
         spec = self.registry.specs[STT_MODEL]
         if self.stt_download and self.stt_download.is_alive():
@@ -500,6 +504,7 @@ def main() -> None:
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()
     threading.Thread(target=state.registry.keep_fresh, daemon=True).start()
+    threading.Thread(target=state.adopt, daemon=True).start()
     try:
         state.sharing.resume()
     except Exception:  # iPhone access must never stop the Mac app from working.

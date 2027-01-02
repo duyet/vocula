@@ -4,6 +4,7 @@ import errno
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -548,6 +549,66 @@ class RegistryTest(ServerTest):
         )
         # Apps that are already installed cannot read the answer without this text.
         self.assertIsInstance(view["chatterbox"]["languages"], str)
+
+
+class StartTest(ServerTest):
+    """What the service does by itself when it starts."""
+
+    def start(self) -> service.State:
+        """Run the service, whose server ends at once, and wait for what it began."""
+        kept = []
+        before = set(threading.enumerate())
+        with (
+            mock.patch.object(service, "QuickServer"),
+            mock.patch.object(service.State, "unload_when_idle"),
+            mock.patch.object(registry.Registry, "keep_fresh", registry.Registry.refresh),
+            mock.patch.object(service, "make_handler", side_effect=lambda state, *_: kept.append(state)),
+        ):
+            service.main()
+            for thread in set(threading.enumerate()) - before:
+                thread.join(10)
+        return kept[0]
+
+    def share(self, parts):
+        for one in parts:
+            for file, content in zip(one.files, (CONFIG, WEIGHTS)):
+                path = self.shared / one.name / "snapshots" / one.revision / file.path
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+
+    def setUp(self):
+        super().setUp()
+        listen = registry.Registry().specs[registry.STT_MODEL]
+        small = {registry.STT_MODEL: dataclasses.replace(listen, parts=(part(),))}
+        patcher = mock.patch.object(registry, "specs", lambda data: small)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_it_asks_for_the_newest_list(self):
+        with mock.patch("builtins.print"):
+            self.start()
+        self.assertEqual(self.paths(), ["/v1.json"])
+
+    def test_a_speech_model_from_before_an_update_is_ready_without_a_network(self):
+        self.share([part()])
+        with mock.patch("builtins.print"):
+            state = self.start()
+            self.assertEqual(state.stt_status()["state"], "ready")
+            self.assertEqual(self.paths(), ["/v1.json"])
+            # What the person removed since does not come back.
+            shutil.rmtree(downloads.root() / part().name)
+            self.assertEqual(self.start().stt_status()["state"], "missing")
+
+    def test_a_damaged_or_half_model_is_not_taken_over(self):
+        self.share([part()])
+        weights = self.shared / part().name / "snapshots" / NEW / "model.safetensors"
+        for content in (WEIGHTS[:-1], WEIGHTS[::-1]):
+            weights.write_bytes(content)
+            shutil.rmtree(self.home, ignore_errors=True)
+            with mock.patch("builtins.print"):
+                self.assertEqual(self.start().stt_status()["state"], "missing")
+            self.assertEqual(self.paths(), ["/v1.json"])
+            self.asked.clear()
 
 
 class CheckTest(unittest.TestCase):
