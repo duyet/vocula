@@ -166,7 +166,11 @@ jobs:
             echo "$kind: $name" | tee -a "$GITHUB_STEP_SUMMARY"
             # Boots the device if it is not booted yet, then waits for it.
             xcrun simctl bootstatus "$udid" -b
-            ./app/settle.sh
+            # Xcode can take a while to see a device that has just booted.
+            for _ in $(seq 30); do
+              xcodebuild -project app/Vocula.xcodeproj -scheme Vocula -showdestinations 2>/dev/null | grep -q "$udid" && break
+              sleep 10
+            done
             xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
               -destination "id=$udid" -derivedDataPath app/build/sim \
               -resultBundlePath "app/build/$kind.xcresult" || {
