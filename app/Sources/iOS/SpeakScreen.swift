@@ -4,6 +4,7 @@ import SwiftUI
 struct SpeakScreen: View {
     @Bindable var model: AppModel
     @FocusState private var typing: Bool
+    @State private var options = false
     private let device = UIDevice.current.model
 
     var body: some View {
@@ -56,12 +57,17 @@ struct SpeakScreen: View {
         } else if let speaker = model.speaker {
             VStack(spacing: 16) {
                 title("\(speaker.name) needs one clean line")
-                Button("Add audio", systemImage: "mic.fill") { model.tab = .teach }.buttonStyle(Pill(prominent: true))
+                Button("Add audio", systemImage: "mic.fill", action: model.addAudio).buttonStyle(Pill(prominent: true))
+            }
+        } else if model.loading {
+            VStack(spacing: 16) {
+                ForkMark(size: 40, humming: true).frame(width: 60, height: 56)
+                Text("Connecting to your Mac…").foregroundStyle(Theme.muted)
             }
         } else if !model.unreachable && !model.unpaired {
             VStack(spacing: 16) {
                 title("Make your voice")
-                Text("Name it, then read a few lines aloud. Voices made on your Mac appear here too.")
+                Text("Read one line aloud. Voices made on your Mac appear here too.")
                     .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 Button("New voice", systemImage: "plus") { model.beginNewVoice() }.buttonStyle(Pill(prominent: true))
             }
@@ -120,14 +126,18 @@ struct SpeakScreen: View {
             if let note = model.note, model.text.isEmpty {
                 Text(note).font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 6)
             }
-            if model.showStyle {
-                TextField("Style, for example: calm, a bit slower", text: $model.style)
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 12))
-                Text("With a style, cloning skips your transcripts and may sound less like you.")
-                    .font(.footnote).foregroundStyle(Theme.muted).padding(.horizontal, 6)
-            }
+            if options { choices.transition(.opacity) }
             HStack(spacing: 2) {
+                Button { options.toggle() } label: {
+                    HStack(spacing: 4) {
+                        Text("Options")
+                        Image(systemName: "chevron.down").font(.caption.weight(.semibold)).rotationEffect(.degrees(options ? 180 : 0))
+                    }
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(Press())
+                .accessibilityValue(options ? "Open" : "Closed")
                 round(
                     model.dictating ? "stop.fill" : "mic", model.dictating ? "Stop dictating" : "Dictate",
                     color: model.dictating ? Theme.record : Theme.ink
@@ -135,17 +145,6 @@ struct SpeakScreen: View {
                     model.dictating ? model.stopRecording() : model.startRecording(for: .dictation)
                 }
                 .symbolEffect(.pulse, isActive: model.dictating)
-                if model.canSurprise { round("shuffle", "Surprise me", run: model.surprise) }
-                if !model.standalone {  // The built-in voice takes no style direction.
-                    round("paintbrush", model.showStyle ? "Remove style" : "Add style", color: model.showStyle ? Theme.accentText : Theme.ink) {
-                        model.showStyle.toggle()
-                        if !model.showStyle { model.style = "" }
-                    }
-                }
-                if !model.text.isEmpty {
-                    LanguageMenu(languages: model.languages, selected: model.textLanguage) { model.spoken = $0 }
-                        .font(.subheadline).lineLimit(1).padding(.leading, 6).frame(minHeight: 44)
-                }
                 Spacer(minLength: 8)
                 speak
             }
@@ -157,8 +156,29 @@ struct SpeakScreen: View {
         .frame(maxWidth: 620)
         .padding(.horizontal, 14)
         .padding(.bottom, 10)
-        .animation(Theme.move, value: model.showStyle)
-        .animation(Theme.move, value: model.text.isEmpty)
+        .animation(Theme.move, value: options)
+    }
+
+    /// What is not needed every time.
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Language")
+                Spacer()
+                LanguageMenu(languages: model.languages, selected: model.textLanguage) { model.spoken = $0 }
+            }
+            .frame(minHeight: 44)
+            if !model.standalone {  // The built-in voice takes no style direction.
+                TextField("Style, for example: calm, a bit slower", text: $model.style)
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 12))
+                Text("With a style, cloning skips your transcripts and may sound less like you.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
+            }
+            if model.canSurprise { Button("Surprise me", systemImage: "shuffle", action: model.surprise).linkStyle() }
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 6)
     }
 
     private func round(_ symbol: String, _ label: String, color: Color = Theme.ink, run: @escaping () -> Void) -> some View {
@@ -201,7 +221,10 @@ private struct StageView: View {
                 .lineSpacing(3)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .textSelection(.enabled)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: change)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Puts the words back in the box, to change them")
             if !turn.finished {
                 HStack(spacing: 10) {
                     ForkMark(size: 24, humming: true).frame(width: 30, height: 30)
@@ -213,10 +236,17 @@ private struct StageView: View {
             if let error = turn.error {
                 Text(error).font(.callout).foregroundStyle(Theme.record).textSelection(.enabled)
             }
-            if !turn.clips.isEmpty { ClipControls(model: model, turn: turn, edit: edit).transition(.opacity.combined(with: .offset(y: 16))) }
+            if !turn.clips.isEmpty { ClipControls(model: model, turn: turn).transition(.opacity.combined(with: .offset(y: 16))) }
         }
         .animation(Theme.move, value: turn.clips.isEmpty)
         .animation(Theme.move, value: turn.finished)
+    }
+
+    /// Never over what the person has typed since.
+    private func change() {
+        guard turn.finished, model.text.isEmpty else { return }
+        model.edit(turn)
+        edit()
     }
 
     private var words: SpokenWords { SpokenWords(turn: turn, began: model.player.began) }
@@ -249,8 +279,15 @@ private struct SpokenWords: View {
     }
 
     private func text(_ reading: Reading) -> Text {
-        Text(reading.text[..<reading.now.lowerBound]).foregroundColor(Theme.ink)
-            + Text(reading.text[reading.now]).foregroundColor(Theme.accentText)
-            + Text(reading.text[reading.now.upperBound...]).foregroundColor(Theme.muted)
+        func part(_ words: Substring, _ color: Color) -> AttributedString {
+            var part = AttributedString(String(words))
+            part.foregroundColor = color
+            return part
+        }
+        var now = part(reading.text[reading.now], Theme.accentText)
+        now.backgroundColor = Theme.accent.opacity(0.14)
+        return Text(
+            part(reading.text[..<reading.now.lowerBound], Theme.ink) + now
+                + part(reading.text[reading.now.upperBound...], Theme.muted))
     }
 }

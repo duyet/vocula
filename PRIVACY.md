@@ -10,6 +10,7 @@ Vocula has no accounts, analytics, advertising or tracking. The developer receiv
 | Text you ask it to speak | Spoken on the device, or by your own Mac if you pair one | To make the audio |
 | Generated audio | Made on the device, or made on your Mac and copied to the device to play and export | So you can use it |
 | Pairing details for your Mac | The device Keychain | To reconnect |
+| Camera | Only looks for the pairing code, when you choose to scan one. No picture is kept | To pair a Mac |
 
 Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac is optional. Without one, the device's built-in voice speaks and nothing leaves the device. Recordings made before pairing stay on the device until you choose to move them, and they are left out of iCloud backups. Nothing is sent to the developer or to any third-party service. The Mac downloads the speech model from Hugging Face, which sends none of your recordings or text.
 

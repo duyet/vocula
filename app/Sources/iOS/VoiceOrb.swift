@@ -32,8 +32,9 @@ struct Palette {
 
 extension AppModel {
     func palette(of voice: Voice?) -> Palette {
-        // The built-in voice has the first colours, when it is there.
-        .of(voices.firstIndex { $0.id == voice?.id }.map { $0 + (standalone ? 1 : 0) } ?? 0)
+        guard let voice, voice.id != Voice.builtIn.id else { return .of(0) }
+        // A voice that is still being made gets the next colours. The built-in voice has the first.
+        return .of((voices.firstIndex { $0.id == voice.id } ?? voices.count) + (standalone ? 1 : 0))
     }
 }
 

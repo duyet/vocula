@@ -13,6 +13,7 @@ struct MenuView: View {
             .navigationDestination(for: MenuPage.self) { page in
                 switch page {
                 case .settings: SettingsPage(model: model)
+                case .advanced: AdvancedPage(model: model)
                 case .mac: MacView(model: model)
                 }
             }
@@ -27,21 +28,28 @@ struct MenuView: View {
     private var voices: some View {
         List {
             VoiceRows(model: model)
-            if let voice = model.voice, !model.standalone {
-                Section {
-                    Button("Add audio to \(voice.name)", systemImage: "mic") {
-                        model.tab = .teach
-                        model.showingMenu = false
-                    }
-                }
-                .listRowBackground(Theme.surface)
-            }
             Section {
-                NavigationLink(value: MenuPage.settings) { Label("Settings", systemImage: "gearshape") }
+                if let voice = model.voice, !model.standalone {
+                    plus("Add audio to \(voice.name)", run: model.addAudio)
+                }
+                plus("New voice", run: model.beginNewVoice)
+                NavigationLink("Settings", value: MenuPage.settings)
             }
             .listRowBackground(Theme.surface)
         }
         .menuPage("Voices", model: model)
+    }
+
+    private func plus(_ title: String, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "plus").foregroundStyle(Theme.muted)
+            }
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(Theme.ink)
     }
 }
 
@@ -54,15 +62,20 @@ struct VoiceRows: View {
         if model.standalone {
             Section {
                 row(.builtIn, "On this \(device)", chosen: model.tab == .speak) {
+                    model.creating = false
                     model.tab = .speak
                     model.showingMenu = false
                 }
             }
             .listRowBackground(background)
         }
+        if model.wide || !model.voices.isEmpty { list }
+    }
+
+    private var list: some View {
         Section {
             ForEach(model.voices) { voice in
-                row(voice, detail(voice), chosen: voice.id == model.selection && (!model.standalone || model.tab == .teach)) {
+                row(voice, detail(voice), chosen: !model.creating && voice.id == model.selection && (!model.standalone || model.tab == .teach)) {
                     model.open(voice)
                 }
                 .swipeActions {
@@ -72,12 +85,17 @@ struct VoiceRows: View {
                     Button("Delete voice…", systemImage: "trash", role: .destructive) { model.deleting = voice.id }
                 }
             }
-            Button(model.standalone ? "Record a voice" : "New voice", systemImage: "plus") { model.beginNewVoice() }
-                .foregroundStyle(Theme.accentText)
         } header: {
-            if model.standalone { Text("Your recordings") } else if model.wide { Text("Voices") }
-        } footer: {
-            if model.standalone { Text("Speaking in your own voice needs a Mac, which is optional.") }
+            if model.wide {
+                HStack {
+                    Text("Voices")
+                    Spacer()
+                    Button("New voice", systemImage: "plus", action: model.beginNewVoice)
+                        .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                }
+            } else if model.standalone {
+                Text("Your recordings")
+            }
         }
         .listRowBackground(background)
     }
@@ -124,13 +142,7 @@ private struct SettingsPage: View {
             }
             .listRowBackground(Theme.surface)
             Section {
-                NavigationLink(value: MenuPage.mac) {
-                    LabeledContent("Use with a Mac", value: model.standalone ? "Off" : "Paired")
-                }
-            } header: {
-                Text("Advanced")
-            } footer: {
-                Text("Optional. A Mac adds speech in your own voice.")
+                NavigationLink("Advanced", value: MenuPage.advanced)
             }
             .listRowBackground(Theme.surface)
             VStack(spacing: 8) {
@@ -150,6 +162,24 @@ private struct SettingsPage: View {
         case .notDetermined: "Not asked yet"
         default: "Off"
         }
+    }
+}
+
+private struct AdvancedPage: View {
+    let model: AppModel
+    private let device = UIDevice.current.model
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Speech is made", value: model.standalone ? "On this \(device)" : "On your Mac")
+                NavigationLink(value: MenuPage.mac) {
+                    LabeledContent("Use a Mac", value: model.pairing == nil || !model.usesMac ? "Off" : model.away ? "Away" : "On")
+                }
+            }
+            .listRowBackground(Theme.surface)
+        }
+        .menuPage("Advanced", model: model)
     }
 }
 
@@ -177,6 +207,8 @@ private struct Questions: ViewModifier {
     let model: AppModel
     let inMenu: Bool
 
+    private var doomed: Voice? { model.voices.first { $0.id == model.deleting } }
+
     private func asking(_ open: @escaping () -> Bool, close: @escaping () -> Void) -> Binding<Bool> {
         Binding(get: { open() && model.showingMenu == inMenu }, set: { if !$0 { close() } })
     }
@@ -195,15 +227,16 @@ private struct Questions: ViewModifier {
                 Text((model.pairing.map { "This replaces \($0.host). " } ?? "")
                     + "What you type and record from now on is sent to this Mac, over an encrypted connection.")
             }
-            .sheet(isPresented: asking({ model.creating }, close: { model.creating = false })) {
-                NewVoiceSheet(model: model)
-            }
             .confirmationDialog(
-                "Delete this voice and all its recordings?",
+                "Delete “\(doomed?.name ?? "")”?",
                 isPresented: asking({ model.deleting != nil }, close: { model.deleting = nil }),
                 titleVisibility: .visible, presenting: model.deleting
             ) { id in
                 Button("Delete", role: .destructive) { Task { await model.deleteVoice(id) } }
+            } message: { _ in
+                Text("The voice and its \(doomed?.takes.count == 1 ? "recording" : "\(doomed?.takes.count ?? 0) recordings").")
             }
     }
 }
+
+let privacyPolicy = URL(string: "https://github.com/duyet/vocula/blob/main/PRIVACY.md")!

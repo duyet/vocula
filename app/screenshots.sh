@@ -33,11 +33,11 @@ capture() { # every screen on the current device
   limit 180 xcrun simctl install "$device" "$app" || return 1
   limit 60 xcrun simctl ui "$device" appearance light || return 1
   # The recordings that "teach" makes stay, so it comes after the screens without any.
-  for screen in welcome speak playing clip settings mac teach read menu; do
+  for screen in speak playing clip new settings mac teach read menu; do
     shot $screen -show $screen || return 1
   done
   limit 60 xcrun simctl ui "$device" appearance dark || return 1
-  for screen in welcome clip teach menu; do
+  for screen in speak clip teach menu; do
     shot $screen-dark -show $screen || return 1
   done
 }

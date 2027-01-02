@@ -1,29 +1,46 @@
 import SwiftUI
 
 /// A voice's recordings: how much there is, and one line at a time to read for more.
+/// A new voice starts here too, without a form.
 struct RecordScreen: View {
     @Bindable var model: AppModel
     let voice: Voice
-    @Namespace private var space
     private let device = UIDevice.current.model
 
-    private var reading: Bool { model.recorderOpen }
+    private var reading: Bool { !model.creating && model.recorderOpen }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                if reading { reader } else { overview }
+        VStack(spacing: 14) {
+            if reading {
+                reader.transition(.opacity.combined(with: .offset(y: -20)))
+            } else if model.creating {
+                Text("Make your voice").font(Theme.display(28)).tracking(-0.5).transition(.opacity)
             }
-            .frame(maxWidth: 620)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            .animation(Theme.move, value: reading)
+            // One meter throughout: it moves over and carries on, as the same voice does.
+            if !(reading && model.pending != nil), model.editing == nil {
+                Meter(model: model, voice: voice, pending: model.recording ? model.recorded : 0, width: reading ? 200 : 250)
+            }
+            if !reading {
+                if model.editing == nil { add }
+                if model.creating { start.transition(.opacity) } else { recordings.transition(.opacity) }
+            } else if model.pending == nil {
+                VStack(spacing: 10) {
+                    LiveWave(model: model)
+                    Text(hint).font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                    controls
+                }
+                .padding(.horizontal, 20)
+                .transition(.opacity.combined(with: .offset(y: 20)))
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .safeAreaInset(edge: .bottom, spacing: 0) { if reading, model.pending == nil { controls } }
+        .frame(maxWidth: 620, maxHeight: .infinity, alignment: .top)
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity)
+        .animation(Theme.move, value: reading)
+        .animation(Theme.move, value: model.creating)
+        .animation(Theme.move, value: model.editing == nil)
         .fileImporter(isPresented: $model.pickingFiles, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { Task { await model.addFiles(urls) } }
+            if case .success(let urls) = result { model.confirmed { Task { await model.addFiles(urls) } } }
         }
         .onDisappear {
             model.stopRecording()
@@ -31,22 +48,91 @@ struct RecordScreen: View {
         }
     }
 
-    private func meter(_ width: CGFloat) -> some View {
-        Meter(
-            model: model, voice: voice, pending: model.recording ? model.recorded : 0, width: width)
-            .matchedGeometryEffect(id: "meter", in: space)
-    }
-
     // MARK: What there is
 
-    @ViewBuilder private var overview: some View {
-        meter(250)
+    private var add: some View {
         HStack(spacing: 10) {
-            Button("Add files", systemImage: "folder") { model.pickingFiles = true }.buttonStyle(Pill())
-            Button("Record", systemImage: "mic.fill") { model.startRecording() }.buttonStyle(Pill(prominent: true))
-                .accessibilityLabel("Record audio")
+            Button { model.pickingFiles = true } label: {
+                Label("Upload files", systemImage: "folder").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(Pill(wide: false))
+            Button { model.confirmed { model.startRecording() } } label: {
+                Label("Record audio", systemImage: "mic.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(Pill(prominent: true, wide: false))
         }
-        .disabled(model.uploading != nil)
+        .disabled(model.uploading != nil || model.creating && !model.consent)
+        .padding(.horizontal, 20)
+    }
+
+    /// Whose voice it is, asked before anything is recorded.
+    private var start: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                Button { model.consent.toggle() } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: model.consent ? "checkmark.circle.fill" : "circle")
+                            .font(.title3).foregroundStyle(model.consent ? Theme.accent : Theme.muted)
+                            .contentTransition(.symbolEffect(.replace))
+                        Text("This is my voice, or the speaker agreed.").multilineTextAlignment(.leading)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(Press())
+                .accessibilityAddTraits(model.consent ? .isSelected : [])
+                HStack {
+                    Text("Name").foregroundStyle(Theme.muted)
+                    TextField("My voice", text: $model.newName).multilineTextAlignment(.trailing)
+                }
+                .padding(.horizontal, 16).frame(minHeight: 48)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+                about
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 4)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// Said before anyone records: the device cannot speak in this voice.
+    @ViewBuilder private var about: some View {
+        if model.standalone {
+            VStack(spacing: 0) {
+                Text("Recordings stay on this \(device). Speaking in your own voice needs a Mac, and you can move them to one later.")
+                    .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                Button("About your own voice") { model.showMac() }.linkStyle().font(.footnote)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var recordings: some View {
+        List {
+            Section { news }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
+            if !voice.takes.isEmpty {
+                Section {
+                    ForEach(voice.takes.reversed()) { take in
+                        row(take).swipeActions {
+                            Button("Delete", systemImage: "trash", role: .destructive) { Task { await model.delete(take) } }
+                        }
+                    }
+                }
+                .listRowBackground(Theme.surface)
+                .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 2))
+            }
+            Section { about }
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 0, for: .scrollContent)
+        .scrollContentBackground(.hidden)
+    }
+
+    /// What came of the last upload or recording.
+    @ViewBuilder private var news: some View {
         if let status = model.uploading {
             HStack(spacing: 10) { ProgressView(); Text(status) }.font(.callout).foregroundStyle(Theme.muted)
         } else if let note = model.uploadNote, note.voice == voice.id {
@@ -56,34 +142,19 @@ struct RecordScreen: View {
                     Button("Remove these recordings") { Task { await model.removeUploaded() } }.linkStyle().font(.callout)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         } else if let note = model.note {
-            Text(note).font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+            Text(note).font(.callout).foregroundStyle(Theme.muted)
         }
-        if model.standalone {
-            VStack(spacing: 0) {
-                Text("These stay on this \(device). Speaking in your own voice needs a Mac, and you can move them to one later.")
-                    .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                Button("About your own voice") { model.showMac() }.linkStyle().font(.footnote)
-            }
-        } else if voice.ready {
+        if !model.standalone, voice.ready {
             Button("Hear a test sentence", systemImage: "play.fill") { model.hearTest() }
                 .linkStyle().font(.callout).disabled(model.generating)
-        }
-        if !voice.takes.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(voice.takes.reversed()) { take in
-                    row(take)
-                    if take.id != voice.takes.first?.id { Divider().padding(.leading, 56) }
-                }
-            }
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 22))
+                .frame(maxWidth: .infinity)
         }
     }
 
     private func row(_ take: Take) -> some View {
         HStack(spacing: 4) {
-            IconButton(symbol: "play.fill", label: "Play recording") { model.playTake(take.path) }.padding(.leading, 8)
+            IconButton(symbol: "play.fill", label: "Play recording") { model.playTake(take.path) }
             VStack(alignment: .leading, spacing: 2) {
                 words(of: take)
                 Text(details(of: take)).font(.footnote).foregroundStyle(Theme.muted)
@@ -105,7 +176,7 @@ struct RecordScreen: View {
 
     private func details(of take: Take) -> String {
         var parts = [String(format: "%.1f s", take.quality.seconds)]
-        if let source = take.source { parts.insert(source, at: 0) }
+        parts.insert(take.source ?? (Lines.all[take.language]?.contains(take.transcript) == true ? "Read aloud" : "Your own words"), at: 0)
         if !model.standalone {
             parts.append("\(take.quality.score) of 100")
             if voice.reference[take.language]?.contains(take.id) == true { parts.append("in use") }
@@ -133,32 +204,36 @@ struct RecordScreen: View {
     // MARK: Reading a line
 
     @ViewBuilder private var reader: some View {
-        HStack {
-            if !model.lines.isEmpty, model.pending == nil {
-                Text("Line \(model.lineIndex + 1) of \(model.lines.count)").monospacedDigit().foregroundStyle(Theme.muted)
-                Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
+        VStack(spacing: 14) {
+            HStack {
+                if !model.lines.isEmpty, model.pending == nil {
+                    Text("Line \(model.lineIndex + 1) of \(model.lines.count)").monospacedDigit().foregroundStyle(Theme.muted)
+                    Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
+                }
+                Spacer()
+                LanguageMenu(languages: model.languages, selected: model.language, offersAuto: model.offersAuto) {
+                    model.choose(language: $0)
+                }
+                .disabled(model.recording || model.transcribing || model.pending != nil)
             }
-            Spacer()
-            LanguageMenu(languages: model.languages, selected: model.language, offersAuto: model.offersAuto) {
-                model.choose(language: $0)
+            .font(.subheadline)
+            SpeechModelNotice(model: model)
+            ScrollView {  // A line in a large text size is taller than its place.
+                if model.pending != nil {
+                    review
+                } else {
+                    Group {
+                        if model.lines.isEmpty { freeSpeech } else { line }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .id(model.lineIndex)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)), removal: .opacity))
+                }
             }
-            .disabled(model.recording || model.transcribing || model.pending != nil)
+            .scrollBounceBehavior(.basedOnSize)
+            .animation(Theme.move, value: model.lineIndex)
         }
-        .font(.subheadline)
-        SpeechModelNotice(model: model)
-        if model.pending != nil {
-            review
-        } else {
-            Group {
-                if model.lines.isEmpty { freeSpeech } else { line }
-            }
-            .frame(maxWidth: .infinity, minHeight: 128)
-            .id(model.lineIndex)
-            .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 24)), removal: .opacity))
-            LiveWave(model: model)
-            meter(200)
-            Text(hint).font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-        }
+        .padding(.horizontal, 20)
     }
 
     /// The line, with words lighting up as they are heard.
@@ -199,7 +274,8 @@ struct RecordScreen: View {
     private var controls: some View {
         HStack(spacing: 10) {
             if model.recording {
-                Button("Done", systemImage: "checkmark") { model.stopRecording() }.buttonStyle(Pill(prominent: true))
+                Button { model.stopRecording() } label: { Text("Done").frame(maxWidth: .infinity) }
+                    .buttonStyle(Pill(prominent: true))
             } else {
                 Button("Close") { model.recorderFor = nil }.buttonStyle(Pill())
                 Button(model.lines.isEmpty ? "Record" : "Read this line", systemImage: "mic.fill") { model.startRecording() }
@@ -262,7 +338,7 @@ private struct Meter: View {
             ZStack(alignment: .top) {
                 gauge.frame(width: width, height: width / 2 + 6).padding(.top, 20)
                 VoiceOrb(
-                    palette: model.palette(of: voice), form: min(1, 0.15 + (seconds + pending) / best), active: model.recording,
+                    palette: model.palette(of: voice), form: min(1, (seconds + pending) / best), active: model.recording,
                     level: { model.recording ? Double(model.levels.last ?? 0) : model.player.level(at: $0) })
                     .frame(width: width * 0.7)
                     .padding(.top, 20 + width * 0.15)

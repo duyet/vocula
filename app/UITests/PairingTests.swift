@@ -17,19 +17,17 @@ final class PairingTests: XCTestCase {
         let line = try XCTUnwrap(environment["VOCULA_LINE"])
 
         app.launch()
-        XCTAssert(app.buttons["Start"].waitForExistence(timeout: 60))
-        capture("0-welcome")
-        app.buttons["Start"].tap()
-
-        // Without a Mac the app is ready to speak. Pairing is a page deep in Settings.
-        XCTAssert(app.buttons["Dictate"].waitForExistence(timeout: 10))
+        // Without a Mac the app is ready to speak at once. Pairing is a page deep in Settings.
+        XCTAssert(app.buttons["Dictate"].waitForExistence(timeout: 60))
         if !app.buttons["Settings"].exists { voices.tap() }  // An iPad lists it beside the screen.
         XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 10))
         app.buttons["Settings"].tap()
-        let mac = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Use with a Mac'")).firstMatch
+        XCTAssert(app.buttons["Advanced"].waitForExistence(timeout: 10))
+        app.buttons["Advanced"].tap()
+        let mac = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Use a Mac'")).firstMatch
         XCTAssert(mac.waitForExistence(timeout: 10))
         mac.tap()
-        XCTAssert(app.staticTexts["Turn it on."].waitForExistence(timeout: 10))
+        XCTAssert(app.buttons["Paste the link"].waitForExistence(timeout: 10))
         capture("1-mac")
 
         // Two recordings made before there was a Mac; the app fills them in, as nobody speaks here.

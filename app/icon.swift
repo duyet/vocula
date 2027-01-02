@@ -87,6 +87,6 @@ func bars(_ context: CGContext) {
     }
 }
 
-write("icon-1024", pixels: 1024, mac: false, draw: fork(top: 0x3E97FF, bottom: 0x0052BD, mark: 0xFFFFFF))
-write("icon-dark-1024", pixels: 1024, mac: false, draw: fork(top: 0x232327, bottom: 0x0E0E10, mark: 0x4B9BFF))
+write("icon-1024", pixels: 1024, mac: false, draw: fork(top: 0x2A8BFF, bottom: 0x0058D0, mark: 0xFFFFFF))
+write("icon-dark-1024", pixels: 1024, mac: false, draw: fork(top: 0x34343A, bottom: 0x111114, mark: 0x4B9DFF))
 for pixels in [16, 32, 64, 128, 256, 512, 1024] { write("mac-\(pixels)", pixels: pixels, mac: true, draw: bars) }

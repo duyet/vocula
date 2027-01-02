@@ -1,12 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// Play, effects and export under a clip.
+/// Play, effects and sharing under a clip.
 struct ClipControls: View {
     let model: AppModel
     let turn: Turn
-    /// Called once the words are back in the box.
-    let edit: () -> Void
+    @State private var sharing = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -22,23 +21,23 @@ struct ClipControls: View {
                 .accessibilityLabel(turn.sounding ? "Stop playing" : "Play")
                 ClipWave(model: model, turn: turn)
                 if let duration = turn.duration {
-                    Text(model.rendering == turn.id ? "…" : String(format: "%.1f s", duration))
+                    Text(model.rendering == turn.id ? "…" : String(format: "%d:%02d", Int(duration.rounded()) / 60, Int(duration.rounded()) % 60))
                         .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
                 }
-                if turn.file != nil { export.disabled(model.rendering != nil) }
             }
-            .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 8)
+            .padding(.leading, 8).padding(.trailing, 18).padding(.vertical, 8)
             .background(Theme.surface, in: Capsule())
             .overlay(Capsule().stroke(Theme.line))
             if turn.file != nil { effects }
-            if turn.finished, model.text.isEmpty {  // Never over what the person has typed since.
-                Button("Change the words", systemImage: "pencil") {
-                    model.edit(turn)
-                    edit()
+            if turn.file != nil {
+                Button { sharing = true } label: {
+                    Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
                 }
-                .linkStyle().font(.subheadline)
+                .buttonStyle(Pill())
+                .disabled(model.rendering != nil)
             }
         }
+        .sheet(isPresented: $sharing) { ShareSheet(model: model, turn: turn) }
     }
 
     private var effects: some View {
@@ -67,21 +66,45 @@ struct ClipControls: View {
         .disabled(model.rendering != nil)
         .animation(Theme.move, value: turn.effect)
     }
+}
 
-    /// The share sheet includes "Save to Files", so one list covers sharing and saving.
-    private var export: some View {
-        Menu {
-            Section("Share or save to Files") {
-                Button("M4A, smaller") { share(.m4a) }
-                Button("WAV, full quality") { share(.wav) }
+private struct ShareSheet: View {
+    let model: AppModel
+    let turn: Turn
+    @State private var format = AudioFormat.m4a
+    @State private var height = 300.0
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Share the clip").font(.headline)
+            Picker("Format", selection: $format) {
+                Text("M4A, smaller").tag(AudioFormat.m4a)
+                Text("WAV, full quality").tag(AudioFormat.wav)
             }
-        } label: {
-            Image(systemName: "square.and.arrow.up").foregroundStyle(Theme.ink).frame(width: 44, height: 44)
+            .pickerStyle(.segmented)
+            Button { export { UIActivityViewController(activityItems: [$0], applicationActivities: nil) } } label: {
+                Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(Pill(prominent: true))
+            Button { export { UIDocumentPickerViewController(forExporting: [$0], asCopy: true) } } label: {
+                Label("Save to Files", systemImage: "folder").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(Pill())
+            Text("Tell people it was made, not recorded.").font(.footnote).foregroundStyle(Theme.muted)
         }
-        .accessibilityLabel("Export")
+        .disabled(model.rendering != nil)
+        .padding(.horizontal, 20)
+        .padding(.top, 28)
+        .padding(.bottom, 12)
+        .foregroundStyle(Theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(GeometryReader { space in Color.clear.onAppear { height = space.size.height } })
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.background)
     }
 
-    private func share(_ format: AudioFormat) {
+    private func export(_ screen: @escaping (URL) -> UIViewController) {
         Task {
             guard let file = await model.render(turn.id, as: format),
                   let window = UIApplication.shared.connectedScenes
@@ -89,12 +112,12 @@ struct ClipControls: View {
                   var top = window.rootViewController
             else { return }
             while let next = top.presentedViewController { top = next }
-            let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+            let next = screen(file)
             // An iPad needs to know where the sheet points.
-            sheet.popoverPresentationController?.sourceView = top.view
-            sheet.popoverPresentationController?.sourceRect = CGRect(
+            next.popoverPresentationController?.sourceView = top.view
+            next.popoverPresentationController?.sourceRect = CGRect(
                 x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
-            top.present(sheet, animated: true)
+            top.present(next, animated: true)
         }
     }
 }

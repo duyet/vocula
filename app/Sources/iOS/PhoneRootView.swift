@@ -4,31 +4,38 @@ struct PhoneRootView: View {
     @Bindable var model: AppModel
     @Environment(\.scenePhase) private var phase
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var opening = true
     /// "iPhone" or "iPad", for sentences about the device in hand.
     private let device = UIDevice.current.model
 
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if !model.welcomed {
-                WelcomeView(model: model).transition(.opacity.combined(with: .scale(scale: 1.06)))
-            } else if width == .regular {
-                sideBySide.transition(.opacity)
-            } else {
-                stacked.transition(.opacity)
-            }
+            if width == .regular { sideBySide } else { stacked }
+            if opening, !still { strike.transition(.opacity) }
         }
-        .animation(Theme.move, value: model.welcomed)
         .foregroundStyle(Theme.ink)
         .tint(Theme.accentText)
         .task { await model.load() }
         .onChange(of: width, initial: true) { model.wide = width == .regular }
         .onChange(of: phase) {
-            if phase == .active && model.unreachable { Task { await model.load() } }
+            if phase == .active && (model.unreachable || model.away) { Task { await model.load() } }
         }
         .onOpenURL { model.open($0.absoluteString) }
         .asks(model, inMenu: false)
         .sheet(isPresented: $model.showingMenu, onDismiss: { model.menuPath = [] }) { MenuView(model: model) }
+    }
+
+    /// The mark is struck once, and rings on while the first screen appears under it.
+    private var strike: some View {
+        ForkMark(size: 150, rings: true)
+            .background(Theme.background.ignoresSafeArea())
+            .allowsHitTesting(false)
+            .task {
+                try? await Task.sleep(for: .milliseconds(650))
+                withAnimation(.easeOut(duration: 0.45)) { opening = false }
+            }
     }
 
     /// An iPhone: speaking is the screen, and recording is a page on top of it.
@@ -41,7 +48,15 @@ struct PhoneRootView: View {
     }
 
     private var recording: Binding<Bool> {
-        Binding(get: { model.tab == .teach && model.voice != nil }, set: { if !$0 { model.tab = .speak } })
+        Binding(get: { model.tab == .teach && shown != nil }, set: { if !$0 { leave() } })
+    }
+
+    /// The voice whose recordings are on the page, which may not be made yet.
+    private var shown: Voice? { model.creating ? Voice.new(model.newName) : model.voice }
+
+    private func leave() {
+        model.creating = false
+        model.tab = .speak
     }
 
     /// An iPad: everything in the sidebar, as in the window on a Mac.
@@ -50,20 +65,25 @@ struct PhoneRootView: View {
             List {
                 Section {
                     place("Speak", "text.bubble", .speak)
-                    if model.voice != nil { place(model.standalone ? "Recordings" : "Add audio", "mic", .teach) }
+                    place("Add audio", "mic", .teach)
                 }
                 VoiceRows(model: model)
-                Section {
-                    Button("Settings", systemImage: "gearshape") { model.showSettings() }.foregroundStyle(Theme.ink)
-                }
             }
             .listStyle(.sidebar)
+            .safeAreaInset(edge: .bottom) {
+                Button { model.showSettings() } label: {
+                    Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 32).padding(.bottom, 8)
+            }
             .navigationTitle("Vocula")
             .toolbar(removing: .sidebarToggle)
             .navigationSplitViewColumnWidth(280)
         } detail: {
             NavigationStack {
-                if model.tab == .teach, model.voice != nil {
+                if model.tab == .teach, shown != nil {
                     recordPage
                 } else {
                     page { SpeakScreen(model: model) }.navigationTitle(model.speaker?.name ?? "Vocula")
@@ -74,15 +94,17 @@ struct PhoneRootView: View {
     }
 
     private func place(_ title: String, _ symbol: String, _ tab: Tab) -> some View {
-        Button(title, systemImage: symbol) { model.tab = tab }
+        Button(title, systemImage: symbol) {
+            if tab == .speak { leave() } else if model.voice == nil { model.beginNewVoice() } else { model.addAudio() }
+        }
             .foregroundStyle(Theme.ink)
             .fontWeight(model.tab == tab ? .semibold : .regular)
             .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
     }
 
     @ViewBuilder private var recordPage: some View {
-        if let voice = model.voice {
-            page { RecordScreen(model: model, voice: voice) }.navigationTitle(voice.name)
+        if let shown {
+            page { RecordScreen(model: model, voice: shown) }.navigationTitle(model.creating ? "New voice" : shown.name)
         }
     }
 
@@ -117,8 +139,11 @@ struct PhoneRootView: View {
                 second: ("Use without a Mac", model.unpair))
         } else if model.unreachable {
             Banner(
-                text: "Can't reach your Mac. Keep it awake with Vocula running, on the same Wi-Fi, and allow Local Network.",
-                action: "Try again", run: { Task { await model.load() } },
+                text: "Can't reach your Mac.", action: "Try again", run: { Task { await model.load() } })
+        } else if model.away {
+            Banner(
+                text: "Your Mac is away, so this \(device) works on its own. Keep the Mac awake with Vocula running, on the same Wi-Fi, and allow Local Network.",
+                action: model.loading ? "Looking…" : "Try again", run: { Task { await model.load() } },
                 second: ("Open Settings", model.openSettings))
         } else if model.offersMove {
             Banner(
@@ -127,16 +152,23 @@ struct PhoneRootView: View {
                 run: { Task { await model.moveTakes() } },
                 second: ("Not now", { model.offersMove = false }))
         }
-        if let error = model.error, !model.creating {
+        if let error = model.error {
             Banner(text: error, action: "Try again", run: { Task { await model.load() } })
         }
         if model.micDenied {
-            Banner(text: "Vocula cannot use the microphone.", action: "Open Settings", run: model.openSettings)
+            Banner(text: "The microphone is off for Vocula. You can still upload files.", action: "Open Settings", run: model.openSettings)
         }
-        if !model.unsent.isEmpty && !model.sending {
+        if !model.sendable.isEmpty && !model.sending {
             Banner(
                 text: model.standalone ? "Your last take was not saved." : "Your last take was not sent.",
                 action: model.standalone ? "Save again" : "Send again", run: model.sendTake)
         }
+    }
+}
+
+private extension Voice {
+    /// Not made until its first recording.
+    static func new(_ name: String) -> Voice {
+        Voice(id: "", name: name, takes: [], cleanSeconds: 0, ready: false, reference: [:])
     }
 }

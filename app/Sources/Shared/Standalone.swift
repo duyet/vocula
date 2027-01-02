@@ -153,28 +153,19 @@ final class Standalone {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
         let collected = Collected()
-        synthesizer.write(utterance) { buffer in
-            guard let buffer = buffer as? AVAudioPCMBuffer else { return }
-            collected.add(buffer)
-        } toMarkerCallback: { markers in
-            collected.add(markers.filter { $0.mark == .word })
+        synthesizer.delegate = collected  // Held weakly, and `collected` lives until this returns.
+        let limit = Task {
+            try await Task.sleep(for: .seconds(30))
+            collected.finish(EngineError("The built-in voice is not available on this device."))
         }
-        // An empty buffer marks the end. Give up if the system voice never sends one.
-        for _ in 0..<600 {
-            let (buffers, markers, finished) = collected.state
-            if finished { return (buffers, Self.marks(markers, in: buffers)) }
-            try await Task.sleep(for: .milliseconds(50))
+        defer { limit.cancel() }
+        try await withCheckedThrowingContinuation { waiting in
+            collected.waiting = waiting
+            synthesizer.write(utterance) { buffer in
+                if let buffer = buffer as? AVAudioPCMBuffer, buffer.frameLength > 0 { collected.add(buffer) }
+            }
         }
-        throw EngineError("The built-in voice is not available on this device.")
-    }
-
-    /// The synthesizer counts bytes of sound from the start of the sentence.
-    private static func marks(_ markers: [AVSpeechSynthesisMarker], in buffers: [AVAudioPCMBuffer]) -> [Mark] {
-        guard let format = buffers.first?.format else { return [] }
-        let second = format.sampleRate * Double(format.streamDescription.pointee.mBytesPerFrame)
-        return markers.map {
-            Mark(start: Double($0.byteSampleOffset) / second, from: $0.textRange.location, to: $0.textRange.upperBound)
-        }
+        return collected.speech
     }
 
     private func write(_ buffers: [AVAudioPCMBuffer], to url: URL) throws {
@@ -187,23 +178,43 @@ final class Standalone {
         for buffer in buffers { try file.write(from: buffer) }
     }
 
-    /// Buffers arrive on the synthesizer's own thread.
-    private final class Collected: @unchecked Sendable {
+    /// Buffers arrive on the synthesizer's own thread, and the rest on the main one. The times of the
+    /// words come only through the delegate: the marker callback of `write` is never called.
+    private final class Collected: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
         private let lock = NSLock()
         private var buffers: [AVAudioPCMBuffer] = []
         private var markers: [AVSpeechSynthesisMarker] = []
-        private var finished = false
+        /// Set before the synthesizer starts.
+        var waiting: CheckedContinuation<Void, Error>?
 
-        func add(_ buffer: AVAudioPCMBuffer) {
-            lock.withLock {
-                if buffer.frameLength == 0 { finished = true } else { buffers.append(buffer) }
+        func add(_ buffer: AVAudioPCMBuffer) { lock.withLock { buffers.append(buffer) } }
+
+        func finish(_ error: Error? = nil) {
+            let waiting = lock.withLock {
+                defer { self.waiting = nil }
+                return self.waiting
             }
+            if let error { waiting?.resume(throwing: error) } else { waiting?.resume() }
         }
 
-        func add(_ new: [AVSpeechSynthesisMarker]) { lock.withLock { markers += new } }
+        func speechSynthesizer(
+            _ synthesizer: AVSpeechSynthesizer, willSpeak marker: AVSpeechSynthesisMarker, utterance: AVSpeechUtterance
+        ) {
+            if marker.mark == .word { lock.withLock { markers.append(marker) } }
+        }
 
-        var state: ([AVAudioPCMBuffer], [AVSpeechSynthesisMarker], Bool) {
-            lock.withLock { (buffers, markers, finished) }
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) { finish() }
+        func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) { finish() }
+
+        /// Each word starts a number of bytes into the sound of the sentence.
+        var speech: ([AVAudioPCMBuffer], [Mark]) {
+            lock.withLock {
+                guard let format = buffers.first?.format else { return ([], []) }
+                let second = format.sampleRate * Double(format.streamDescription.pointee.mBytesPerFrame)
+                return (buffers, markers.map {
+                    Mark(start: Double($0.byteSampleOffset) / second, from: $0.textRange.location, to: $0.textRange.upperBound)
+                })
+            }
         }
     }
 }

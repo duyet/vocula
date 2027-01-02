@@ -19,7 +19,8 @@ struct ClipWave: View {
                     let away = (x - heard * size.width) / 16
                     let peak = Double(turn.peaks[bar * turn.peaks.count / count])
                     let swell = turn.sounding ? 1 + 0.6 * level * exp(-away * away) : 1
-                    add(x, (0.1 + 0.8 * peak) * swell, size, to: x <= heard * size.width ? &done : &coming)
+                    let part = (0.1 + 0.8 * peak) * swell
+                    if x <= heard * size.width { add(x, part, size, to: &done) } else { add(x, part, size, to: &coming) }
                 }
                 context.stroke(coming, with: .color(Theme.muted.opacity(0.45)), style: barStyle)
                 context.stroke(done, with: .color(Theme.accent), style: barStyle)

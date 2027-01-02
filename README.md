@@ -49,15 +49,17 @@ The drop-down lists what the selected model can speak: 30 languages for VoxCPM2.
 
 English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portuguese and Italian have practice lines. In any other language, say anything for a few seconds, correct the words, and save the take.
 
-Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words after you let go, not while you speak.
+Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words when you are done, not while you speak.
 
 ![Teach screen](docs/teach.png)
 
 ## iPhone
 
-<img src="docs/iphone-teach.png" width="260" alt="Teach screen on the iPhone layout"> <img src="docs/iphone-speak.png" width="260" alt="Speak screen on the iPhone layout">
+<img src="docs/iphone-speak.png" width="260" alt="Speaking on an iPhone, with the word being said lit up"> <img src="docs/iphone-record.png" width="260" alt="A voice's recordings on an iPhone"> <img src="docs/iphone-menu.png" width="260" alt="The voices menu on an iPhone">
 
-The app works without a Mac. It speaks what you type with the device's built-in voice, in every language that has one, and keeps the lines you record on the device. **Settings, Use with a Mac** pairs one, which is optional:
+The app works without a Mac. It speaks what you type with the device's built-in voice, in every language that has one, and keeps the lines you record on the device. Its one screen is for speaking: words light up as they are said, and the voice above them moves along. Tap the voice's name for your voices, their recordings, and Settings.
+
+A Mac is optional. **Settings, Advanced, Use a Mac** pairs one:
 
 | | Without a Mac | With a Mac |
 |---|---|---|
@@ -68,9 +70,9 @@ The app works without a Mac. It speaks what you type with the device's built-in 
 | Style directions | No | Yes |
 | Network | Not used | Same network as the Mac, which must be awake |
 
-After pairing, the app offers to move your recordings to the Mac.
+After pairing, the app offers to move your recordings to the Mac. When the Mac is asleep or away, the app goes back to working on its own, and it uses the Mac again once it can reach it. A switch on the same page turns the Mac off without unpairing.
 
-Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, which includes *Save to Files*. **Surprise me** fills the box with a random line.
+Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, or straight to Files. **Options, Surprise me** fills the box with a random line.
 
 The model that copies a voice does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
 
@@ -86,7 +88,7 @@ Releases also carry an unsigned `.ipa`, for people who sign apps with their own 
 
 In Xcode, pick your team under *Signing & Capabilities*, choose your iPhone and run. With a free Apple ID the app stops opening after 7 days until you run it again.
 
-To pair, in the Mac app choose **iPhone access**, turn it on, and scan the code with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks. Screenshots above are the iPhone code running on a Mac.
+To pair, in the Mac app choose **iPhone access**, turn it on, and scan the code in the app or with the iPhone Camera. Confirm the Mac's name, and allow Local Network when iOS asks.
 
 ## Claude Code
 

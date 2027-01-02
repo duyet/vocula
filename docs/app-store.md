@@ -29,5 +29,5 @@ Checked against the [App Review Guidelines](https://developer.apple.com/app-stor
 ## Review notes to paste
 
 > Vocula lets people make speech in their own voice. No account or purchase is needed.
-> The app works on its own: tap Start, then any line, to hear it in the built-in voice, apply an effect and export it. Teach records lines and keeps them on the device.
-> With the free, open-source Vocula Mac app (https://github.com/duyet/vocula), the iPhone can pair over the local network (Settings, Use with a Mac) and then speaks in the user's own voice, cloned on that Mac. Nothing is sent to us or to third parties. Creating a voice requires confirming it is your own or that the speaker agreed. Video of the full flow: [link]
+> The app works on its own: tap any line on the first screen to hear it in the built-in voice, apply an effect and export it. Tap the voice's name at the top for voices, recordings and Settings. Recorded lines are kept on the device.
+> With the free, open-source Vocula Mac app (https://github.com/duyet/vocula), the iPhone can pair over the local network (Settings, Advanced, Use a Mac) and then speaks in the user's own voice, cloned on that Mac. Nothing is sent to us or to third parties. Creating a voice requires confirming it is your own or that the speaker agreed. Video of the full flow: [link]

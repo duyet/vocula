@@ -32,7 +32,7 @@ struct ForkMark: View {
         .onTapGesture { forks.strike() }
         .task {
             guard !still else { return }
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await Task.sleep(for: .milliseconds(120))
             humming ? forks.hum() : forks.strike()
         }
         .accessibilityHidden(true)

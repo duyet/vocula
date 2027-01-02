@@ -165,6 +165,12 @@ final class StandaloneTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(marks.last?.start), seconds / 2)
         XCTAssertLessThan(try XCTUnwrap(marks.last?.start), seconds)
     }
+
+    func testTextWithNothingToSayEndsAtOnce() async {
+        let began = Date()
+        try? await Standalone(folder: folder).speak(text: "…", language: "en", job: "nothing") { _ in }
+        XCTAssertLessThan(Date().timeIntervalSince(began), 5)
+    }
 }
 
 final class ReadingTests: XCTestCase {

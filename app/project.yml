@@ -46,6 +46,7 @@ targets:
         NSLocalNetworkUsageDescription: Vocula connects to the Mac you pair, which keeps your voices and makes the speech.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSCameraUsageDescription: Vocula scans the code on your Mac to pair with it. The camera is used for nothing else.
         NSMicrophoneUsageDescription: Vocula records the lines you read and the words you dictate. They stay on this device, or go to your own Mac if you pair one.
         NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this device.
     settings:

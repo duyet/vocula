@@ -21,7 +21,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         Standalone.clearClips()
         #if DEBUG
-        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, teach, read, menu, settings or mac.
+        // Opens a given screen for CI screenshots: -show speak, playing, clip, new, teach, read, menu, settings or mac.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
         return true
@@ -29,8 +29,6 @@ final class Delegate: NSObject, UIApplicationDelegate {
 
     #if DEBUG
     private func show(_ screen: String) {
-        if screen == "welcome" { return }
-        model.welcomed = true
         Task {
             try? await Task.sleep(for: .seconds(2))
             switch screen {
@@ -54,6 +52,8 @@ final class Delegate: NSObject, UIApplicationDelegate {
                     model.tab = .speak
                     model.showingMenu = true
                 }
+            case "new":
+                model.beginNewVoice()
             case "settings":
                 model.showSettings()
             case "mac":
