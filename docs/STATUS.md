@@ -7,7 +7,8 @@ As of 2027-01-02.
 | Item | State |
 |---|---|
 | 0.1.0 | Released as `v0.1.0`. |
-| 0.1.1 | On `main`, not tagged. Upload or record a voice, any model language, language drop-down and auto-detect, live speech-to-text. |
+| 0.1.1 | Never tagged; only on TestFlight. Upload or record a voice, any model language, language drop-down and auto-detect, live speech-to-text. |
+| 0.1.2 | The iPhone and iPad app works on its own by default, in a new design. Pairing with a Mac is a page in Settings. |
 | TestFlight | 0.1.1 build 2.1 uploaded for iPhone, iPad and Mac. Waits for Apple's processing; install not tried. Nothing submitted for App Review. |
 | Dependency updates | Renovate runs weekly and groups updates into one pull request. |
 
@@ -48,6 +49,5 @@ On a Mac (M2, 16 GB):
 - An MCP caller that names no language gets English reference takes for French and similar text.
 - An older engine that is still running is reported, not restarted.
 - The hot key panel does not highlight the words of a guided line.
-- Unpairing drops takes not yet sent to the Mac.
 - From April 2027 App Store Connect needs the iOS 27 SDK (Xcode 27); CI builds with iOS 26.5.
 - `pillow` has a moderate security alert with no fixed version yet.
