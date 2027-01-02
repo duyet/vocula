@@ -424,12 +424,9 @@ private struct ModelPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(listing.name).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    if !listing.commercial { PersonalUse() }
-                }
-                Text(listing.summary).foregroundStyle(Theme.muted)
+            HStack(spacing: 8) {  // Its name is in the header.
+                Text(listing.summary)
+                if !listing.commercial { PersonalUse() }
             }
             if listing.builds.count > 1 {
                 HStack(spacing: 6) {
@@ -707,6 +704,7 @@ private struct CleanUp: View {
                     }
                 }
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)  // A sheet cuts off a second line otherwise.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(gigabytes(row.bytes)).monospacedDigit().foregroundStyle(Theme.muted)
             }
