@@ -1,0 +1,90 @@
+# Temporary: only the new tests, to hear back in minutes. Never merged.
+name: Try
+on:
+  push:
+    branches: ["try/**"]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Boot
+        run: |
+          device=$(xcrun simctl list devices available -j | jq -r --arg kind "${{ matrix.kind }}" '
+            [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+             | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
+                device: (.value[] | select(.name | startswith($kind)))}]
+            | sort_by(.version) | last | .device.udid')
+          echo "UDID=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
+      - name: Build
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd app
+          xcodegen generate
+          xcodebuild build-for-testing -project Vocula.xcodeproj -scheme Vocula \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/sim ARCHS=arm64 -quiet
+          find build/sim -name '*.storekit'
+      - name: Test
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
+            -destination "id=$UDID" -derivedDataPath app/build/sim -only-testing:VoculaUITests/AloneTests \
+            -resultBundlePath app/build/out.xcresult
+      - name: Pictures
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path app/build/out.xcresult --output-path shots || true
+          xcrun simctl shutdown "$UDID" || true
+          if [ "${{ matrix.kind }}" = iPhone ]; then ./app/screenshots.sh "iPhone SE \(3rd"; else ./app/screenshots.sh "iPad Pro 13-inch"; fi
+          mkdir -p shots && cp app/build/screenshots/*.png shots/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: try-${{ matrix.kind }}
+          path: shots
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - run: |
+          for attempt in 1 2 3; do uv sync --locked && break; sleep 20; done
+        working-directory: engine
+      - run: swift test
+        working-directory: app
+      - if: ${{ !cancelled() }}
+        run: ./app/build.sh
+      - name: A voice, and pictures
+        if: ${{ !cancelled() }}
+        run: |
+          open app/build/Vocula.app
+          token="$HOME/Library/Application Support/Vocula/token"
+          for _ in $(seq 90); do
+            [ -s "$token" ] && curl -sf -H "Authorization: Bearer $(cat "$token")" http://127.0.0.1:47821/health && break
+            sleep 2
+          done
+          api() { curl -sS --fail-with-body -H "Authorization: Bearer $(cat "$token")" "$@"; }
+          say -o "$RUNNER_TEMP/take.wav" --data-format=LEI16@24000 "[[slnc 700]] This demo take was recorded on the test machine. It is long enough to be a good one, and it says so. [[slnc 700]]"
+          voice=$(api -d '{"name": "Demo Voice", "consent": true}' http://127.0.0.1:47821/voices | jq -r .id)
+          api --data-binary "@$RUNNER_TEMP/take.wav" "http://127.0.0.1:47821/voices/$voice/takes?transcript=This%20demo%20take%20was%20recorded%20on%20the%20test%20machine.%20It%20is%20long%20enough%20to%20be%20a%20good%20one%2C%20and%20it%20says%20so.&language=en" | jq -c .ready
+          api -d '{"enabled": true}' http://127.0.0.1:47821/share > /dev/null
+          pkill -x Vocula; sleep 2
+          ./app/screenshots-mac.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: try-mac
+          path: app/build/screenshots-mac
