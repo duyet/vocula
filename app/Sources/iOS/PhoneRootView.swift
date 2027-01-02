@@ -174,6 +174,7 @@ struct PhoneRootView: View {
                 text: model.standalone ? "Your last take was not saved." : "Your last take was not sent.",
                 action: model.standalone ? "Save again" : "Send again", run: model.sendTake)
         }
+        UpdateBanner(model: model)
     }
 }
 
