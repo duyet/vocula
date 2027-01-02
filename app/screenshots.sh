@@ -18,32 +18,26 @@ bundle=net.duyet.vocula
 # Stop a command that hangs: simulators sometimes never finish booting or launching.
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 
-# A simulator's first boot starts hundreds of services, and until they are done the app gets no time
-# to draw.
-settle() {
-  local idle
-  for _ in $(seq 40); do
-    idle=$(top -l 2 -s 5 -n 0 | awk '/^CPU usage/ {print int($7)}' | tail -1)
-    ((idle >= 50)) && return
-    sleep 3
-  done
-  echo "The machine is still busy, so some pictures may be empty"
-}
-
 shot() { # label, launch arguments
   local label=$1 pid
   shift
   xcrun simctl terminate "$device" $bundle >/dev/null 2>&1 || true
+  rm -f "$drawn"
   pid=$(limit 120 xcrun simctl launch "$device" $bundle "$@" | awk '{print $NF}') || return 1
-  sleep 12
-  kill -0 "$pid" || { echo "The app quit on $name ($label)"; return 1; }
+  # The app says when its screen is drawn. Right after a simulator's first boot that can take a while.
+  for _ in $(seq 120); do
+    kill -0 "$pid" || { echo "The app quit on $name ($label)"; return 1; }
+    [[ -e "$drawn" ]] && break
+    sleep 1
+  done
+  [[ -e "$drawn" ]] || { echo "The app drew nothing on $name ($label)"; return 1; }
   limit 60 xcrun simctl io "$device" screenshot "$out/$name-$label.png" >/dev/null || return 1
 }
 
 capture() { # every screen on the current device
   limit 420 xcrun simctl bootstatus "$device" -b >/dev/null || return 1
-  settle
   limit 180 xcrun simctl install "$device" "$app" || return 1
+  drawn="$(limit 60 xcrun simctl get_app_container "$device" $bundle data)/tmp/drawn" || return 1
   limit 60 xcrun simctl ui "$device" appearance light || return 1
   # The recordings that "teach" makes stay, so it comes after the screens without any.
   for screen in speak playing clip new settings mac teach read menu; do
@@ -83,3 +77,4 @@ for pattern in "$@"; do
   done
 done
 ls "$out"
+echo "Took $((SECONDS / 60)) minutes"
