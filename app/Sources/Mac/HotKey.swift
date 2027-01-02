@@ -35,7 +35,7 @@ final class RecordPanel {
     func show(_ model: AppModel) {
         guard panel == nil else { return }
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 150),
+            contentRect: NSRect(x: 0, y: 0, width: 460, height: 230),
             styleMask: [.titled, .nonactivatingPanel, .hudWindow], backing: .buffered, defer: false)
         panel.title = "Vocula is listening"
         panel.level = .floating
@@ -71,7 +71,7 @@ private struct PanelView: View {
             LiveWave(model: model)
         }
         .padding(20)
-        .frame(width: 460, height: 150)
+        .frame(width: 460, height: 230)
         .foregroundStyle(Theme.ink)
     }
 }

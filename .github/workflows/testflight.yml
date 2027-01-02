@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    runs-on: xcode-27
     # Holds the secrets, and only lets a run from main read them.
     environment: testflight
     timeout-minutes: 60
@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: ./app/select-xcode.sh
 
       # Without all four secrets the app is still archived and checked, and the run succeeds.
       - name: Check the secrets
@@ -72,7 +73,7 @@ jobs:
 
   # The same steps for the Mac app, in its own job so that one platform cannot hold up the other.
   mac:
-    runs-on: macos-26
+    runs-on: xcode-27
     # Holds the secrets, and only lets a run from main read them.
     environment: testflight
     timeout-minutes: 60
@@ -80,6 +81,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: ./app/select-xcode.sh
 
       - name: Check the secrets
         id: secrets

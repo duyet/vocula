@@ -47,7 +47,8 @@ struct LanguageMenu: View {
     let languages: [String]
     let selected: String
     var offersAuto = false
-    var suffix = ""
+    /// "EN" for "English".
+    var short = false
     let choose: (String) -> Void
 
     var body: some View {
@@ -57,21 +58,9 @@ struct LanguageMenu: View {
                 item($0)
             }
         } label: {
-            #if os(macOS)
-            Text(Language.name(selected) + suffix)
-            #else
-            // iOS draws no arrow of its own, so the word alone would not read as a drop-down.
-            HStack(spacing: 4) {
-                Text(Language.name(selected) + suffix)
-                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-            }
-            .foregroundStyle(Theme.accentText)
-            #endif
+            Tool(symbol: "globe", title: short ? selected.uppercased() : Language.name(selected), opens: true)
         }
-        #if os(macOS)
-        .menuStyle(.borderlessButton)
-        #endif
-        .fixedSize()
+        .toolMenu()
         .accessibilityLabel("Language: \(Language.name(selected))")
     }
 
@@ -84,6 +73,74 @@ struct LanguageMenu: View {
             } else {
                 Text(Language.name(code))
             }
+        }
+    }
+}
+
+/// How the next clips should sound, for the voice models that take a direction.
+struct StyleMenu: View {
+    @Bindable var model: AppModel
+    /// Only the symbol, in blue once there is a style.
+    let short: Bool
+    private let styles = ["Calm", "Cheerful", "Serious", "Whispering", "A bit slower"]
+
+    var body: some View {
+        Menu {
+            Button("No style") { choose("") }
+            ForEach(styles, id: \.self) { style in Button(style) { choose(style) } }
+            Divider()
+            Button("In your own words…") { model.writingStyle = true }
+        } label: {
+            Tool(symbol: "theatermasks", title: short ? nil : model.style.isEmpty || model.writingStyle ? "Style" : model.style,
+                opens: true, color: model.style.isEmpty ? Theme.ink : Theme.accentText)
+        }
+        .toolMenu()
+        .accessibilityLabel("Style: \(model.style.isEmpty ? "none" : model.style)")
+    }
+
+    private func choose(_ style: String) {
+        model.style = style
+        model.writingStyle = false
+    }
+}
+
+extension View {
+    /// A menu that looks as its label does, on a Mac too.
+    func toolMenu() -> some View {
+        #if os(macOS)
+        return menuStyle(.button).buttonStyle(Press()).menuIndicator(.hidden).fixedSize()
+        #else
+        return fixedSize()
+        #endif
+    }
+}
+
+/// How far the download of a voice model is. Typing goes on meanwhile.
+struct DownloadNotice: View {
+    let model: AppModel
+
+    var body: some View {
+        if let download = model.download {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Label("Getting the voice model", systemImage: "arrow.down.circle.fill")
+                        .symbolRenderingMode(.hierarchical)
+                        .symbolEffect(.pulse)
+                        .fontWeight(.medium)
+                    Spacer()
+                    Text(String(format: "%.1f of %.1f GB", download.done, download.size)).monospacedDigit()
+                        .contentTransition(.numericText())
+                }
+                ProgressView(value: download.done, total: max(download.size, 0.1)).progressViewStyle(.linear)
+                Text(["Only this once", download.left].filter { !$0.isEmpty }.joined(separator: ", ") + ". Your clip follows by itself.")
+                    .foregroundStyle(Theme.muted)
+            }
+            .font(.callout)
+            .padding(14)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
+            .animation(Theme.move, value: download.done)
+            .transition(.opacity.combined(with: .offset(y: 12)))
         }
     }
 }
@@ -119,5 +176,29 @@ struct SpeechModelNotice: View {
             }
             .task { await model.watchSpeechModel() }
         }
+    }
+}
+
+/// "iPhone", "iPad" or "Mac", for sentences about the one in hand.
+@MainActor let device: String = {
+    #if os(macOS)
+    return "Mac"
+    #else
+    return UIDevice.current.model
+    #endif
+}()
+
+/// The two sides of a voice: what it says, and what it was made from.
+struct PagePicker: View {
+    let model: AppModel
+
+    var body: some View {
+        Picker("Page", selection: Binding(get: { model.tab }, set: { if $0 == .speak { model.tab = .speak } else { model.addAudio() } })) {
+            Text("Speak").tag(Tab.speak)
+            Text("Recordings").tag(Tab.teach)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 220)
     }
 }

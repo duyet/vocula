@@ -40,10 +40,11 @@ struct SpokenWords: View {
     }
 }
 
-/// The line to read aloud, with words lighting up as they are heard.
+/// The text to read aloud, with words lighting up as they are heard.
 struct PracticeLine: View {
     let model: AppModel
-    var size = 28.0
+    let size: CGFloat
+    var alignment = TextAlignment.center
 
     var body: some View {
         let heard = model.wordsHeard
@@ -55,8 +56,58 @@ struct PracticeLine: View {
             }
             .font(Theme.display(size))
             .tracking(-0.5)
-            .lineSpacing(4)
-            .multilineTextAlignment(.center)
+            .lineSpacing(6)
+            .multilineTextAlignment(alignment)
             .animation(.easeInOut(duration: 0.18), value: heard)
+    }
+}
+
+/// The whole text in large type. Where it does not fit, it moves along with the voice, so that the
+/// word to say next stays in the middle and nobody has to touch the screen.
+struct Passage: View {
+    let model: AppModel
+    #if os(macOS)
+    private let size: CGFloat = 26
+    #else
+    private let size: CGFloat = 28
+    #endif
+    /// Places to scroll to, evenly down the text. It has no lines of its own to ask for.
+    private let steps = 40
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            text
+            ScrollViewReader { place in
+                ScrollView {
+                    text.background {
+                        VStack(spacing: 0) { ForEach(0..<steps, id: \.self) { Color.clear.id($0) } }
+                    }
+                }
+                .scrollIndicators(.hidden)
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 20)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 36)
+                    }
+                }
+                .onChange(of: model.wordsHeard) { follow(place) }
+                .onChange(of: model.recording) { follow(place) }
+            }
+        }
+    }
+
+    private var text: some View {
+        PracticeLine(model: model, size: size, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 16)
+    }
+
+    private func follow(_ place: ScrollViewProxy) {
+        let words = AppModel.words(model.line).count
+        guard words > 0 else { return }
+        withAnimation(.smooth(duration: 0.7)) {
+            place.scrollTo(min(steps - 1, steps * model.wordsHeard / words), anchor: .center)
+        }
     }
 }

@@ -10,17 +10,18 @@ mkdir -p "$out"
 swift build
 
 shot() { # file name, screen, more launch arguments
-  local name=$1 screen=$2 pid
+  local name=$1 screen=$2 pid welcomed=YES
+  [[ $screen != welcome ]] || welcomed=NO
   shift 2
-  .build/debug/Vocula -show "$screen" "$@" &
+  .build/debug/Vocula -show "$screen" -welcomed "$welcomed" "$@" &
   pid=$!
-  sleep 12
+  if [[ $screen == welcome ]]; then sleep 20; else sleep 12; fi  # When its own words are being heard.
   kill -0 "$pid" || { echo "The app quit ($name)"; exit 1; }
   screencapture -x "$out/$name.png" || echo "::warning::no picture of the Mac screen"
   kill "$pid"
   wait "$pid" 2>/dev/null || true
 }
 
-for screen in speak options playing clip teach read new settings; do shot $screen $screen; done
-for screen in clip teach settings; do shot $screen-dark $screen -dark YES; done
+for screen in welcome speak options playing clip teach read new settings; do shot $screen $screen; done
+for screen in welcome clip teach settings; do shot $screen-dark $screen -dark YES; done
 ls "$out"

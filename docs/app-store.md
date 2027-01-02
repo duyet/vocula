@@ -39,4 +39,23 @@ These are statements in the owner's name, or cannot be set from outside, so the 
 | **Pricing and Availability** | Price and countries | Free |
 | **Business**, or the banner it shows | EU trader status, and any new agreement | Yours |
 
+## Purchases
+
+The app asks for these two products by their ids, and has no limit until App Store Connect offers them. They are made once, by hand, under **Monetization**. Apple takes the first purchases only from the website, together with a version: on the version's page, add both under **In-App Purchases and Subscriptions** before submitting.
+
+| | Lifetime | Weekly |
+|---|---|---|
+| Where | In-App Purchases, type Non-Consumable | Subscriptions, in a new group named Unlimited clips |
+| Reference name | Lifetime | Weekly |
+| Product ID | `net.duyet.vocula.lifetime` | `net.duyet.vocula.weekly` |
+| Duration | | 1 week |
+| Price, United States | $19.00 | $2.00 |
+| Display name, English (U.S.) | Vocula Lifetime | Vocula Weekly |
+| Description | Unlimited clips, paid once | Unlimited clips, renewed every week |
+| Review screenshot | The `alone-3-limit` picture of a CI run | The same |
+
+Selling needs the **Paid Apps** agreement with bank and tax details, under **Business**. Only the owner can sign it. Until it is active the products do not load, so the app stays without a limit.
+
+The UI tests buy from Xcode's test store, described in `app/UITests/Vocula.storekit`. Keep its ids and prices equal to the table.
+
 Before submitting, try the TestFlight build on a real iPhone: record a line, scan a Mac's code, apply an effect and share the clip. The simulator has no microphone or camera, so nobody has tried those.

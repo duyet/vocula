@@ -20,8 +20,13 @@ final class Delegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         Standalone.clearClips()
+        try? FileManager.default.removeItem(at: exportFolder)
         #if DEBUG
-        // Opens a given screen for CI screenshots: -show speak, playing, clip, new, teach, read, menu, settings or mac.
+        if UserDefaults.standard.bool(forKey: "forgetClips") {
+            model.unlock.forget()
+            ClipStore().deleteAll()
+        }
+        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, read, voices, settings or mac.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
         return true
@@ -41,7 +46,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
             case "playing":
                 model.say("Welcome aboard! The sky is clear, the coffee is hot, and your captain has promised not to sing. Sit back, look out of the window, and enjoy the quiet while it lasts.")
                 await until { $0.sounding }
-            case "teach", "read", "menu":
+            case "teach", "read", "voices":
                 // Silence stands in for the takes: a simulator has nobody to read the lines.
                 model.tab = .teach
                 let store = Standalone()
@@ -53,10 +58,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
                 }
                 await model.load()
                 if screen == "read" { model.recorderFor = model.selection }
-                if screen == "menu" {
-                    model.tab = .speak
-                    model.showingMenu = true
-                }
+                if screen == "voices" { model.tab = .speak }
             case "new":
                 model.beginNewVoice()
             case "settings":

@@ -100,9 +100,9 @@ final class ModelTests: XCTestCase {
 
     func testRedoKeepsItsLineAndAPickedLanguageStartsOver() {
         let model = AppModel()
-        model.redo(take(language: "vi", transcript: Lines.all["vi"]![4]))
+        model.redo(take(language: "vi", transcript: Lines.passages("vi")[2]))
         XCTAssertEqual(model.language, "vi")
-        XCTAssertEqual(model.lineIndex, 4)
+        XCTAssertEqual(model.lineIndex, 2)
         model.choose(language: "en")
         XCTAssertEqual(model.lineIndex, 0)
     }
@@ -128,6 +128,28 @@ final class ModelTests: XCTestCase {
         let model = AppModel()
         model.heard = "the quiet river"
         XCTAssertEqual(model.wordsHeard, 3)
+    }
+}
+
+@MainActor
+final class LinesTests: XCTestCase {
+    /// One reading should be enough for the best voice, and not so long that the reference clip drowns in it.
+    func testEveryPassageIsReadInOneGoAndHeardToItsEnd() {
+        for language in Lines.all.keys {
+            XCTAssertGreaterThanOrEqual(Lines.passages(language).count, 3, language)
+            for passage in Lines.passages(language) { XCTAssertTrue(Lines.has(passage, in: language)) }
+        }
+        let model = AppModel()
+        for language in ["en", "vi"] {  // What the app offers before it knows more.
+            model.choose(language: language)
+            for index in model.lines.indices {
+                model.lineIndex = index
+                model.heard = model.line
+                XCTAssertEqual(model.wordsHeard, AppModel.words(model.line).count, model.line)
+            }
+        }
+        for passage in Lines.passages("en") { XCTAssertTrue((30...42).contains(passage.split(separator: " ").count), passage) }
+        model.choose(language: "en")
     }
 }
 
@@ -232,6 +254,75 @@ final class StandaloneTests: XCTestCase {
         let began = Date()
         try? await Standalone(folder: folder).speak(text: "…", language: "en", job: "nothing") { _ in }
         XCTAssertLessThan(Date().timeIntervalSince(began), 5)
+    }
+}
+
+/// The limit decides who is asked to pay, so it must neither skip a day nor carry one over.
+final class FreeClipsTests: XCTestCase {
+    func testClipsRunOutAndComeBackTheNextDay() throws {
+        let clips = FreeClips(defaults: try XCTUnwrap(UserDefaults(suiteName: "vocula-free-clips-test")))
+        clips.forget()
+        defer { clips.forget() }
+        let evening = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 2, hour: 23, minute: 59)))
+        XCTAssertEqual(clips.left(on: evening), FreeClips.daily)
+        for _ in 0...FreeClips.daily { clips.spend(on: evening) }
+        XCTAssertEqual(clips.left(on: evening), 0)
+        XCTAssertEqual(clips.left(on: evening.addingTimeInterval(120)), FreeClips.daily)
+    }
+}
+
+final class ClipStoreTests: XCTestCase {
+    /// A clip of another day plays sentence by sentence, with the same words lit, and the effect it had.
+    func testAClipComesBackAsItWas() throws {
+        let store = ClipStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("vocula-clips-test"))
+        store.deleteAll()
+        defer { store.deleteAll() }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 22050, channels: 1))
+        let clips = try [4410, 8820].map { frames in
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)))
+            buffer.frameLength = AVAudioFrameCount(frames)
+            return buffer
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("vocula-whole-test.wav")
+        try writeAudio(clips, to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        var turn = Turn(voiceID: "a", voiceName: "Mine", text: "One. Two.")
+        turn.sentences = ["One.", "Two."]
+        turn.marks = [[Mark(start: 0, from: 0, to: 3)], []]
+        turn.clips = clips
+        turn.file = file
+        turn.duration = 0.6
+        turn.file = try store.keep(turn)
+        turn.effect = .cave
+        _ = try store.keep(turn)
+
+        let back = try XCTUnwrap(store.turns().first)
+        XCTAssertEqual(back.id, turn.id)
+        XCTAssertEqual(back.text, turn.text)
+        XCTAssertEqual(back.marks, turn.marks)
+        XCTAssertEqual(back.effect, .cave)
+        XCTAssertEqual(try store.sounds(of: back).map(\.frameLength), [4410, 8820])
+        XCTAssertEqual(try Player.load(XCTUnwrap(back.file)).frameLength, 13230)
+
+        store.delete(turn.id)
+        XCTAssert(store.turns().isEmpty)
+
+        // One that was stopped has no file yet, and is kept as far as it went.
+        var stopped = Turn(voiceID: "a", voiceName: "Mine", text: "One. Two. Three.")
+        stopped.sentences = turn.sentences
+        stopped.clips = clips
+        XCTAssertEqual(try Player.load(store.keep(stopped)).frameLength, 13230)
+    }
+}
+
+final class TimeLeftTests: XCTestCase {
+    func testTellsOnlyWhatItKnows() {
+        XCTAssertEqual(timeLeft(from: 0, to: 0.1, of: 3, in: 2), "")  // Too early to tell.
+        XCTAssertEqual(timeLeft(from: 1, to: 1, of: 3, in: 60), "")
+        // Half of what was left at the start took a minute; what was there before does not count.
+        XCTAssertEqual(timeLeft(from: 1, to: 2, of: 3, in: 120), "about 2 minutes left")
+        XCTAssertEqual(timeLeft(from: 0, to: 2.9, of: 3, in: 120), "less than a minute left")
     }
 }
 

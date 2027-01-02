@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const EDITABLE = ["PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"];
-const LIMITS = { subtitle: 30, keywords: 100, promotionalText: 170, description: 4000, reviewNotes: 4000 };
+// Apple counts the keywords in bytes.
+const LIMITS = { name: 30, subtitle: 30, keywords: 100, promotionalText: 170, description: 4000, reviewNotes: 4000 };
 // One size of each is enough: App Store Connect scales it down for smaller screens.
 const SETS = { iphone: "APP_IPHONE_67", ipad: "APP_IPAD_PRO_3GEN_129" };
 
@@ -112,16 +113,17 @@ async function main(mode) {
 
   if (mode === "submit") return submit(app, version, wanted);
 
-  // The page's own facts: name (never changed here), subtitle, privacy policy and categories.
+  // The page's own facts: name, subtitle, privacy policy and categories.
   const info = (await api("GET", `apps/${app.id}/appInfos?include=primaryCategory,secondaryCategory`)).data.find(
     (i) => EDITABLE.includes(i.attributes.state ?? i.attributes.appStoreState));
   if (info) {
     const names = (await api("GET", `appInfos/${info.id}/appInfoLocalizations`)).data;
     const name = names.find((l) => l.attributes.locale === listing.locale);
-    const facts = changes(name?.attributes, { subtitle: listing.subtitle, privacyPolicyUrl: listing.privacyPolicyUrl });
-    tell(`Subtitle and privacy policy (${listing.locale}${name ? "" : ", missing"})`, facts);
+    const facts = changes(name?.attributes,
+      { name: listing.name, subtitle: listing.subtitle, privacyPolicyUrl: listing.privacyPolicyUrl });
+    tell(`Name, subtitle and privacy policy (${listing.locale}${name ? "" : ", missing"})`, facts);
     if (write && Object.keys(facts).length)
-      await save("appInfoLocalizations", name, name ? facts : { locale: listing.locale, name: app.attributes.name, ...facts },
+      await save("appInfoLocalizations", name, name ? facts : { locale: listing.locale, ...facts },
         { appInfo: ref("appInfos", info.id) });
     const category = (key) => info.relationships[key]?.data?.id ?? null;
     const sorted = changes({ primaryCategory: category("primaryCategory"), secondaryCategory: category("secondaryCategory") },
@@ -188,7 +190,9 @@ async function main(mode) {
   console.log(`  Contact for App Review: ${empty.length ? `empty: ${empty.join(", ")}` : "set"}`);
   console.log(`  Content rights: ${app.attributes.contentRightsDeclaration ?? "not answered"}`);
   const age = info && (await api("GET", `appInfos/${info.id}/ageRatingDeclaration`))?.data?.attributes;
-  const open = Object.keys(age ?? {}).filter((key) => age[key] === null);
+  // Only for apps made for kids, games in South Korea, and a page of one's own: an empty one is an answer.
+  const optional = ["kidsAgeBand", "gracRatingClassificationNumber", "developerAgeRatingInfoUrl"];
+  const open = Object.keys(age ?? {}).filter((key) => age[key] === null && !optional.includes(key));
   console.log(`  Age rating: ${open.length ? `not answered: ${open.join(", ")}` : "answered"}`);
   const price = (await api("GET", `apps/${app.id}/appPriceSchedule`))?.data;
   console.log(`  Price: ${price ? "set" : "not set"}`);

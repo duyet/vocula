@@ -9,7 +9,7 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.1.4"
+    MARKETING_VERSION: "0.1.5"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
@@ -91,6 +91,9 @@ targets:
     platform: iOS
     sources:
       - path: UITests
+        excludes: ["*.storekit"]
+      - path: UITests/Vocula.storekit
+        buildPhase: resources
     dependencies:
       - target: Vocula
     settings:

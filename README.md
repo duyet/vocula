@@ -4,7 +4,7 @@
 
 Clone your voice locally. Vocula clones your voice on your own Mac, so Claude Code can narrate videos in it, and your recordings stay on your devices. Vocula is Latin for a small voice.
 
-Read a line aloud. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
+Read a short text aloud. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 
 ![Speak screen](docs/speak.png)
 
@@ -23,7 +23,7 @@ You need [uv](https://docs.astral.sh/uv/) for the engine:
 uv tool install --python 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"
 ```
 
-That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.4#subdirectory=engine`.
+That installs the latest code. To match a release, add its tag after the repository address, as in `vocula@v0.1.5#subdirectory=engine`.
 
 Then download `Vocula-<version>-macos-arm64.zip` from [Releases](https://github.com/duyet/vocula/releases/latest), unzip it and move `Vocula.app` to Applications. The app is not notarized by Apple, so macOS blocks the first start: open *System Settings, Privacy & Security* and choose **Open Anyway**.
 
@@ -40,14 +40,14 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 ## Use
 
 1. Confirm it is your voice, or that the speaker agreed. The **+** beside **Voices** adds another voice.
-2. **Add audio.** Drop files, or press **Record audio** and read the line. Holding ⌃⌥R records from any app.
-3. **Speak.** Type a script, or press **Dictate** and say it, and press Return. Each sentence plays as soon as it is ready.
+2. **Recordings.** Press **Record audio** and read the text, or drop files. Holding ⌃⌥R records from any app.
+3. **Speak.** Type a script, or press the microphone and say it, and press Return. Each sentence plays as soon as it is ready.
 
 ## Languages
 
 The drop-down lists what the selected model can speak: 30 languages for VoxCPM2. **Auto** works it out from your speech or text, and you can always pick another.
 
-English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portuguese and Italian have practice lines. In any other language, say anything for a few seconds, correct the words, and save the take.
+English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portuguese and Italian have texts to read. In any other language, say anything for a few seconds, correct the words, and save the take.
 
 Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words when you are done, not while you speak.
 
@@ -55,9 +55,9 @@ Words appear while you speak, using Apple's on-device recognition where this dev
 
 ## iPhone
 
-<img src="docs/iphone-speak.png" width="260" alt="Speaking on an iPhone, with the word being said lit up"> <img src="docs/iphone-record.png" width="260" alt="A voice's recordings on an iPhone"> <img src="docs/iphone-menu.png" width="260" alt="The voices menu on an iPhone">
+<img src="docs/iphone-speak.png" width="260" alt="Speaking on an iPhone, with the word being said lit up"> <img src="docs/iphone-record.png" width="260" alt="A voice's recordings on an iPhone"> <img src="docs/iphone-clips.png" width="260" alt="Voices and earlier clips on an iPhone">
 
-The app works without a Mac. It speaks what you type with the device's built-in voice, in every language that has one, and keeps the lines you record on the device. Its one screen is for speaking: words light up as they are said, and the voice above them moves along. Tap the voice's name for your voices, their recordings, and Settings.
+The app works without a Mac. It speaks what you type with the device's built-in voice, in every language that has one, and keeps the lines you record on the device. Its one screen is for speaking: words light up as they are said, and the voice above them moves along. Your voices are in the row at the top, beside Settings. Every clip stays in the list below until you delete it.
 
 A Mac is optional. **Settings, Advanced, Use a Mac** pairs one:
 
@@ -72,7 +72,9 @@ A Mac is optional. **Settings, Advanced, Use a Mac** pairs one:
 
 After pairing, the app offers to move your recordings to the Mac. When the Mac is asleep or away, the app goes back to working on its own, and it uses the Mac again once it can reach it. A switch on the same page turns the Mac off without unpairing.
 
-Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, or straight to Files. **Options, Surprise me** fills the box with a random line.
+Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and leave through the share sheet as M4A or WAV, whichever **Settings** says. The shuffle button fills the box with a random line.
+
+In the app from the App Store, five new clips a day are free. A purchase lifts that limit, for life or by the week. Playing, effects, sharing and recording stay free, and so does everything on the Mac. The limit starts only when the App Store offers the purchases, so a copy you build yourself has none.
 
 The model that copies a voice does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
 
@@ -155,6 +157,6 @@ Clone only your own voice, or one whose owner has agreed. Say so when audio is g
 ./app/screenshots.sh # simulator screenshots in four sizes, needs Xcode
 ```
 
-To release, push a tag such as `v0.1.4`; GitHub Actions tests, builds and publishes it.
+To release, push a tag such as `v0.1.5`; GitHub Actions tests, builds and publishes it.
 
 MIT license. Model weights have their own licenses; VoxCPM2 is Apache-2.0.

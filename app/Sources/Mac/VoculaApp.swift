@@ -7,11 +7,11 @@ struct VoculaApp: App {
     var body: some Scene {
         Window("Vocula", id: "main") {
             RootView(model: delegate.model)
-                .frame(minWidth: 780, minHeight: 560)
+                .frame(minWidth: 680, minHeight: 500)
         }
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1040, height: 680)
+        .defaultSize(width: 900, height: 620)
         .commands {
             CommandGroup(replacing: .appSettings) { SettingsButton(model: delegate.model).keyboardShortcut(",") }
         }
@@ -135,7 +135,7 @@ extension AppModel {
             case "settings": await showSettings()
             case "options":
                 text = "Most backups fail on the day you need them. Here is a small habit that fixes it."
-                showingOptions = true
+                style = "Calm"
             case "playing":
                 await rehearse("Most backups fail on the day you need them. Here is a small habit that fixes it. Once a month, pick one file and restore it somewhere new, and then open it to see that it is whole.")
             case "clip":

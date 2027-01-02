@@ -31,7 +31,7 @@ jobs:
   # iPhone app on an iPhone and an iPad simulator. No speech model is downloaded.
   # The checks after it have `!cancelled()`, so one failure does not hide the result of the others.
   check:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 110
     env:
       # A release (a tag) calls this workflow and skips the device test.
@@ -43,6 +43,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: ./app/select-xcode.sh
       - run: mkdir -p shots
 
       # A first boot takes minutes, so it starts here and runs while the apps build.
@@ -52,7 +53,7 @@ jobs:
           # The newest runtime's first device of each kind.
           pick() {
             xcrun simctl list devices available -j | jq -r --arg kind "$1" '
-              [.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-"))
+              [.devices | to_entries[] | select(.key | test("SimRuntime\\.iOS-[0-9-]+$"))
                | {version: (.key | split("iOS-")[1] | split("-") | map(tonumber)),
                   device: (.value[] | select(.name | startswith($kind)))}]
               | sort_by(.version) | last | .device | "\(.udid) \(.name)"'
@@ -177,6 +178,14 @@ jobs:
               xcodebuild -project app/Vocula.xcodeproj -scheme Vocula -showdestinations 2>/dev/null | grep -q "$udid" && break
               sleep 10
             done
+            # Right after a first boot an app can take minutes to start, longer than a test waits for it.
+            # So it is started once before, until it says that it has drawn.
+            xcrun simctl install "$udid" app/build/sim/Build/Products/Debug-iphonesimulator/Vocula.app
+            drawn="$(xcrun simctl get_app_container "$udid" net.duyet.vocula data)/tmp/drawn"
+            xcrun simctl launch "$udid" net.duyet.vocula -welcomed YES -show speak
+            for _ in $(seq 180); do [ -e "$drawn" ] && break; sleep 1; done
+            [ -e "$drawn" ] || echo "::warning::$kind: the app had not drawn after 3 minutes"
+            xcrun simctl terminate "$udid" net.duyet.vocula || true
             xcodebuild test-without-building -project app/Vocula.xcodeproj -scheme Vocula \
               -destination "id=$udid" -derivedDataPath app/build/sim \
               -resultBundlePath "app/build/$kind.xcresult" || {

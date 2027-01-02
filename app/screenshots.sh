@@ -16,14 +16,18 @@ app="$sim/Debug-iphonesimulator/Vocula.app"
 bundle=net.duyet.vocula
 
 # Stop a command that hangs: simulators sometimes never finish booting or launching.
-limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+limit() { perl -e 'alarm shift; exec @ARGV' "$@" || { echo "Failed, or took over $1 seconds: ${*:2}" >&2; return 1; }; }
+
+# A runner has too little memory for two simulators.
+xcrun simctl shutdown all || true
 
 shot() { # label, launch arguments
-  local label=$1 pid
+  local label=$1 pid welcomed=YES
   shift
+  [[ $label != welcome* ]] || welcomed=NO
   xcrun simctl terminate "$device" $bundle >/dev/null 2>&1 || true
   rm -f "$drawn"
-  pid=$(limit 120 xcrun simctl launch "$device" $bundle "$@" | awk '{print $NF}') || return 1
+  pid=$(limit 120 xcrun simctl launch "$device" $bundle -welcomed "$welcomed" "$@" | awk '{print $NF}') || return 1
   # The app says when its screen is drawn. Right after a simulator's first boot that can take a while.
   for _ in $(seq 120); do
     kill -0 "$pid" || { echo "The app quit on $name ($label)"; return 1; }
@@ -40,11 +44,11 @@ capture() { # every screen on the current device
   drawn="$(limit 60 xcrun simctl get_app_container "$device" $bundle data)/tmp/drawn" || return 1
   limit 60 xcrun simctl ui "$device" appearance light || return 1
   # The recordings that "teach" makes stay, so it comes after the screens without any.
-  for screen in speak playing clip new settings mac teach read menu; do
+  for screen in welcome speak playing clip new settings mac teach read voices; do
     shot $screen -show $screen || return 1
   done
   limit 60 xcrun simctl ui "$device" appearance dark || return 1
-  for screen in speak clip teach menu; do
+  for screen in welcome speak clip teach settings; do
     shot $screen-dark -show $screen || return 1
   done
 }

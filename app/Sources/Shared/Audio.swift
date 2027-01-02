@@ -27,7 +27,34 @@ final class Recorder {
     private var rate = 0.0
     private let lock = NSLock()
 
-    static var permission: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
+    #if DEBUG
+    /// Stands in for a microphone and a reader in the UI tests: the words "heard", over a tone.
+    private static let rehearsed = UserDefaults.standard.string(forKey: "microphone")
+    private var rehearsal: Timer?
+
+    private func rehearse(_ text: String, onLevels: @escaping ([Float]) -> Void, onWords: @escaping (String) -> Void) {
+        let words = text.split(separator: " ")
+        var said = 0
+        samples = []
+        rate = 24000
+        started = Date()
+        rehearsal = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            said += 1
+            samples += (0..<2400).map { sin(Float($0) * 0.0576) * (said > words.count ? 0 : 0.3) }
+            onLevels([said > words.count ? 0 : 0.7])
+            if said <= words.count { onWords(words[..<said].joined(separator: " ")) }
+        }
+    }
+    #endif
+
+    static var permission: AVAuthorizationStatus {
+        #if DEBUG
+        if rehearsed != nil { return .authorized }
+        #endif
+        return microphone
+    }
+    private static var microphone: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .audio) }
     static var recognitionRefused: Bool { [.denied, .restricted].contains(SFSpeechRecognizer.authorizationStatus()) }
 
     static func requestPermission() async -> Bool {
@@ -43,6 +70,12 @@ final class Recorder {
     /// Returns false when Apple cannot recognise the language on this device (or it is still to be
     /// detected); recording still works. Audio is never sent to a server for recognition.
     func start(language: String, onLevels: @escaping ([Float]) -> Void, onWords: @escaping (String) -> Void) throws -> Bool {
+        #if DEBUG
+        if let text = Self.rehearsed {
+            rehearse(text, onLevels: onLevels, onWords: onWords)
+            return true
+        }
+        #endif
         #if os(iOS)
         try activateAudioSession(recording: true)
         #endif
@@ -107,6 +140,9 @@ final class Recorder {
     }
 
     func stop() -> URL? {
+        #if DEBUG
+        rehearsal?.invalidate()
+        #endif
         guard file != nil else { return nil }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
@@ -227,7 +263,7 @@ final class Player {
         node.play()
     }
 
-    static func load(_ url: URL) throws -> AVAudioPCMBuffer {
+    nonisolated static func load(_ url: URL) throws -> AVAudioPCMBuffer {
         let file = try AVAudioFile(forReading: url)
         guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
         else { throw EngineError("Could not read the audio.") }
@@ -236,7 +272,7 @@ final class Player {
     }
 
     /// Loudest sample in each of `count` equal slices, for drawing.
-    static func peaks(_ buffer: AVAudioPCMBuffer, count: Int) -> [Float] {
+    nonisolated static func peaks(_ buffer: AVAudioPCMBuffer, count: Int) -> [Float] {
         guard let data = buffer.floatChannelData?[0], buffer.frameLength > 0, count > 0 else { return [] }
         let size = max(1, Int(buffer.frameLength) / count)
         return (0..<count).map { slice in

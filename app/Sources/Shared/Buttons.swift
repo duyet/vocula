@@ -43,3 +43,78 @@ struct Press: ButtonStyle {
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
+
+/// One of a row of choices. The dark capsule slides to the one that is chosen.
+struct Choice: ButtonStyle {
+    let chosen: Bool
+    let row: Namespace.ID
+    #if os(macOS)
+    private let height: CGFloat = 28, side: CGFloat = 11
+    #else
+    private let height: CGFloat = 36, side: CGFloat = 13
+    #endif
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(chosen ? .semibold : .medium))
+            .lineLimit(1)
+            .foregroundStyle(chosen ? Theme.background : Theme.ink)
+            .padding(.horizontal, side)
+            .frame(height: height)
+            .background {
+                if chosen {
+                    Capsule().fill(Theme.ink).matchedGeometryEffect(id: "chosen", in: row)
+                } else {
+                    Capsule().fill(Theme.surface).overlay(Capsule().stroke(Theme.line))
+                }
+            }
+            .frame(minHeight: height + 8)
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// A quiet tool in the box where one types: a symbol, a word, and an arrow if it opens a menu.
+struct Tool: View {
+    let symbol: String
+    var title: String?
+    var opens = false
+    var color = Theme.ink
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).fontWeight(.medium).contentTransition(.symbolEffect(.replace))
+            if let title { Text(title).lineLimit(1) }
+            if opens { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted) }
+        }
+        .font(.subheadline)
+        .foregroundStyle(color)
+        #if os(macOS)
+        .padding(.horizontal, 8).frame(minWidth: 30, minHeight: 30)
+        #else
+        .padding(.horizontal, 7).frame(minWidth: 40, minHeight: 44)
+        #endif
+        .contentShape(Capsule())
+    }
+}
+
+/// A white symbol on a coloured tile, for the rows of Settings.
+struct Tile: View {
+    let symbol: String
+    let color: Color
+    #if os(macOS)
+    private let side: CGFloat = 24
+    #else
+    private let side: CGFloat = 29
+    #endif
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: side * 0.5, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: side, height: side)
+            .background(color.gradient, in: RoundedRectangle(cornerRadius: side * 0.26, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}

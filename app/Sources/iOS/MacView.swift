@@ -5,7 +5,6 @@ import SwiftUI
 struct MacView: View {
     @Bindable var model: AppModel
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
-    private let device = UIDevice.current.model
 
     var body: some View {
         List {
@@ -22,7 +21,8 @@ struct MacView: View {
         .confirmationDialog("Stop using this Mac?", isPresented: $model.unpairing, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) { model.unpair() }
         } message: {
-            Text("Your voices stay on the Mac. This \(device) goes back to its built-in voice.")
+            Text("Your voices stay on the Mac. This \(device) goes back to its built-in voice."
+                + (model.losesClips(to: nil) ? " The clips the Mac made are deleted from it." : ""))
         }
     }
 
