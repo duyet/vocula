@@ -1,4 +1,5 @@
 import AVFoundation
+import Security
 import XCTest
 
 @testable import Vocula
@@ -16,6 +17,41 @@ final class PairingTests: XCTestCase {
         XCTAssertNil(Pairing(link: good.replacingOccurrences(of: "47822", with: "0")))
         XCTAssertNil(Pairing(link: "https://example.com"))
     }
+
+    /// Anyone on the network can answer at the Mac's name, so only the certificate from the link will do.
+    func testOnlyTheCertificateInTheLinkIsTrusted() throws {
+        let pin = PinnedCertificate("8eabc8ba7056aa5ab3134df2d09e6cccda2a796a1b53a40b6a0cbe440902426d")
+        XCTAssertTrue(pin.accepts(try trust(Self.mac)))
+        XCTAssertFalse(pin.accepts(try trust(Self.other)))
+        // The Mac's certificate is public, so a stranger could send it along behind their own.
+        XCTAssertFalse(pin.accepts(try trust(Self.other, Self.mac)))
+    }
+
+    private func trust(_ certificates: String...) throws -> SecTrust {
+        let chain = try certificates.map {
+            try XCTUnwrap(SecCertificateCreateWithData(nil, XCTUnwrap(Data(base64Encoded: $0)) as CFData))
+        }
+        var trust: SecTrust?
+        SecTrustCreateWithCertificates(chain as CFArray, SecPolicyCreateBasicX509(), &trust)
+        return try XCTUnwrap(trust)
+    }
+
+    private static let mac = """
+        MIIBdDCCARmgAwIBAgIUIE5vfXJz4oz/YmzjoUN/JtW5NYcwCgYIKoZIzj0EAwIwDjEMMAoGA1UEAwwDbWFjMCAXDTI3MDEwMjEw\
+        MjgxMFoYDzIxMjYxMjA5MTAyODEwWjAOMQwwCgYDVQQDDANtYWMwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATphQUJTaZMvN7X\
+        UFp42cAqW2kOshbKVe6HjmkkG5Bwzher8o6SBT728wuIgZpR7vjDFFGiT4KLudCP5VTEP+Sfo1MwUTAdBgNVHQ4EFgQUjKazohPT\
+        Ia0vRnVDc7wVz4T9jmIwHwYDVR0jBBgwFoAUjKazohPTIa0vRnVDc7wVz4T9jmIwDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQD\
+        AgNJADBGAiEAtOhKO7EVvzXNMqKJiLrZQafBK4Zmf7Sa+8o+vt77SPUCIQC7WxaRrs96ITe/0TQy1LYTvmcMC2tcLx2vUV7a38qt\
+        3Q==
+        """
+    private static let other = """
+        MIIBdjCCAR2gAwIBAgIUYrcJdVjBXcdF+Q2NYOBAeWejF5cwCgYIKoZIzj0EAwIwEDEOMAwGA1UEAwwFb3RoZXIwIBcNMjcwMTAy\
+        MTAyODEwWhgPMjEyNjEyMDkxMDI4MTBaMBAxDjAMBgNVBAMMBW90aGVyMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkC0QRyIR\
+        ALjYaqRPKzG2pSyZMGHFQVHHl+PL7r1cElLKnKTFM0vHVCFA/bUvMU9VZ5JEGqYopTVn4giOU4X3L6NTMFEwHQYDVR0OBBYEFFzO\
+        XfrCRkINSJKmtlPCtz9HUFbKMB8GA1UdIwQYMBaAFFzOXfrCRkINSJKmtlPCtz9HUFbKMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZI\
+        zj0EAwIDRwAwRAIgBnV/bWQR+V/x8Qwh7KQr46aW7q2LWLx+W72nDOMs3FACIFQWcTQi1EoTuXaXE2ymD858mBGZ3xDvYKv/YBAL\
+        pRmh
+        """
 }
 
 final class ExportTests: XCTestCase {

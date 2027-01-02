@@ -12,22 +12,31 @@ Checked against the [App Review Guidelines](https://developer.apple.com/app-stor
 | Privacy manifest, app icon, export compliance | Upload warnings or rejection | Added |
 | 2.4.1 runs on iPad | iPhone only | Universal app, all iPad orientations |
 
-## You still have to
+## The page
 
-1. Join the Apple Developer Program.
-2. Merge to `main`, so the privacy policy link works.
-3. Run the app on a real iPhone and iPad: pair, record, speak, apply each effect, export, and do the same without a Mac.
-4. In Xcode: `cd app && xcodegen generate`, open the project, pick your team, Product > Archive, upload.
-5. In App Store Connect:
-   - Privacy policy URL: `https://github.com/duyet/vocula/blob/main/PRIVACY.md`
-   - Support URL: `https://github.com/duyet/vocula/issues`
-   - App Privacy: "Data Not Collected"
-   - Answer the age rating questions; check that the name "Vocula" is free
-   - Screenshots: the `screenshots` artifact of a CI run on GitHub (6.9-inch iPhone and 13-inch iPad). They show the app without a Mac; add one or two taken while paired with a Mac.
-6. Record a short video of Mac setup, pairing and speaking, and link it in the review notes.
+Only the iPhone and iPad app goes to the App Store. The Mac app cannot: the store's sandbox stops it from starting its engine, and review refuses an app that needs something installed from Terminal first.
 
-## Review notes to paste
+The texts are in [`app/store/listing.json`](../app/store/listing.json) and the pictures in `app/store/screenshots`. The `App Store` workflow works on the page, from `main` only:
 
-> Vocula lets people make speech in their own voice. No account or purchase is needed.
-> The app works on its own: tap any line on the first screen to hear it in the built-in voice, apply an effect and export it. Tap the voice's name at the top for voices, recordings and Settings. Recorded lines are kept on the device.
-> With the free, open-source Vocula Mac app (https://github.com/duyet/vocula), the iPhone can pair over the local network (Settings, Advanced, Use a Mac) and then speaks in the user's own voice, cloned on that Mac. Nothing is sent to us or to third parties. Creating a voice requires confirming it is your own or that the speaker agreed. Video of the full flow: [link]
+```bash
+gh workflow run app-store.yml -R duyet/vocula --ref main -f mode=check   # only reads
+gh workflow run app-store.yml -R duyet/vocula --ref main -f mode=apply   # texts, pictures and the newest build
+gh workflow run app-store.yml -R duyet/vocula --ref main -f mode=submit  # sends it to App Review
+```
+
+Upload the build with the [TestFlight](testflight.md) workflow first. To make the pictures again, download the `screenshots` artifact of a CI run and give its `sizes` folder to `app/store/frames.mjs`.
+
+## Only the owner can do
+
+These are statements in the owner's name, or cannot be set from outside, so the workflow only reports them. In [App Store Connect](https://appstoreconnect.apple.com), open the app:
+
+| Where | What | What fits the app |
+|---|---|---|
+| The version's page, **App Review Information** | Name, phone and email of a contact. Run `apply` again afterwards: the review notes can only be saved with them | Yours |
+| **App Information**, Content Rights | Whether it has third-party content | No |
+| **App Information**, Age Rating | The questions | None or No to all |
+| **App Privacy** | Privacy policy address, then the questions, then **Publish** | The address in `listing.json`; Data Not Collected |
+| **Pricing and Availability** | Price and countries | Free |
+| **Business**, or the banner it shows | EU trader status, and any new agreement | Yours |
+
+Before submitting, try the TestFlight build on a real iPhone: record a line, scan a Mac's code, apply an effect and share the clip. The simulator has no microphone or camera, so nobody has tried those.

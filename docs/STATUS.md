@@ -10,6 +10,7 @@ As of 2027-01-02.
 | 0.1.1 | Never tagged; only on TestFlight. Upload or record a voice, any model language, language drop-down and auto-detect, live speech-to-text. |
 | 0.1.2 | The iPhone and iPad app works on its own by default, in a new design. Pairing with a Mac is a page in Settings. |
 | 0.1.3 | The Mac app in the same design: voices in a sidebar, one page to speak, one page to add audio, and Settings. |
+| 0.1.4 | Pairing no longer fails when a device is slow to judge the Mac's certificate. Texts and pictures for the App Store. |
 | TestFlight | 0.1.1 build 2.1 uploaded for iPhone, iPad and Mac. Waits for Apple's processing; install not tried. Nothing submitted for App Review. |
 | Dependency updates | Renovate runs weekly and groups updates into one pull request. |
 

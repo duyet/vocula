@@ -71,11 +71,17 @@ final class PinnedCertificate: NSObject, URLSessionDelegate {
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust,
-              let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,
-              SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
-                  .map({ String(format: "%02x", $0) }).joined() == fingerprint
+              let trust = challenge.protectionSpace.serverTrust, accepts(trust)
         else { return completionHandler(.cancelAuthenticationChallenge, nil) }
         completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+
+    /// Whether the server's own certificate is the one in the link. The deprecated call is on purpose: its
+    /// replacement, SecTrustCopyCertificateChain, first has the system judge the certificate. That says
+    /// nothing about one the Mac signed itself, and can take longer than the Mac waits for a connection.
+    func accepts(_ trust: SecTrust) -> Bool {
+        guard let leaf = SecTrustGetCertificateAtIndex(trust, 0) else { return false }
+        return SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
+            .map { String(format: "%02x", $0) }.joined() == fingerprint
     }
 }

@@ -35,10 +35,12 @@ final class Delegate: NSObject, UIApplicationDelegate {
             case "clip":
                 model.say("Good morning! This is Vocula. Try an effect, then share the clip.")
                 await until { $0.finished && $0.playing == nil }
+                if let clip = model.onStage { model.choose(.chipmunk, for: clip.id) }
+                await until { $0.playing != nil }
+                await until { $0.playing == nil }
             case "playing":
-                model.say("Each word lights up as it is said, and the voice above moves along with it. This goes on for a while, so that there is time to take a picture before the last word has been heard.")
+                model.say("Welcome aboard! The sky is clear, the coffee is hot, and your captain has promised not to sing. Sit back, look out of the window, and enjoy the quiet while it lasts.")
                 await until { $0.sounding }
-                try? await Task.sleep(for: .seconds(2))  // Some way into the words.
             case "teach", "read", "menu":
                 // Silence stands in for the takes: a simulator has nobody to read the lines.
                 model.tab = .teach
@@ -64,6 +66,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
             default:
                 break
             }
+            try? await Task.sleep(for: .seconds(1))  // Every opening animation is shorter.
             CADisplayLink(target: self, selector: #selector(drew)).add(to: .main, forMode: .common)
         }
     }
@@ -74,10 +77,10 @@ final class Delegate: NSObject, UIApplicationDelegate {
 
     private var frames = 0
 
-    /// After two seconds of frames, past every opening animation, tells screenshots.sh that the screen is drawn.
+    /// Once frames have kept coming, tells screenshots.sh that the screen is drawn.
     @objc private func drew(_ link: CADisplayLink) {
         frames += 1
-        guard frames == 120 else { return }
+        guard frames == 30 else { return }
         link.invalidate()
         try? Data().write(to: FileManager.default.temporaryDirectory.appending(path: "drawn"))
     }

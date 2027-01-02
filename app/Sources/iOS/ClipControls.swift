@@ -45,6 +45,7 @@ struct ClipControls: View {
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .defaultScrollAnchor(.center)
+        .padding(.horizontal, -20)  // To the edges of the screen, so that all fit on the smallest iPhone.
         .disabled(model.rendering != nil)
         .animation(Theme.move, value: turn.effect)
     }
