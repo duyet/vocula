@@ -1556,7 +1556,9 @@ final class AppModel {
         let coming = new.builds.first { $0.state == "downloading" }
         if coming?.id != pace?.build { pace = coming.map { ($0.id, Date(), $0.done) } }
         catalogue = new
+        #if os(macOS)
         updates.learn(new)
+        #endif
     }
 
     /// As the page opens. Only the Mac looks for a newer list, and a phone sees what the Mac has.
