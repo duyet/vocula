@@ -4,7 +4,7 @@
 
 Clone your voice locally. Vocula clones your voice on your own Mac, so Claude Code can narrate videos in it, and your recordings stay on your devices. Vocula is Latin for a small voice.
 
-Read a line aloud. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
+Read a short text aloud. Vocula keeps your cleanest takes as the reference, and [VoxCPM2](https://github.com/OpenBMB/VoxCPM) speaks new text in that voice. Claude Code can use the same voice through MCP.
 
 ![Speak screen](docs/speak.png)
 
@@ -40,14 +40,14 @@ The first generation downloads the model (3.2 GB). The app remembers where this 
 ## Use
 
 1. Confirm it is your voice, or that the speaker agreed. The **+** beside **Voices** adds another voice.
-2. **Add audio.** Drop files, or press **Record audio** and read the line. Holding ⌃⌥R records from any app.
+2. **Add audio.** Drop files, or press **Record audio** and read the text. Holding ⌃⌥R records from any app.
 3. **Speak.** Type a script, or press **Dictate** and say it, and press Return. Each sentence plays as soon as it is ready.
 
 ## Languages
 
 The drop-down lists what the selected model can speak: 30 languages for VoxCPM2. **Auto** works it out from your speech or text, and you can always pick another.
 
-English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portuguese and Italian have practice lines. In any other language, say anything for a few seconds, correct the words, and save the take.
+English, Vietnamese, Chinese, Japanese, Korean, French, German, Spanish, Portuguese and Italian have texts to read. In any other language, say anything for a few seconds, correct the words, and save the take.
 
 Words appear while you speak, using Apple's on-device recognition where this device has it. For the other languages, and for **Auto**, the Mac can use a speech model, [Whisper large v3 turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo-asr-fp16) (1.6 GB). It downloads only when you press the button. An iPhone shows those words when you are done, not while you speak.
 

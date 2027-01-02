@@ -53,6 +53,7 @@ struct RecordScreen: View {
         .onDisappear {
             model.stopRecording()
             model.recorderFor = nil
+            model.note = nil
         }
     }
 
@@ -185,7 +186,7 @@ struct RecordScreen: View {
 
     private func details(of take: Take) -> String {
         var parts = [String(format: "%.1f s", take.quality.seconds)]
-        parts.insert(take.source ?? (Lines.all[take.language]?.contains(take.transcript) == true ? "Read aloud" : "Your own words"), at: 0)
+        parts.insert(take.source ?? (Lines.has(take.transcript, in: take.language) ? "Read aloud" : "Your own words"), at: 0)
         if !model.standalone {
             parts.append("\(take.quality.score) of 100")
             if voice.reference[take.language]?.contains(take.id) == true { parts.append("in use") }
@@ -216,7 +217,7 @@ struct RecordScreen: View {
         VStack(spacing: 14) {
             HStack {
                 if !model.lines.isEmpty, model.pending == nil {
-                    Text("Line \(model.lineIndex + 1) of \(model.lines.count)").monospacedDigit().foregroundStyle(Theme.muted)
+                    Text("Text \(model.lineIndex + 1) of \(model.lines.count)").monospacedDigit().foregroundStyle(Theme.muted)
                     Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
                 }
                 Spacer()
@@ -262,7 +263,7 @@ struct RecordScreen: View {
 
     private var hint: String {
         if model.transcribing { return model.liveStatus ?? "Writing down what you said…" }
-        if model.recording { return model.liveStatus ?? "Read it at your own pace, then tap Done." }
+        if model.recording { return model.liveStatus ?? (model.liveWords ? "Read it at your own pace. It stops by itself at the end." : "Read it at your own pace, then tap Done.") }
         return model.note ?? "Only your own voice, or someone who agreed."
     }
 
@@ -273,7 +274,7 @@ struct RecordScreen: View {
                     .buttonStyle(Pill(prominent: true))
             } else {
                 Button("Close") { model.recorderFor = nil }.buttonStyle(Pill())
-                Button(model.lines.isEmpty ? "Record" : "Read this line", systemImage: "mic.fill") { model.startRecording() }
+                Button(model.lines.isEmpty ? "Record" : "Start reading", systemImage: "mic.fill") { model.startRecording() }
                     .buttonStyle(Pill(prominent: true))
             }
         }

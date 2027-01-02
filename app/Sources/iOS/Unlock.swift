@@ -17,6 +17,8 @@ final class Unlock {
     private(set) var busy = false
     private(set) var loading = false
     private(set) var message: String?
+    /// Counts purchases, so that an answer asked for before one does not undo it.
+    private var bought = 0
     /// Remembered, so that going offline does not lift the limit.
     private var offered = UserDefaults.standard.bool(forKey: Unlock.offeredKey)
 
@@ -26,6 +28,11 @@ final class Unlock {
             for await update in Transaction.updates {
                 if case .verified(let transaction) = update { await transaction.finish() }
                 await self?.refresh()
+            }
+        }
+        Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .NSCalendarDayChanged) {
+                self?.left = FreeClips().left()
             }
         }
         Task {
@@ -49,10 +56,12 @@ final class Unlock {
     }
 
     func refresh() async {
+        let before = bought
         var found: Set<String> = []
         for await entitlement in Transaction.currentEntitlements {
             if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
         }
+        guard bought == before else { return await refresh() }
         owned = found
         left = FreeClips().left()
     }
@@ -61,22 +70,24 @@ final class Unlock {
         guard products.isEmpty, !loading else { return }
         loading = true
         defer { loading = false }
-        products = ((try? await Product.products(for: [Self.lifetime, Self.weekly])) ?? [])
-            .sorted { $0.id == Self.lifetime && $1.id != Self.lifetime }
-        if !products.isEmpty {
-            offered = true
-            UserDefaults.standard.set(true, forKey: Self.offeredKey)
-        }
+        // Without an answer, what was offered last time still holds.
+        guard let found = try? await Product.products(for: [Self.lifetime, Self.weekly]) else { return }
+        products = found.sorted { $0.id == Self.lifetime && $1.id != Self.lifetime }
+        offered = !found.isEmpty
+        UserDefaults.standard.set(offered, forKey: Self.offeredKey)
     }
 
     func buy(_ product: Product, with purchase: PurchaseAction) async {
         await work {
+            await refresh()  // Perhaps bought on another device meanwhile.
+            if owned?.contains(Self.lifetime) == true || owned?.contains(product.id) == true { return }
             switch try await purchase(product, options: []) {
             case .success(.verified(let transaction)):
+                bought += 1
                 owned = (owned ?? []).union([transaction.productID])
                 await transaction.finish()
             case .success(.unverified):
-                message = "The App Store could not confirm this purchase. Tap Restore purchases to try again."
+                message = "The App Store could not confirm this purchase, so it is not unlocked. Try again later, or ask Apple for a refund at reportaproblem.apple.com."
             case .pending:
                 message = "Waiting for approval. Your clips unlock as soon as it is given."
             case .userCancelled:
@@ -138,7 +149,14 @@ struct UnlockView: View {
                     Text(detail).foregroundStyle(Theme.muted)
                 }
                 .multilineTextAlignment(.center)
-                if unlock.unlocked { manage } else if unlock.products.isEmpty { closed } else { offers }
+                if unlock.unlocked { manage }
+                if unlock.owned?.contains(Unlock.lifetime) == true {
+                    EmptyView()
+                } else if unlock.products.isEmpty {
+                    if !unlock.unlocked { closed }
+                } else {
+                    offers
+                }
                 if let message = unlock.message {
                     Text(message).font(.footnote).multilineTextAlignment(.center)
                 }
@@ -173,10 +191,13 @@ struct UnlockView: View {
 
     // MARK: Buying
 
+    /// On the weekly plan, only what is left to buy.
+    private var open: [Product] { unlock.products.filter { unlock.owned?.contains($0.id) != true } }
+
     private var offers: some View {
         VStack(spacing: 10) {
-            ForEach(unlock.products) { product in offer(product) }
-            if let product = unlock.products.first(where: { $0.id == chosen }) {
+            ForEach(open) { product in offer(product) }
+            if let product = open.first(where: { $0.id == chosen }) {
                 Button { Task { await unlock.buy(product, with: purchase) } } label: {
                     Group {
                         if unlock.busy {
@@ -190,13 +211,14 @@ struct UnlockView: View {
                 .buttonStyle(Pill(prominent: true))
                 .padding(.top, 6)
                 Text(product.id == Unlock.weekly
-                    ? "\(product.displayPrice) every week, renewed until you cancel in your App Store settings, at least a day before the next week."
-                    : "You pay once. Nothing renews.")
+                    ? "Your Apple Account is charged \(product.displayPrice) now and every week, until you cancel in your App Store settings at least a day before the next week."
+                    : unlock.unlocked ? "You pay once. Then cancel the weekly plan, as you no longer need it."
+                    : "Your Apple Account is charged once. Nothing renews.")
                     .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             }
         }
         .onAppear {
-            if !unlock.products.contains(where: { $0.id == chosen }) { chosen = unlock.products[0].id }
+            if !open.contains(where: { $0.id == chosen }), let first = open.first { chosen = first.id }
         }
     }
 
@@ -207,7 +229,7 @@ struct UnlockView: View {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.title3).foregroundStyle(on ? Theme.accentText : Theme.muted)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(product.id == Unlock.weekly ? "Weekly" : "Lifetime").font(.headline)
+                    Text(product.displayName).font(.headline)
                     Text(product.id == Unlock.weekly ? "Cancel any time" : "Pay once, keep it")
                         .font(.footnote).foregroundStyle(Theme.muted)
                 }

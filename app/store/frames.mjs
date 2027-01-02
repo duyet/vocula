@@ -12,7 +12,7 @@ const FRAMES = [
   ["playing", "blue", "Type it.\nHear it."],
   ["clip", "peach", "Now try it\nas a chipmunk."],
   ["teach", "mint", "Record\nyour own voice."],
-  ["read", "sky", "One line\nat a time."],
+  ["read", "sky", "Read it once.\nThat is enough."],
   ["speak-dark", "night", "No account.\nNo ads."],
 ];
 const DEVICES = {
