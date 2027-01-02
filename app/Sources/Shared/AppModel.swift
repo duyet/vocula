@@ -1124,15 +1124,18 @@ final class AppModel {
                 selection = target.id
                 for take in voice.takes {
                     let wav = try Data(contentsOf: URL(fileURLWithPath: take.path))
-                    // The engine takes up to a minute as one. Without words it has to listen for them.
-                    if take.quality.seconds <= 60, !take.transcript.isEmpty {
+                    let short = take.quality.seconds <= 60  // The longest the engine takes as one.
+                    var moved = false
+                    if !short || take.transcript.isEmpty {  // Cut into takes, with their words if the Mac can listen.
+                        moved = try await mac.upload(
+                            voice: target.id, wav: wav, language: take.language, name: take.source ?? "").added > 0
+                    }
+                    if !moved, short {
                         _ = try await mac.addTake(
                             voice: target.id, wav: wav, transcript: take.transcript, language: take.language)
-                    } else {
-                        let result = try await mac.upload(
-                            voice: target.id, wav: wav, language: take.language, name: take.source ?? "")
-                        guard result.added > 0 else { continue }  // Kept here: the Mac used none of it.
+                        moved = true
                     }
+                    guard moved else { continue }  // Kept here: the Mac used none of it.
                     _ = try here.deleteTake(voice: voice.id, take: take.id)
                     takesHere -= 1
                 }
