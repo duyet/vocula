@@ -67,6 +67,22 @@ final class PairingTests: XCTestCase {
         XCTAssertFalse(move.exists, "The app still offers to move them")
         capture("6-moved")
 
+        // The models are the Mac's: to look at here, and to get there.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.buttons["Models"].tap()
+        } else {
+            showSpeak()
+            app.buttons["Settings"].tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice models'")).firstMatch.tap()
+        }
+        let listed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'VoxCPM2'")).firstMatch
+        XCTAssert(listed.waitForExistence(timeout: 30), "The Mac's models are not listed")
+        capture("9-models")
+        listed.tap()
+        XCTAssert(app.staticTexts["Good for"].waitForExistence(timeout: 10), "The model has no page")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Get'")).firstMatch.exists, "A phone can start a download")
+        capture("10-model")
+
         // The pairing is kept in the Keychain.
         app.terminate()
         app.launch()

@@ -17,8 +17,8 @@ extension Build {
 }
 
 extension Catalogue {
-    /// Three models in the words of the registry, of which the first ones are `here`.
-    static func usual(here: Int) -> Catalogue {
+    /// Three models in the words of the registry, of which the first ones are `here`, and perhaps the last is coming.
+    static func usual(here: Int, coming: Bool = false) -> Catalogue {
         func finding(_ metric: String, value: Double? = nil, from: Double? = nil, to: Double? = nil) -> Build.Finding {
             .init(
                 metric: metric, method: "likeness-1", language: "en", value: value, from: from, to: to, speakers: 4, clips: 8,
@@ -72,7 +72,9 @@ extension Catalogue {
                     notGoodFor: ["Any other language", "Styles: Vocula cannot pass it one yet"],
                     languages: ["en"], licence: .init(id: "MIT", commercial: "yes"),
                     popularity: .init(downloads: 4_673_918, seen: "2027-01-02"),
-                    builds: [Build("chatterbox", "Full", "Chatterbox", gb: 3.2, installed: here > 2)]),
+                    builds: [Build(
+                        "chatterbox", "Full", "Chatterbox", gb: 3.2, done: coming ? 1.2 : 0, state: coming ? "downloading" : "missing",
+                        installed: here > 2)]),
             ],
             downloads: here == 0 ? [] : [
                 row("voxcpm2-8bit", "model", "VoxCPM2 8-bit", 3.2), row("qwen3-tts", "model", "Qwen3-TTS 0.6B", 2.5),

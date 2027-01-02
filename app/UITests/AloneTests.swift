@@ -139,6 +139,23 @@ final class AloneTests: XCTestCase {
         XCTAssert(words.waitForExistence(timeout: 10))
     }
 
+    /// Nothing here copies a voice, so the page says what does, and leads there.
+    func testModelsSayWhatTheDeviceCanDoAlone() {
+        start()
+        XCTAssert(words.waitForExistence(timeout: 60))
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.buttons["Models"].tap()
+        } else {
+            app.buttons["Settings"].tap()
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice models'")).firstMatch.tap()
+        }
+        XCTAssert(app.buttons["Use a Mac"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Compare in my voice"].exists, "There is nothing to compare")
+        capture("alone-11-models")
+        app.buttons["Use a Mac"].tap()
+        XCTAssert(app.buttons["Paste the link"].waitForExistence(timeout: 10), "It does not lead to the Mac")
+    }
+
     func testLifetimeUnlocksClipsForGood() {
         start()
         useUpFreeClips()

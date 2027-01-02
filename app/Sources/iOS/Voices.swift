@@ -85,7 +85,8 @@ struct VoiceRows: View {
     var body: some View {
         if model.standalone {
             Section {
-                row(.builtIn, "On this \(device)", chosen: model.tab == .speak) {
+                row(.builtIn, "On this \(device)", chosen: !model.browsing && model.tab == .speak) {
+                    model.browsing = false
                     model.creating = false
                     model.tab = .speak
                 }
@@ -93,7 +94,7 @@ struct VoiceRows: View {
         }
         Section {
             ForEach(model.voices) { voice in
-                row(voice, voice.detail(model), chosen: !model.creating && voice.id == model.selection && (!model.standalone || model.tab == .teach)) {
+                row(voice, voice.detail(model), chosen: !model.browsing && !model.creating && voice.id == model.selection && (!model.standalone || model.tab == .teach)) {
                     model.open(voice)
                 }
                 .swipeActions {
@@ -103,7 +104,7 @@ struct VoiceRows: View {
                     Button("Delete voice…", systemImage: "trash", role: .destructive) { model.deleting = voice.id }
                 }
             }
-            if model.creating { row(.new(model.newName), "New", chosen: true) {} }
+            if model.creating { row(.new(model.newName), "New", chosen: !model.browsing) { model.browsing = false } }
             Button(action: model.beginNewVoice) {
                 Label {
                     Text("New voice")

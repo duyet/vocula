@@ -41,11 +41,18 @@ capture() { # every screen on the current device
   drawn="$(limit 60 xcrun simctl get_app_container "$device" $bundle data)/tmp/drawn" || return 1
   limit 60 xcrun simctl ui "$device" appearance light || return 1
   # The recordings that "teach" makes stay, so it comes after the screens without any.
-  for screen in welcome speak playing clip new settings mac teach recordings read voices; do
+  for screen in welcome speak playing clip new settings mac teach recordings read voices \
+    models models-coming models-away models-alone model downloads compare compare-blind compare-names; do
     shot $screen -show $screen || return 1
   done
+  # As large as text gets.
+  limit 60 xcrun simctl ui "$device" content_size accessibility-extra-extra-extra-large || return 1
+  for screen in models model compare compare-blind; do
+    shot $screen-large -show $screen || return 1
+  done
+  limit 60 xcrun simctl ui "$device" content_size large || return 1
   limit 60 xcrun simctl ui "$device" appearance dark || return 1
-  for screen in welcome speak clip teach recordings settings; do
+  for screen in welcome speak clip teach recordings settings models model compare-names; do
     shot $screen-dark -show $screen || return 1
   done
 }

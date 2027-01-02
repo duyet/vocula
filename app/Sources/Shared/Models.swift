@@ -81,6 +81,9 @@ struct Build: Decodable, Identifiable {
     var measured: [Finding] = []
     var runtime = "mlx"
 
+    /// How much of it is here, from 0 to 1.
+    var part: Double { done / max(bytes, 1) }
+
     var busy: Bool { ["waiting", "checking", "downloading"].contains(state) }
 
     /// How much a clone sounds like the person, by the newest method. Numbers of two languages never compare.
@@ -106,6 +109,7 @@ struct Stored: Decodable, Identifiable {
     var used: Double?
 
     var id: String { "\(model) \(kind)" }
+    var title: String { kind == "unfinished" ? "Unfinished download" : kind == "old" ? "Older version" : name }
 }
 
 func gigabytes(_ bytes: Double) -> String { String(format: "%.1f GB", bytes / 1e9) }
@@ -181,6 +185,17 @@ extension Catalogue {
             }
         }
         return (models, out)
+    }
+
+    /// What an iPhone or iPad shows. Vocula sells clips there, which the licence of some models does not allow.
+    /// One that speaks for a voice already was chosen on the Mac, and stays.
+    func forSale(_ voices: [Voice]) -> Catalogue {
+        Catalogue(
+            free: free, methods: methods,
+            models: models.filter { listing in
+                listing.commercial || listing.builds.contains { !self.voices(of: $0.id, among: voices).isEmpty }
+            },
+            downloads: downloads)
     }
 
     // MARK: Clean-up
@@ -290,10 +305,10 @@ struct Standing: Equatable {
     var inUse = false
 
     /// `left` is the time the download still takes. `arrived`: it came while the person was looking.
-    /// `sized` is off where the button says the size.
+    /// `sized` is off where the button says the size. `afar` is an iPhone or iPad: it only looks, and the Mac does the rest.
     init(
         _ build: Build, of listing: Listing, in catalogue: Catalogue, voices: [Voice], online: Bool = true,
-        left: String = "", arrived: Bool = false, sized: Bool = true, name: (String) -> String = { $0 }
+        left: String = "", arrived: Bool = false, sized: Bool = true, afar: Bool = false, name: (String) -> String = { $0 }
     ) {
         func say(_ text: String, _ act: Act? = nil, symbol: String? = nil, inUse: Bool = false) -> Standing {
             Standing(text: text, act: act, symbol: symbol, inUse: inUse)
@@ -306,12 +321,12 @@ struct Standing: Equatable {
             case "waiting": return say("Waits for the other download", .stop)
             case "checking": return say("Checking the files", symbol: "waveform")
             case "downloading": return say(part + (left.isEmpty ? "" : ", " + left), .stop)
-            case "failed" where build.lack?.what != "space": return say(build.error ?? "The download failed.", .retry)
+            case "failed" where !afar && build.lack?.what != "space": return say(build.error ?? "The download failed.", .retry)
             default: break
             }
             if build.installed {
                 if let gone = listing.withdrawn { return say("No longer offered. \(gone.reason) Your copy still works.", .remove) }
-                if !build.newest {
+                if !build.newest, !afar {
                     if let lack = build.lack { return say("A newer version. \(lack.text) Yours works meanwhile.", .clean) }
                     if online { return say("A newer version, \(gigabytes(build.left)). Yours works until you change.", .update) }
                 }
@@ -319,10 +334,12 @@ struct Standing: Equatable {
                 return speaksFor.isEmpty ? say(size, .open) : say("\(size). Speaks for \(speaksFor)", inUse: true)
             }
             if let lack = build.lack, lack.what != "space" { return say(lack.text, lack.what == "vocula" ? .upgrade : nil) }
-            if !online { return say("You are offline. Models on this Mac still work.", symbol: "wifi.slash") }
-            if let lack = build.lack { return say(lack.text, .clean) }
-            if build.state == "stopped" { return say("Stopped at \(part). It goes on from there.", .get) }
-            var facts = sized ? [size] : []
+            if !afar {
+                if !online { return say("You are offline. Models on this Mac still work.", symbol: "wifi.slash") }
+                if let lack = build.lack { return say(lack.text, .clean) }
+                if build.state == "stopped" { return say("Stopped at \(part). It goes on from there.", .get) }
+            }
+            var facts = afar ? [sized ? "\(size), not on your Mac" : "Not on your Mac"] : sized ? [size] : []
             if !listing.commercial { facts.append("For your own use only") }
             for voice in voices {
                 guard let spoken = voice.language, !listing.languages.contains(spoken) else { continue }
@@ -331,6 +348,7 @@ struct Standing: Equatable {
             }
             return say(facts.joined(separator: ". "), .get)
         }()
+        if afar { act = build.busy || inUse ? nil : .open }
     }
 
     private init(text: String, act: Act?, symbol: String?, inUse: Bool) {

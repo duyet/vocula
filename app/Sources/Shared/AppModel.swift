@@ -72,7 +72,9 @@ struct UploadNote { let voice: String; let text: String; let takes: [String] }
 enum Use { case take, dictation }
 
 #if os(iOS)
-enum MenuPage { case unlock, advanced, mac }
+/// The pages about voice models.
+enum ModelsPage: Hashable { case list, one(String), compare, downloads }
+enum MenuPage: Hashable { case unlock, advanced, mac, models(ModelsPage) }
 #endif
 
 @MainActor @Observable
@@ -83,7 +85,7 @@ final class AppModel {
         didSet {
             guard selection != oldValue else { return }
             replacing = nil
-            endComparison()
+            leaveComparison()
             modelChanged()
         }
     }
@@ -176,6 +178,31 @@ final class AppModel {
         didSet { UserDefaults.standard.set(picks, forKey: "picks") }
     }
 
+    /// The Models page is open, beside the voices. On an iPhone it is in Settings.
+    var browsing = false {
+        didSet {
+            guard !browsing else { return }
+            endComparison()
+            #if os(macOS)
+            listing = nil
+            arrived = []
+            freed = nil
+            #else
+            modelsPath = []
+            #endif
+        }
+    }
+    /// The size picked on the page of a model.
+    var size: String?
+    /// How the list is sorted and filtered.
+    var shelf = Shelf()
+    /// The last test sentence on a model's page.
+    private(set) var tried: (build: String, clip: UUID)?
+    /// The likeness marks that slid to their place already.
+    var placed: Set<String> = []
+    /// When the download under way was first seen, and how much was there by then.
+    private var pace: (build: String, since: Date, from: Double)?
+
     /// The first page, until the person has begun.
     private(set) var welcoming = !UserDefaults.standard.bool(forKey: "welcomed")
 
@@ -187,21 +214,8 @@ final class AppModel {
     var sharing: Sharing?
     /// Set while the sandboxed app waits for the engine or its data folder.
     var setup: Setup?
-    /// The Models page is open.
-    var browsing = false {
-        didSet {
-            guard !browsing else { return }
-            endComparison()
-            listing = nil
-            arrived = []
-            freed = nil
-        }
-    }
-    /// The model whose page is open, and the size picked there.
+    /// The model whose page is open.
     var listing: String? { didSet { size = nil } }
-    var size: String?
-    /// How the list is sorted and filtered.
-    var shelf = Shelf()
     private(set) var online = true
     /// The downloads that ended while the page was open.
     private(set) var arrived: Set<String> = []
@@ -213,14 +227,8 @@ final class AppModel {
     private(set) var removing = false
     /// What the last removal gave back, in bytes.
     private(set) var freed: Double?
-    /// The last test sentence on a model's page.
-    private(set) var tried: (build: String, clip: UUID)?
-    /// The likeness marks that slid to their place already.
-    var placed: Set<String> = []
     /// The build a clip waits for, and whether that clip started its download.
     private var awaited: (build: String, ours: Bool)?
-    /// When the download under way was first seen, and how much was there by then.
-    private var pace: (build: String, since: Date, from: Double)?
     #else
     private static var savedUse: Bool { UserDefaults.standard.object(forKey: "usesMac") as? Bool ?? true }
     private var engine = Engine.current(savedUse ? Pairing.saved : nil)
@@ -244,6 +252,8 @@ final class AppModel {
     /// The day's free clips are used up.
     var showingUnlock = false
     var menuPath: [MenuPage] = []
+    /// An iPad: the pages on top of its list of models.
+    var modelsPath: [ModelsPage] = []
     /// An iPad: the voices are beside the screen.
     var wide = false
     /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
@@ -442,9 +452,7 @@ final class AppModel {
         consent = false
         error = nil
         creating = true
-        #if os(macOS)
         browsing = false
-        #endif
         let names = Set(voices.map { $0.name.lowercased() })
         newName = (["My voice"] + (2...99).map { "My voice \($0)" }).first { !names.contains($0.lowercased()) } ?? ""
         note = nil
@@ -1010,7 +1018,7 @@ final class AppModel {
         guard !generating, !recording, !finishingDictation, let speaker, speaker.ready else { return nil }
         #if os(iOS)
         guard unlock.allowsClip() else {
-            showingUnlock = true
+            offerUnlock()
             return nil
         }
         #endif
@@ -1191,12 +1199,18 @@ final class AppModel {
             id: "mai", name: "Mai", takes: [], cleanSeconds: 9, ready: true, reference: [:], model: "voxcpm2-8bit"))
     }
 
+    #if os(iOS)
+    /// The Mac whose models are on the page went to sleep.
+    func rehearseAway() {
+        use(Engine.current(nil))
+        away = true
+    }
+    #endif
+
     func rehearseComparison(_ screen: String) {
         rehearseRecordings()
         rehearse(.usual(here: screen == "compare-few" ? 1 : 3))
-        #if os(macOS)
-        browsing = true
-        #endif
+        openModels()
         beginComparison()
         guard let catalogue, !["compare", "compare-few"].contains(screen) else { return }
         comparison?.round = .rehearsed(screen, catalogue)
@@ -1235,7 +1249,7 @@ final class AppModel {
     // MARK: Compare
 
     /// There is a model to compare others with, and a voice for them.
-    var offersComparison: Bool { voice?.ready == true && catalogue?.speakers.isEmpty == false }
+    var offersComparison: Bool { !standalone && voice?.ready == true && catalogue?.speakers.isEmpty == false }
 
     var contest: (models: [Build], out: [(build: Build, why: String)]) {
         guard let voice, let catalogue else { return ([], []) }
@@ -1260,6 +1274,19 @@ final class AppModel {
         let spoken = comparison?.spoken
         comparison = Comparison(text: "", spoken: spoken)
         changeSentence()
+        #if os(iOS)
+        if !comparing { push(.compare) }
+        #endif
+    }
+
+    /// Back to the list of models.
+    func leaveComparison() {
+        #if os(macOS)
+        endComparison()
+        #else  // Its page ends it, once it is out of sight.
+        menuPath.removeAll { $0 == .models(.compare) }
+        modelsPath.removeAll { $0 == .compare }
+        #endif
     }
 
     func endComparison() {
@@ -1291,7 +1318,7 @@ final class AppModel {
         guard canCompare, let voice else { return }
         #if os(iOS)
         guard unlock.allowsClip() else {
-            showingUnlock = true
+            offerUnlock()
             return
         }
         #endif
@@ -1383,10 +1410,9 @@ final class AppModel {
     func addAudio() {
         creating = false
         tab = .teach
+        browsing = false
         #if os(iOS)
         showingMenu = false
-        #else
-        browsing = false
         #endif
     }
 
@@ -1466,6 +1492,98 @@ final class AppModel {
         }
     }
 
+    // MARK: Models
+
+    /// The list of models, or the page of one: in the window of a Mac or iPad, and in Settings on an iPhone.
+    func openModels(_ id: String? = nil) {
+        stopRecording()
+        note = nil
+        #if os(macOS)
+        browsing = true
+        listing = id
+        #else
+        size = nil
+        if wide {
+            modelsPath = []
+            browsing = true
+        } else {
+            menuPath = [.models(.list)]
+            showingMenu = true
+        }
+        if let id { push(.one(id)) }
+        #endif
+    }
+
+    func open(_ listing: Listing) {
+        note = nil
+        #if os(macOS)
+        self.listing = listing.id
+        #else
+        size = nil
+        push(.one(listing.id))
+        #endif
+    }
+
+    private func take(_ new: Catalogue) {
+        #if DEBUG
+        if staged { return }
+        #endif
+        #if os(macOS)
+        for old in catalogue?.builds ?? [] where old.busy && new.build(old.id)?.newest == true { arrived.insert(old.id) }
+        #else
+        let new = new.forSale(voices)
+        #endif
+        let coming = new.builds.first { $0.state == "downloading" }
+        if coming?.id != pace?.build { pace = coming.map { ($0.id, Date(), $0.done) } }
+        catalogue = new
+    }
+
+    /// As the page opens. Only the Mac looks for a newer list, and a phone sees what the Mac has.
+    func refreshModels() async {
+        #if os(macOS)
+        await run {
+            try await engine.start()
+            take(try await engine.catalogue(fresh: true))
+        }
+        #else
+        if !standalone { await run(reloadModels) }
+        #endif
+    }
+
+    /// Follows the downloads while the page is open. One can be started or end elsewhere.
+    func watchModels() async {
+        while !Task.isCancelled, !standalone, catalogue?.busy == true {
+            try? await Task.sleep(for: .seconds(1))
+            if let now = try? await engine.catalogue() { take(now) }
+        }
+    }
+
+    /// "about 4 minutes left", for the download under way.
+    func left(of build: Build) -> String {
+        guard let pace, pace.build == build.id else { return "" }
+        return timeLeft(from: pace.from, to: build.done, of: build.bytes, in: Date().timeIntervalSince(pace.since))
+    }
+
+    /// A voice may speak with another model now: after a removal, or because of somebody at the Mac.
+    private func reloadModels() async throws {
+        #if DEBUG
+        if staged { return }
+        #endif
+        voices = try await engine.voices()
+        learn(try await engine.models())
+        take(try await engine.catalogue())
+        speechModel = try await engine.speechModel()
+    }
+
+    /// Says a test sentence with a model, for the voice on the page, without choosing it.
+    func hear(_ build: Build, of listing: Listing) {
+        let wishes = [heardIn, voice?.language ?? "en", "en"] + listing.languages.sorted()
+        guard let code = wishes.first(where: { listing.languages.contains($0) && Lines.test[$0] != nil }),
+              let clip = make(Lines.test[code] ?? "", in: code, with: build.id)
+        else { return }
+        tried = (build.id, clip)
+    }
+
     #if os(macOS)
     func open(_ voice: Voice) {
         stopRecording()  // It belongs to the voice on the page.
@@ -1474,41 +1592,6 @@ final class AppModel {
         creating = false
         browsing = false
         note = nil
-    }
-
-    // MARK: Models
-
-    func openModels(_ id: String? = nil) {
-        stopRecording()
-        browsing = true
-        listing = id
-        note = nil
-    }
-
-    private func take(_ new: Catalogue) {
-        #if DEBUG
-        if staged { return }
-        #endif
-        for old in catalogue?.builds ?? [] where old.busy && new.build(old.id)?.newest == true { arrived.insert(old.id) }
-        let coming = new.builds.first { $0.state == "downloading" }
-        if coming?.id != pace?.build { pace = coming.map { ($0.id, Date(), $0.done) } }
-        catalogue = new
-    }
-
-    /// Looks for a newer list, as the page opens.
-    func refreshModels() async {
-        await run {
-            try await engine.start()
-            take(try await engine.catalogue(fresh: true))
-        }
-    }
-
-    /// Follows the downloads while the page is open. One can be started or end elsewhere.
-    func watchModels() async {
-        while !Task.isCancelled, catalogue?.busy == true {
-            try? await Task.sleep(for: .seconds(1))
-            if let now = try? await engine.catalogue() { take(now) }
-        }
     }
 
     /// Whether there is a network to get models from.
@@ -1528,12 +1611,6 @@ final class AppModel {
     }
 
     func stopModel(_ id: String) async { await run { take(try await engine.stopModel(id)) } }
-
-    /// "about 4 minutes left", for the download under way.
-    func left(of build: Build) -> String {
-        guard let pace, pace.build == build.id else { return "" }
-        return timeLeft(from: pace.from, to: build.done, of: build.bytes, in: Date().timeIntervalSince(pace.since))
-    }
 
     func removeModel(_ id: String) async {
         await run {
@@ -1568,23 +1645,6 @@ final class AppModel {
         freed = total
         await run { try await reloadModels() }
         cleaning = leftovers.isEmpty ? nil : catalogue?.left(of: ticked) { leftovers[$0] != nil }
-    }
-
-    /// After a removal: a voice may speak with another model now.
-    private func reloadModels() async throws {
-        voices = try await engine.voices()
-        learn(try await engine.models())
-        take(try await engine.catalogue())
-        speechModel = try await engine.speechModel()
-    }
-
-    /// Says a test sentence with a model, for the voice on the page, without choosing it.
-    func hear(_ build: Build, of listing: Listing) {
-        let wishes = [heardIn, voice?.language ?? "en", "en"] + listing.languages.sorted()
-        guard let code = wishes.first(where: { listing.languages.contains($0) && Lines.test[$0] != nil }),
-              let clip = make(Lines.test[code] ?? "", in: code, with: build.id)
-        else { return }
-        tried = (build.id, clip)
     }
 
     /// The model a clip needs, if it is not here: speaking on the Mac gets it, and the clip waits.
@@ -1644,14 +1704,31 @@ final class AppModel {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
     }
     #else
+    private var comparing: Bool { menuPath.contains(.models(.compare)) || modelsPath.contains(.compare) }
+
+    /// Goes on from the list of models, where that is open.
+    func push(_ page: ModelsPage) {
+        if showingMenu { menuPath.append(.models(page)) } else { modelsPath.append(page) }
+    }
+
+    /// The Compare page is out of sight: left, or under the page that sells more clips.
+    func comparisonHidden() {
+        if !comparing { endComparison() }
+    }
+
+    /// Settings cannot have a second sheet over it, so there it is a page.
+    private func offerUnlock() {
+        if showingMenu { menuPath.append(.unlock) } else { showingUnlock = true }
+    }
+
     func showSettings() {
         menuPath = []
         showingMenu = true
     }
 
-    /// Opens Settings at the page about the Mac.
+    /// Opens Settings at the page about the Mac. From the models, one comes back to them.
     func showMac() {
-        menuPath = [.advanced, .mac]
+        menuPath = [menuPath.first == .models(.list) ? .models(.list) : .advanced, .mac]
         showingMenu = true
     }
 
@@ -1659,6 +1736,7 @@ final class AppModel {
     func open(_ voice: Voice) {
         selection = voice.id
         creating = false
+        browsing = false
         if !standalone { UserDefaults.standard.set(voice.id, forKey: "voice") }
         tab = standalone ? .teach : .speak
         showingMenu = false
@@ -1683,6 +1761,7 @@ final class AppModel {
             stopRecording()
             while finishing { try? await Task.sleep(for: .milliseconds(50)) }  // It belongs to a voice here.
             guard switchMac(mac) else { return }
+            browsing = false
             tab = .speak  // To hear a voice from the Mac, which is what pairing is for.
             newlyPaired = true
             await load()
@@ -1724,8 +1803,8 @@ final class AppModel {
         try? keepTakes(in: Standalone())  // One that fails stays, and the app offers to save it again.
         stopPlaying()
         generation?.cancel()  // Before closing: a closed connection must not be used again.
+        leaveComparison()
         comparison = nil
-        catalogue = nil
         engine.close()
         engine = next
         away = false
@@ -1812,6 +1891,7 @@ final class AppModel {
         }
         if losesClips(to: new) { deleteClips { $0.voiceID != Voice.builtIn.id } }
         use(Engine.current(new))
+        catalogue = nil  // Kept until here, as the last that is known of a Mac that is away.
         Standalone.clearClips()
         Pairing.save(new)
         Engine.clearCache()

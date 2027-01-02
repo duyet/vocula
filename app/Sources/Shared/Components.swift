@@ -105,6 +105,29 @@ struct StyleMenu: View {
     }
 }
 
+/// Buttons side by side where they fit, or one under the other.
+struct Actions<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content }
+            VStack(alignment: .leading, spacing: 8) { content }
+        }
+    }
+}
+
+extension AppModel {
+    /// On an iPhone a button is as wide as the page.
+    var buttonWidth: CGFloat? {
+        #if os(iOS)
+        return wide ? nil : .infinity
+        #else
+        return nil
+        #endif
+    }
+}
+
 extension View {
     /// What belongs together, on a surface with an outline.
     func card() -> some View {

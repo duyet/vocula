@@ -26,7 +26,8 @@ final class Delegate: NSObject, UIApplicationDelegate {
             model.unlock.forget()
             ClipStore().deleteAll()
         }
-        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, recordings, read, voices, settings or mac.
+        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, recordings, read, voices, settings, mac,
+        // models, models-coming, models-away, models-alone, model, downloads, compare, compare-blind or compare-names.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
         return true
@@ -67,6 +68,16 @@ final class Delegate: NSObject, UIApplicationDelegate {
                 model.showSettings()
             case "mac":
                 model.showMac()
+            case "models", "models-coming", "models-away", "model", "downloads":
+                model.rehearseRecordings()
+                model.rehearse(.usual(here: 2, coming: screen == "models-coming"))
+                model.openModels(screen == "model" ? "voxcpm2" : nil)
+                if screen == "downloads" { model.push(.downloads) }
+                if screen == "models-away" { model.rehearseAway() }
+            case "models-alone":
+                model.openModels()
+            case "compare", "compare-blind", "compare-names":
+                model.rehearseComparison(screen)
             default:
                 break
             }

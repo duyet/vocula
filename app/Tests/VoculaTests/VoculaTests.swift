@@ -382,12 +382,47 @@ final class LibraryTests: XCTestCase {
     }
 
     private func standing(
-        _ build: Build, _ voices: [Voice] = [], of listing: Listing? = nil, online: Bool = true, arrived: Bool = false, sized: Bool = true
+        _ build: Build, _ voices: [Voice] = [], of listing: Listing? = nil, online: Bool = true, arrived: Bool = false, sized: Bool = true,
+        afar: Bool = false
     ) -> Standing {
         let listing = listing ?? model("m", [build])
         let standard = model("s", [self.build("standard", installed: true, standard: true)])
         let all = Catalogue(free: 0, models: [standard, listing], downloads: [])
-        return Standing(build, of: listing, in: all, voices: voices, online: online, left: "soon done", arrived: arrived, sized: sized)
+        return Standing(build, of: listing, in: all, voices: voices, online: online, left: "soon done", arrived: arrived, sized: sized, afar: afar)
+    }
+
+    /// An iPhone or iPad sees what its Mac has. It never offers to get, stop, update or remove anything there.
+    func testARowOnAPhoneOnlyLooks() {
+        func says(_ build: Build, for voices: [Voice] = [], of listing: Listing? = nil, _ text: String, opens: Bool = true) {
+            let standing = standing(build, voices, of: listing, afar: true)
+            XCTAssertEqual(standing.text, text)
+            XCTAssertEqual(standing.act, opens ? .open : nil, text)
+        }
+        for state in ["missing", "stopped", "failed"] { says(build("a", state: state), "2.0 GB, not on your Mac") }
+        says(build("a", lack: "space"), "2.0 GB, not on your Mac")
+        says(build("a", lack: "memory"), "Lacks memory.")
+        says(build("a", lack: "vocula"), "Lacks vocula.")
+        says(build("a", state: "waiting"), "Waits for the other download", opens: false)
+        says(build("a", state: "downloading"), "1.2 of 2.0 GB, soon done", opens: false)
+        let me = [voice("Me", "a")]
+        says(build("a", installed: true), "2.0 GB")
+        says(build("a", installed: true), for: me, "2.0 GB. Speaks for Me", opens: false)
+        let old = build("a", installed: true, newest: false)
+        says(old, for: me, "2.0 GB. Speaks for Me", opens: false)
+        says(old, for: me, of: model("m", [old], withdrawn: "Its licence changed."),
+            "No longer offered. Its licence changed. Your copy still works.")
+    }
+
+    /// Vocula sells clips on an iPhone, which some licences do not allow.
+    func testAPhoneLeavesOutModelsThatAreNotForCommercialUse() {
+        let all = Catalogue(
+            free: 0,
+            models: [
+                model("free", [build("free", standard: true)]), model("own", [build("own")], commercial: "no"),
+                model("unknown", [build("unknown")], commercial: "maybe"),
+            ], downloads: [])
+        XCTAssertEqual(all.forSale([]).models.map(\.id), ["free"])
+        XCTAssertEqual(all.forSale([voice("Me", "own")]).models.map(\.id), ["free", "own"], "It was chosen on the Mac")
     }
 
     func testARowOffersTheOneThingToDo() {

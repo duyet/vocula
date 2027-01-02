@@ -192,23 +192,7 @@ struct CompareView: View {
         Text(text).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
     }
 
-    /// On an iPhone a button is as wide as the page.
-    private func label(_ text: String) -> some View {
-        #if os(iOS)
-        return Text(text).frame(maxWidth: model.wide ? nil : .infinity)
-        #else
-        return Text(text)
-        #endif
-    }
-
-    /// Side by side where they fit, or one under the other.
-    private func buttons(@ViewBuilder _ content: () -> some View) -> some View {
-        let all = content()
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { all }
-            VStack(spacing: 8) { all }
-        }
-    }
+    private func label(_ text: String) -> some View { Text(text).frame(maxWidth: model.buttonWidth) }
 
     // MARK: Before
 
@@ -234,7 +218,7 @@ struct CompareView: View {
                 title("Get a second model to compare")
                 aside(out.isEmpty ? "Two models say the same sentence, and you pick the one that sounds most like you." : out.joined(separator: " "))
             }
-            Button { model.endComparison() } label: { label("See the models") }.buttonStyle(Pill(prominent: true))
+            Button { model.leaveComparison() } label: { label("See the models") }.buttonStyle(Pill(prominent: true))
         }
     }
 
@@ -292,7 +276,7 @@ struct CompareView: View {
                 Label("Speaks for \(voice.name)", systemImage: "checkmark.circle.fill")
                     .fontWeight(.semibold).foregroundStyle(Theme.accentText)
             }
-            buttons {
+            Actions {
                 if let build, !speaks {
                     Button { Task { await model.choose(model: build.id) } } label: { label("Use it for \(voice.name)") }
                         .buttonStyle(Pill(prominent: true))
@@ -334,11 +318,13 @@ struct CompareView: View {
                 .accessibilityAddTraits(round.pick == pick ? .isSelected : [])
                 .disabled(!can).opacity(can ? 1 : 0.4)
         }
-        return HStack(spacing: 6) {
-            ForEach(round.rows) { row in
-                choice(row.id, "\(row.id) sounds most like me", .one(row.id), row.plays)
-            }
-            choice("The same", "They sound the same", .same, round.made.count > 1)
+        let ones = ForEach(round.rows) { row in
+            choice(row.id, "\(row.id) sounds most like me", .one(row.id), row.plays)
+        }
+        let same = choice("The same", "They sound the same", .same, round.made.count > 1)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { ones; same }
+            VStack(spacing: 6) { HStack(spacing: 6) { ones }; same }  // With the largest text.
         }
         .animation(still ? nil : Theme.move, value: round.pick)
     }
