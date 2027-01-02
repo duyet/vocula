@@ -195,6 +195,13 @@ jobs:
           done
           exit $failed
 
+      # The rest needs no Mac app and no engine, and the archives are checked from a clean start.
+      - name: Stop the Mac app and its engine
+        if: ${{ !cancelled() }}
+        run: |
+          pkill -x Vocula || true
+          lsof -t -iTCP:47821 -iTCP:47822 -sTCP:LISTEN | xargs kill 2>/dev/null || true
+
       # The app without a Mac on the smallest and largest phone and tablet; fails if the app does not stay running.
       - name: Screenshots in four sizes
         if: ${{ !cancelled() && env.DEVICES == 'true' }}
@@ -208,13 +215,6 @@ jobs:
       - name: Engine log
         if: failure() && env.DEVICES == 'true'
         run: tail -50 "$HOME/Library/Application Support/Vocula/service.log" || true
-
-      # The checks below start clean: no app running, and no engine on its port.
-      - name: Stop the Mac app and its engine
-        if: ${{ !cancelled() }}
-        run: |
-          pkill -x Vocula || true
-          lsof -t -iTCP:47821 -iTCP:47822 -sTCP:LISTEN | xargs kill 2>/dev/null || true
 
       # The sandboxed build that TestFlight would get.
       - name: Archive the Mac app
