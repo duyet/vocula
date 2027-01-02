@@ -37,7 +37,6 @@ On a Mac (M2, 16 GB):
 
 - Microphone, live words and dictation in the running app.
 - Uploading real recordings.
-- Moving recordings from an iPhone to a Mac after pairing.
 - The global hot key.
 - Choosing the data folder in the open panel of the sandboxed Mac app.
 - Any physical iPhone or iPad, including the `.local` lookup when pairing.

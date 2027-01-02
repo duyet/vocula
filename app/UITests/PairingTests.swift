@@ -30,6 +30,14 @@ final class PairingTests: XCTestCase {
         XCTAssert(app.staticTexts["Turn it on."].waitForExistence(timeout: 10))
         capture("1-mac")
 
+        // Two recordings made before there was a Mac; the app fills them in, as nobody speaks here.
+        let recorded = app.staticTexts["Please call me when the train arrives at the station."]
+        app.terminate()
+        app.launchArguments = ["-show", "teach"]
+        app.launch()
+        XCTAssert(recorded.waitForExistence(timeout: 60), "The recordings are not listed")
+        app.launchArguments = []
+
         app.open(link)
         let alert = app.alerts.firstMatch
         XCTAssert(alert.waitForExistence(timeout: 30), "The app did not ask before pairing")
@@ -47,6 +55,17 @@ final class PairingTests: XCTestCase {
         XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 10))
         capture("4-speak")
 
+        // The Mac takes the recordings over, and only then are they gone from the device.
+        let move = app.buttons["Move"].firstMatch
+        XCTAssert(move.exists, "The app does not offer to move the recordings")
+        capture("5-offer")
+        move.tap()
+        app.buttons["Teach"].firstMatch.tap()
+        XCTAssert(recorded.waitForExistence(timeout: 60), "The Mac does not have the recordings")
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My voice'")).firstMatch.exists)
+        XCTAssertFalse(move.exists, "The app still offers to move them")
+        capture("6-moved")
+
         // The pairing is kept in the Keychain.
         app.terminate()
         app.launch()
@@ -58,10 +77,10 @@ final class PairingTests: XCTestCase {
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssert(app.staticTexts[line].waitForExistence(timeout: 10))
             sleep(2)  // Let the rotation finish before the picture.
-            capture("5-teach-landscape")
+            capture("7-teach-landscape")
             app.buttons["Speak"].firstMatch.tap()
             XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 10))
-            capture("6-speak-landscape")
+            capture("8-speak-landscape")
             XCUIDevice.shared.orientation = .portrait
         }
     }
