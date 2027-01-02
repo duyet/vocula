@@ -120,6 +120,16 @@ class State:
             raise VoiceError(f"Unknown model. Choose one of: {', '.join(models)}.")
         return models[name]
 
+    def need(self, spec: Spec) -> None:
+        """Refuse a model that is not on this Mac. Nobody may be there to see it download."""
+        if not spec.folder():
+            on_its_way = self.shelf.state(spec)["state"] in ("waiting", "checking", "downloading")
+            raise VoiceError(
+                f"{spec.label} is still on its way to the Mac. Try again in a while."
+                if on_its_way
+                else f"{spec.label} is not on the Mac yet. Get it there in Vocula, under Models."
+            )
+
     def set_model(self, voice_id: str, name: str) -> dict:
         return self.library.set_model(voice_id, self.named_model(name).id)
 
@@ -234,13 +244,7 @@ class State:
                 return samples, rate, segments
 
         with self.hold(spec):
-            if not spec.folder():
-                on_its_way = self.shelf.state(spec)["state"] in ("waiting", "checking", "downloading")
-                raise VoiceError(
-                    f"{spec.label} is still on its way to the Mac. Try again in a while."
-                    if on_its_way
-                    else f"{spec.label} is not on the Mac yet. Get it there in Vocula, under Models."
-                )
+            self.need(spec)
             with self.lock:
                 self.busy += 1
             try:
@@ -544,7 +548,7 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
                 if remote and self.command != "GET" and re.match(r"/(models|catalogue)\b", url.path):
                     return self._reply(403, {"error": "Get and remove models in Vocula on the Mac."})
                 if remote and self.command == "POST" and re.fullmatch(r"/voices/[^/]+/model", url.path):
-                    return self._reply(403, {"error": "Choose the model of a voice on the Mac."})
+                    state.need(state.named_model(str(json.loads(content or b"{}").get("model", ""))))
                 if url.path == "/share":
                     if remote:
                         return self._reply(403, {"error": "Only the Mac can change iPhone access."})

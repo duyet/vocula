@@ -908,10 +908,27 @@ class SharingTest(unittest.TestCase):
             self.assertIn("is not on the Mac yet. Get it there in Vocula, under Models.", json.loads(answer)["error"])
         self.assertEqual(self.state.shelf.jobs, {})
 
-    def test_a_phone_cannot_change_which_model_speaks(self):
+    def test_a_phone_chooses_only_among_the_models_on_the_mac(self):
         voice = self.state.library.create("Me", consent=True)["id"]
-        self.assertEqual(self.request(f"/voices/{voice}/model", body={"model": "chatterbox"})[0], 403)
-        self.assertIsNone(self.state.library.get("Me")["model"])
+        install(self.state, "chatterbox")
+        status, answer = self.request(f"/voices/{voice}/model", body={"model": "chatterbox"})
+        self.assertEqual((status, json.loads(answer)["model"]), (200, "chatterbox"))
+
+        # One that is missing, that is on its way, that does not exist, and the one that only listens.
+        install(self.state, "whisper-large-v3-turbo")
+        for model, state, reason in [
+            ("qwen3-tts", "missing", "is not on the Mac yet"),
+            ("voxcpm2-4bit", "downloading", "is still on its way"),
+            ("no-such-model", "missing", "Unknown model"),
+            ("whisper-large-v3-turbo", "ready", "Unknown model"),
+            ("", "missing", "Unknown model"),
+        ]:
+            with mock.patch.object(self.state.shelf, "state", return_value={"state": state}):
+                status, answer = self.request(f"/voices/{voice}/model", body={"model": model})
+            self.assertEqual(status, 400, model)
+            self.assertIn(reason, json.loads(answer)["error"])
+        self.assertEqual(self.state.library.get("Me")["model"], "chatterbox")
+        self.assertEqual(self.state.shelf.jobs, {})
 
     def test_a_phone_cannot_stop_the_macs_own_work(self):
         self.assertEqual(self.request("/cancel", body={})[0], 403)
