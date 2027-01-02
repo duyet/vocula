@@ -8,6 +8,7 @@ extension AppModel {
     /// A ready sentence, played from the clip already made if there is one, and said otherwise.
     /// What is typed in the box stays.
     func hear(_ sentence: VoicePage.Sentence) {
+        guard comparison?.round == nil else { return }  // A comparison is heard by itself.
         if let kept = sentence.kept, let turn = turns.first(where: { $0.id == kept }) {
             play(turn)
             return
@@ -67,13 +68,14 @@ struct VoiceCard: View {
             heading("Hear \(voice.name)")
             ForEach(sentences, id: \.text) { sentence in
                 row(sentence.text, caption: caption(sentence)) { model.hear(sentence) }
-                    .disabled(model.generating && sentence.kept == nil)
+                    .disabled(model.comparison?.round != nil || model.generating && sentence.kept == nil)
             }
             ForEach(recordings) { take in
                 row(
                     take.transcript.isEmpty ? "Your recording" : take.transcript,
                     caption: String(format: "Your recording · %.0f s", take.quality.seconds)
                 ) { model.playTake(take.path) }
+                .disabled(model.comparison?.round != nil)
             }
         }
     }

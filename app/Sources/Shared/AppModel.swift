@@ -330,10 +330,10 @@ final class AppModel {
     var finishingDictation: Bool { finishing && use == .dictation }
 
     /// What a newer app or model is, and whether it is mentioned now. It waits while something is being made,
-    /// recorded, read, sent or downloaded.
+    /// recorded, read, sent, compared or downloaded.
     let updates = UpdateWatch()
     var notice: Update? {
-        var working = generating || recording || finishing || sending || pending != nil || transcribing || playing != nil || uploading != nil
+        var working = comparison?.round != nil || generating || recording || finishing || sending || pending != nil || transcribing || turns.contains { $0.playing != nil } || uploading != nil
         #if os(macOS)
         working = working || catalogue?.busy == true || speechModel?.state == "downloading"
         #else
@@ -1033,7 +1033,8 @@ final class AppModel {
 
     /// Starts a clip, unless one is under way. `other` is a model to use instead of the voice's own.
     private func make(_ request: String, in language: String, with other: String? = nil) -> UUID? {
-        guard !generating, !recording, !finishingDictation, let speaker, speaker.ready else { return nil }
+        // A comparison in its round is heard by itself: nothing else is made or played over it.
+        guard comparison?.round == nil, !generating, !recording, !finishingDictation, let speaker, speaker.ready else { return nil }
         #if os(iOS)
         guard unlock.allowsClip() else {
             offerUnlock()
