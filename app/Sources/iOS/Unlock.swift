@@ -26,7 +26,11 @@ final class Unlock {
             // Purchases made on another device, approved by a parent, renewed or refunded.
             for await update in Transaction.updates {
                 if case .verified(let transaction) = update {
-                    if transaction.revocationDate != nil { self?.purchases.refund(transaction.productID) }
+                    if transaction.revocationDate != nil {
+                        self?.change { $0.refund(transaction.productID) }
+                    } else if !transaction.isUpgraded, transaction.expirationDate.map({ $0 > Date() }) ?? true {
+                        self?.change { $0.buy(transaction.productID) }
+                    }
                     await transaction.finish()
                 }
                 await self?.refresh()
@@ -67,10 +71,15 @@ final class Unlock {
         for await entitlement in Transaction.currentEntitlements {
             if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
         }
-        let before = unlocked
-        purchases.answer(found, to: question)
-        if unlocked, !before { message = nil }  // What it said about a purchase is over.
+        change { $0.answer(found, to: question) }
         left = FreeClips().left()
+    }
+
+    /// What was said about a purchase, such as that it waits for approval, is over once something new is owned.
+    private func change(_ edit: (inout Owned) -> Void) {
+        let before = owned ?? []
+        edit(&purchases)
+        if owned?.isSubset(of: before) == false { message = nil }
     }
 
     /// What can be bought. Asked again each time the app comes to the front, until the App Store answers.
@@ -91,7 +100,7 @@ final class Unlock {
             if owned?.contains(Self.lifetime) == true || owned?.contains(product.id) == true { return }
             switch try await purchase(product, options: []) {
             case .success(.verified(let transaction)):
-                purchases.buy(transaction.productID)
+                change { $0.buy(transaction.productID) }
                 await transaction.finish()
             case .success(.unverified):
                 message = "The App Store could not confirm this purchase, so it is not unlocked. Try again later, or ask Apple for a refund at reportaproblem.apple.com."
