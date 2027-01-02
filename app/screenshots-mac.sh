@@ -22,6 +22,6 @@ shot() { # file name, screen, more launch arguments
   wait "$pid" 2>/dev/null || true
 }
 
-for screen in welcome speak options playing clip teach read new settings; do shot $screen $screen; done
-for screen in welcome clip teach settings; do shot $screen-dark $screen -dark YES; done
+for screen in welcome speak options playing clip teach recordings read new settings; do shot $screen $screen; done
+for screen in welcome clip teach recordings settings; do shot $screen-dark $screen -dark YES; done
 ls "$out"

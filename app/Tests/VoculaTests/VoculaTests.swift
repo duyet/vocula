@@ -91,11 +91,69 @@ final class LanguageTests: XCTestCase {
     }
 }
 
+final class RecordingTests: XCTestCase {
+    private func take(
+        _ id: String, _ seconds: Double = 6, noise: Double? = 36, words: String = "Words", issue: String? = nil
+    ) -> Take {
+        Take(id: id, transcript: words, language: "en", path: "/\(id).wav",
+             quality: Quality(seconds: seconds, issue: issue, levelDb: noise.map { _ in -20 }, snrDb: noise, clipped: noise.map { _ in 0 }))
+    }
+
+    /// As the engine describes it: what can be used counts, and `used` is what it picked.
+    private func voice(_ takes: [Take], used: [String]? = nil) -> Voice {
+        let usable = takes.filter { $0.quality.issue == nil }
+        return Voice(
+            id: "v", name: "V", takes: takes, cleanSeconds: usable.reduce(0) { $0 + $1.quality.seconds },
+            ready: !usable.isEmpty, reference: ["en": used ?? usable.map(\.id), "": []], minSeconds: 5, bestSeconds: 12)
+    }
+
+    func testEachRecordingGetsTheWordItsMeasuresSay() {
+        XCTAssertEqual(take("a", noise: 30).quality.check, .clean)
+        XCTAssertEqual(take("a", noise: 29.9).quality.check, .noisy)
+        XCTAssertEqual(take("a", noise: 50, issue: "Too quiet. Move closer to the microphone.").quality.check, .unused)
+    }
+
+    /// An iPhone alone measures nothing, so no number may stand there, and a list from an older version still opens.
+    func testARecordingNobodyCheckedShowsNoNumber() throws {
+        let old = try JSONDecoder().decode(Quality.self, from: Data(#"{"seconds": 3, "score": 0}"#.utf8))
+        XCTAssertEqual(old.check, .unchecked)
+        XCTAssertTrue(old.measures.isEmpty)
+    }
+
+    func testMeasuresAreRoundedAgainstTheRecording() {
+        let noisy = take("a", noise: 29.9).quality.measures[1]
+        XCTAssertEqual(noisy.value, "29 dB")  // Never "30 dB" beside "Some noise".
+        XCTAssertFalse(noisy.good.contains(noisy.at))
+        XCTAssertTrue(take("a", noise: 30).quality.measures[1].good.contains(0.6))
+    }
+
+    func testTheFirstThingThatAppliesIsNext() {
+        let short = take("short", 1, issue: "Too short. Read the whole line.")
+        func next(_ takes: [Take], used: [String]? = nil) -> NextStep { voice(takes, used: used).nextStep(in: "en") }
+        XCTAssertEqual(next([]), .record)
+        XCTAssertEqual(next([short]), .record)
+        XCTAssertEqual(next([take("a", 4.9, noise: 25, words: "")]), .more)
+        XCTAssertEqual(next([take("a", 11.9, noise: 25, words: "")]), .better)
+        XCTAssertEqual(next([take("a", noise: 25), take("b", words: "")]), .write(take: "b"))
+        XCTAssertEqual(next([take("a"), take("b", noise: 25)]), .again(take: "b"))
+        // What the model does not hear needs no work.
+        XCTAssertEqual(next([take("a", 12), take("b", noise: 25), take("c", words: "")], used: ["a"]), .hear)
+    }
+
+    /// The engine picks, in its order; the app only shows it.
+    func testTheStripIsWhatTheEnginePicked() {
+        let some = voice([take("a"), take("b"), take("c")], used: ["c", "a"])
+        XCTAssertEqual(some.heard(in: "en").map(\.id), ["c", "a"])
+        XCTAssertTrue(some.uses(some.takes[0], in: "fr"))  // For its own language.
+        XCTAssertFalse(some.uses(some.takes[1], in: "en"))
+    }
+}
+
 @MainActor
 final class ModelTests: XCTestCase {
     private func take(language: String, transcript: String) -> Take {
         Take(id: "t", transcript: transcript, language: language, path: "/tmp/t.wav",
-             quality: Quality(seconds: 3, score: 90, issue: nil))
+             quality: Quality(seconds: 3, issue: nil))
     }
 
     func testRedoKeepsItsLineAndAPickedLanguageStartsOver() {

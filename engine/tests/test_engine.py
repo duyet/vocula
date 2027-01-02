@@ -66,6 +66,18 @@ class LibraryTest(unittest.TestCase):
         path, _ = self.library.reference(self.voice, "en", Path(self.tmp.name))
         self.assertLessEqual(sf.info(path).duration, 19)
 
+    def test_the_apps_show_the_recordings_that_are_really_joined(self):
+        for seconds, text in [(4, "one"), (7, "two"), (5, "three"), (6, "four")]:
+            view = self.library.add_take(self.voice, wav(seconds=seconds), text)
+        takes = {t["id"]: t for t in view["takes"]}
+        shown = [takes[i] for i in view["reference"]["en"]]
+        path, transcript = self.library.reference(self.voice, "en", Path(self.tmp.name))
+        self.assertEqual(transcript, " ".join(t["transcript"] for t in shown))
+        pauses = 0.25 * (len(shown) - 1)
+        self.assertAlmostEqual(sf.info(path).duration, sum(t["quality"]["seconds"] for t in shown) + pauses, delta=0.05)
+        # And the measures they explain a recording with.
+        self.assertLessEqual({"seconds", "level_db", "snr_db", "clipped", "issue"}, set(shown[0]["quality"]))
+
     def test_partial_transcript_is_dropped(self):
         self.library.add_take(self.voice, wav(), "has words")
         self.library.add_take(self.voice, wav(), "")

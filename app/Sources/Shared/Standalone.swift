@@ -92,7 +92,7 @@ final class Standalone {
         return try change(id) {
             $0 + [Take(
                 id: take, transcript: transcript, language: language, path: file.path,
-                quality: Quality(seconds: seconds, score: 0, issue: nil), source: source)]
+                quality: Quality(seconds: seconds, issue: nil), source: source)]
         }
     }
 

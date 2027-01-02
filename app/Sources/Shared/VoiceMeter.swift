@@ -31,7 +31,7 @@ struct VoiceMeter: View {
     let width: CGFloat
 
     var body: some View {
-        let amount = Amount(voice)
+        let amount = Amount(voice), step = voice.nextStep(in: model.heardIn)
         let style = StrokeStyle(lineWidth: 9, lineCap: .round)
         VStack(spacing: 4) {
             ZStack(alignment: .top) {
@@ -48,12 +48,16 @@ struct VoiceMeter: View {
                     .padding(.top, width * 0.15)
             }
             .frame(width: width)
-            Text(amount.advice).font(.headline).contentTransition(.opacity)
-            Text("\(Int(amount.seconds)) s \(model.standalone ? "recorded" : "of clean speech")")
-                .font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
-                .contentTransition(.numericText())
+            Group {
+                Text(step.title(voice)).font(.headline).contentTransition(.opacity)
+                Text(step.reason ?? "\(Int(amount.seconds)) s \(model.standalone ? "recorded" : "of speech that can be used")")
+                    .font(.subheadline).monospacedDigit().foregroundStyle(Theme.muted)
+                    .contentTransition(.numericText())
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .animation(Theme.move, value: amount.advice)
+        .animation(Theme.move, value: step)
         .accessibilityElement(children: .combine)
     }
 }

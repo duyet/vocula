@@ -6,7 +6,10 @@ struct RecordScreen: View {
     @Bindable var model: AppModel
     let voice: Voice
 
+    @Environment(\.dynamicTypeSize) private var size
+
     private var reading: Bool { !model.creating && model.recorderOpen }
+    private var step: NextStep { voice.nextStep(in: model.heardIn) }
 
     var body: some View {
         Group {
@@ -59,10 +62,9 @@ struct RecordScreen: View {
         VStack(spacing: 14) {
             VoiceMeter(model: model, voice: voice, width: 190)
             VStack(spacing: 2) {
-                Button { model.startRecording() } label: {
-                    Label("Record audio", systemImage: "mic.fill").frame(maxWidth: .infinity)
-                }
-                .buttonStyle(Pill(prominent: true))
+                NextButton(model: model, voice: voice)
+                // The blue button says something else, so recording is offered under it.
+                if !step.records, !model.standalone { Button("Record audio") { model.startRecording() }.linkStyle() }
                 Button("Or upload a recording") { model.pickingFiles = true }.linkStyle()
             }
             .disabled(model.uploading != nil)
@@ -85,6 +87,10 @@ struct RecordScreen: View {
             Section { news }
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4))
+            if !voice.heard(in: model.heardIn).isEmpty {
+                Section { HeardStrip(model: model, voice: voice).padding(.vertical, 4) }
+                    .listRowBackground(Theme.surface)
+            }
             if !voice.takes.isEmpty {
                 Section {
                     ForEach(voice.takes.reversed()) { take in
@@ -95,6 +101,10 @@ struct RecordScreen: View {
                 }
                 .listRowBackground(Theme.surface)
                 .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 2))
+                if !model.standalone {
+                    Section { ListenYourself() }
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                }
             }
             if !model.wide {
                 Section { about }
@@ -104,6 +114,7 @@ struct RecordScreen: View {
         .listSectionSpacing(.compact)
         .contentMargins(.top, 0, for: .scrollContent)
         .scrollContentBackground(.hidden)
+        .animation(Theme.move, value: model.inspecting)
     }
 
     /// What came of the last upload or recording.
@@ -120,7 +131,7 @@ struct RecordScreen: View {
         } else if let note = model.note {
             Text(note).font(.callout).foregroundStyle(Theme.muted)
         }
-        if !model.standalone, voice.ready {
+        if !model.standalone, voice.ready, step != .hear {
             Button("Hear a test sentence", systemImage: "play.fill") { model.hearTest() }
                 .linkStyle().font(.callout).disabled(model.generating)
                 .frame(maxWidth: .infinity)
@@ -128,15 +139,26 @@ struct RecordScreen: View {
     }
 
     private func row(_ take: Take) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            line(take)
+            if model.inspecting == take.id {
+                Measures(quality: take.quality).padding(.leading, 44).padding([.trailing, .bottom], 14).transition(.opacity)
+            }
+        }
+    }
+
+    private func line(_ take: Take) -> some View {
         HStack(spacing: 4) {
             IconButton(symbol: "play.fill", label: "Play recording") { model.playTake(take.path) }
             VStack(alignment: .leading, spacing: 2) {
                 words(of: take)
                 Text(details(of: take)).font(.footnote).foregroundStyle(Theme.muted)
                 if let issue = take.quality.issue { Text(issue).font(.footnote).foregroundStyle(Theme.record) }
+                if size.isAccessibilitySize { SoundWord(model: model, take: take) }
             }
             .padding(.vertical, 10)
             Spacer(minLength: 0)
+            if !size.isAccessibilitySize { SoundWord(model: model, take: take).font(.footnote).fixedSize() }
             Menu {
                 Button("Correct the words", systemImage: "pencil") { model.editing = (take.id, take.transcript) }
                 Button("Record again", systemImage: "arrow.counterclockwise") { model.redo(take) }
@@ -152,9 +174,8 @@ struct RecordScreen: View {
     private func details(of take: Take) -> String {
         var parts = [String(format: "%.1f s", take.quality.seconds)]
         parts.insert(take.source ?? (Lines.has(take.transcript, in: take.language) ? "Read aloud" : "Your own words"), at: 0)
-        if !model.standalone {
-            parts.append("\(take.quality.score) of 100")
-            if voice.reference[take.language]?.contains(take.id) == true { parts.append("in use") }
+        if !model.standalone, take.quality.issue == nil {
+            parts.append(voice.uses(take, in: model.heardIn) ? "in use" : "spare")
         }
         return parts.joined(separator: " · ")
     }

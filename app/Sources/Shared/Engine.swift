@@ -1,6 +1,13 @@
 import Foundation
 
-struct Quality: Codable { let seconds: Double; let score: Int; let issue: String? }
+/// The measures are absent from a recording made on an iPhone alone, which nobody has checked.
+struct Quality: Codable {
+    let seconds: Double
+    let issue: String?
+    var levelDb: Double?
+    var snrDb: Double?
+    var clipped: Double?
+}
 /// `source` names the file an uploaded take was cut from.
 struct Take: Codable, Identifiable { let id: String; let transcript: String; let language: String; let path: String; let quality: Quality; var source: String? }
 struct Voice: Codable, Identifiable {

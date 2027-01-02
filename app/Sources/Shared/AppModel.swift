@@ -102,6 +102,10 @@ final class AppModel {
     var dropTargeted = false
     /// The take whose words are being corrected.
     var editing: (take: String, words: String)?
+    /// The take whose measures are open.
+    var inspecting: String?
+    /// The sound of the takes in use, for drawing.
+    private(set) var takePeaks: [String: [Float]] = [:]
     /// Seconds of the recording in progress, for the meter.
     var recorded = 0.0
 
@@ -253,6 +257,8 @@ final class AppModel {
     var language: String {
         choice == Language.auto && offersAuto || languages.contains(choice) ? choice : Language.device(among: languages)
     }
+    /// The language whose recordings are shown as what the model hears.
+    var heardIn: String { language == Language.auto ? Language.device(among: languages) : language }
     /// A language without practice lines is taught by saying anything.
     var lines: [String] { Lines.passages(language) }
     var line: String { lines.isEmpty ? "" : lines[lineIndex % lines.count] }
@@ -730,7 +736,7 @@ final class AppModel {
                 }
                 if replacing == replaced { replacing = nil }
                 let used = updated.reference[added.language]?.contains(added.id) ?? false
-                note = used ? "Added to the reference." : "Kept as a spare. Your current reference scores higher."
+                note = used ? "Added to the reference." : "Kept as a spare. The recordings in use are better."
                 if standalone { note = "Saved on this device." }
                 if let kept { note = kept }
                 #if os(iOS)
@@ -833,6 +839,7 @@ final class AppModel {
         } else if !lines.isEmpty {
             // Reading a different line must not delete this one.
             replacing = nil
+            recorderFor = selection
             note = "That recording has other words. Record a new one, then delete the old one."
             return
         }
@@ -849,6 +856,33 @@ final class AppModel {
             _ = try await engine.deleteTake(voice: id, take: take.id)
             Engine.forget(take.path)
             voices = try await engine.voices()
+        }
+    }
+
+    /// Show a take's measures, or hide them again.
+    func inspect(_ take: Take) { inspecting = inspecting == take.id ? nil : take.id }
+
+    func draw(_ takes: [Take]) async {
+        for take in takes where takePeaks[take.id] == nil {
+            guard let file = try? await engine.file(take.path) else { continue }
+            let peaks: [Float] = await Task.detached {
+                guard let clip = try? Player.load(file) else { return [] }
+                return Player.peaks(clip, count: 80)
+            }.value
+            takePeaks[take.id] = peaks
+        }
+    }
+
+    func follow(_ step: NextStep) {
+        switch step {
+        case .write(let take):
+            editing = (take, "")
+        case .again(let id):
+            if let take = voice?.takes.first(where: { $0.id == id }) { redo(take) }
+        case .hear where !standalone:
+            hearTest()
+        default:
+            startRecording()
         }
     }
 
@@ -1054,6 +1088,31 @@ final class AppModel {
         let stage = Standalone(folder: FileManager.default.temporaryDirectory.appendingPathComponent("vocula-rehearsal"))
         try? await stage.speak(text: text, language: "en", job: id.uuidString) { try await self.apply($0, to: id) }
         update(id) { $0.finished = true }
+    }
+
+    /// A voice as a Mac describes it, with a recording of every kind, for pictures of the app.
+    func rehearseRecordings() {
+        func take(_ id: String, _ words: String, _ language: String, _ seconds: Double, _ noise: Double, _ issue: String? = nil) -> Take {
+            takePeaks[id] = (0..<80).map { Float(0.3 + 0.7 * abs(sin(Double($0) * 0.37 + seconds) * cos(Double($0) * 0.11))) }
+            return Take(
+                id: id, transcript: words, language: language, path: "/\(id).wav",
+                quality: Quality(seconds: seconds, issue: issue, levelDb: -21, snrDb: noise, clipped: 0))
+        }
+        engine = Engine()
+        voices = [Voice(
+            id: "stage", name: "My voice",
+            takes: [
+                take("short", "Please call me when", "en", 1.6, 34, "Too short. Read the whole line."),
+                take("other", "Ngày mai trời có mưa không, mình nhớ mang ô nhé.", "vi", 3.3, 35),
+                take("first", "So that was the first draft, and honestly I liked it.", "en", 5.2, 36),
+                take("second", "The kettle clicked off just as the rain began.", "en", 4.1, 33),
+                take("noisy", "Turn left at the bakery, then keep the river on your right.", "en", 4.6, 27),
+            ],
+            cleanSeconds: 17.2, ready: true, reference: ["en": ["first", "second", "noisy"]], minSeconds: 5, bestSeconds: 12)]
+        selection = "stage"
+        choose(language: "en")
+        inspecting = "noisy"
+        tab = .teach
     }
     #endif
 

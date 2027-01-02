@@ -31,6 +31,24 @@ struct ClipWave: View {
     }
 }
 
+/// A recording as bars, the loudest of them as high as there is room.
+struct TakeWave: View {
+    let peaks: [Float]
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            guard let top = peaks.max(), top > 0 else { return }
+            let count = max(1, Int(size.width / 5))
+            var path = Path()
+            for bar in 0..<count {
+                add((Double(bar) + 0.5) * size.width / Double(count), 0.15 + 0.85 * Double(peaks[bar * peaks.count / count] / top), size, to: &path)
+            }
+            context.stroke(path, with: .color(color), style: barStyle)
+        }
+    }
+}
+
 /// Play or stop, the clip as bars, and its length.
 struct ClipPlayer: View {
     let model: AppModel

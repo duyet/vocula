@@ -52,9 +52,14 @@ struct AddAudioView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     HStack(spacing: 24) {
-                        VoiceMeter(model: model, voice: voice, width: 160)
-                        DropArea(model: model)
+                        VStack(spacing: 12) {
+                            VoiceMeter(model: model, voice: voice, width: 160)
+                            NextButton(model: model, voice: voice)
+                        }
+                        .frame(width: 220)
+                        if heard { strip } else { drop }
                     }
+                    if heard { drop }
                     if !voice.takes.isEmpty { recordings }
                 }
                 .frame(maxWidth: 760)
@@ -63,6 +68,21 @@ struct AddAudioView: View {
             }
             news
         }
+    }
+
+    private var heard: Bool { !voice.heard(in: model.heardIn).isEmpty }
+    private var step: NextStep { voice.nextStep(in: model.heardIn) }
+    private var drop: some View { DropArea(model: model, offersRecording: !step.records) }
+
+    private var strip: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HeardStrip(model: model, voice: voice)
+            ListenYourself()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.line))
     }
 
     /// What came of the last upload or recording.
@@ -94,10 +114,12 @@ struct AddAudioView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(voice.takes.count == 1 ? "1 recording" : "\(voice.takes.count) recordings").fontWeight(.semibold)
-                Button("Hear a test sentence") { model.hearTest() }.linkStyle().disabled(!voice.ready || model.generating)
+                if step != .hear {
+                    Button("Hear a test sentence") { model.hearTest() }.linkStyle().disabled(!voice.ready || model.generating)
+                }
                 Spacer()
                 column("Length", 54)
-                column("Quality of 100", 92)
+                column("Sound", 86)
                 column("Use", 54)
                 Color.clear.frame(width: 26, height: 1)
             }
@@ -108,6 +130,7 @@ struct AddAudioView: View {
                 ForEach(voice.takes.reversed()) { take in row(take) }
             }
             .padding(.top, 4)
+            .animation(Theme.move, value: model.inspecting)
         }
     }
 
@@ -116,6 +139,18 @@ struct AddAudioView: View {
     }
 
     private func row(_ take: Take) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            line(take)
+            if model.inspecting == take.id {
+                Measures(quality: take.quality).padding(.leading, 38).padding(.bottom, 8).transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .contextMenu { actions(take) }
+    }
+
+    private func line(_ take: Take) -> some View {
         HStack(spacing: 12) {
             IconButton(symbol: "play.fill", label: "Play recording") { model.playTake(take.path) }
             VStack(alignment: .leading, spacing: 1) {
@@ -128,19 +163,16 @@ struct AddAudioView: View {
             }
             Spacer(minLength: 0)
             Text(String(format: "%.1f s", take.quality.seconds)).monospacedDigit().frame(width: 54, alignment: .leading)
-            Text("\(take.quality.score)").monospacedDigit().frame(width: 92, alignment: .leading)
-            if voice.reference[take.language]?.contains(take.id) == true {
+            SoundWord(model: model, take: take).frame(width: 86, alignment: .leading)
+            if voice.uses(take, in: model.heardIn) {
                 Text("In use").foregroundStyle(Theme.accentText).frame(width: 54, alignment: .leading)
             } else {
-                column("Kept", 54)
+                column(take.quality.issue == nil ? "Spare" : "", 54)
             }
             Menu { actions(take) } label: { Image(systemName: "ellipsis") }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 26)
                 .accessibilityLabel("Recording options")
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .contentShape(Rectangle())
-        .contextMenu { actions(take) }
     }
 
     @ViewBuilder private func actions(_ take: Take) -> some View {
@@ -197,12 +229,15 @@ private extension View {
 /// Where audio is added: record it, drop files, or choose them.
 private struct DropArea: View {
     @Bindable var model: AppModel
+    /// The blue button says something else, so recording is offered here.
+    let offersRecording: Bool
 
     var body: some View {
         VStack(spacing: 8) {
-            Button("Record audio", systemImage: "mic.fill") { model.startRecording() }
-                .buttonStyle(Pill(prominent: true))
-            HStack(spacing: 6) {
+            HStack(spacing: 10) {
+                if offersRecording {
+                    Button("Record audio", systemImage: "mic.fill") { model.startRecording() }.buttonStyle(Pill())
+                }
                 Button("Or upload a recording") { model.pickingFiles = true }.linkStyle()
                 RecordingLanguage(model: model)
             }
@@ -211,8 +246,8 @@ private struct DropArea: View {
         }
         .disabled(model.uploading != nil)
         .multilineTextAlignment(.center)
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 132)
+        .padding(12)
+        .frame(maxWidth: .infinity)
         .background(Theme.accent.opacity(model.dropTargeted ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 20))
         .overlay(
             RoundedRectangle(cornerRadius: 20).strokeBorder(

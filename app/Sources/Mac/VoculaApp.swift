@@ -129,6 +129,7 @@ extension AppModel {
             switch screen {
             case "new": beginNewVoice()
             case "teach": addAudio()
+            case "recordings": rehearseRecordings()
             case "read":
                 addAudio()
                 recorderFor = selection

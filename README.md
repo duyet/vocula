@@ -65,7 +65,7 @@ A Mac is optional. **Settings, Advanced, Use a Mac** pairs one:
 |---|---|---|
 | Voice you hear | Built into the device | Your own, copied from your recordings |
 | Effects and export | Yes | Yes |
-| Record lines, add audio files | Kept on the device, not checked | Checked and scored, the best are used |
+| Record lines, add audio files | Kept on the device, not checked | Checked, and the best are used |
 | Words of your recordings, dictation | Languages Apple recognises on the device | All of them, with the speech model |
 | Style directions | No | Yes |
 | Network | Not used | Same network as the Mac, which must be awake |
@@ -117,7 +117,7 @@ Then ask, for example: *"Narrate these five scenes in my voice into /path/to/vid
 
 ## How "learning" works
 
-Vocula does not train model weights. Each take is scored for level, clipping, noise and length, and rejected if it has a problem. The best takes in the language of your text are joined into a reference of about 12 seconds. More takes give it better ones to choose from.
+Vocula does not train model weights. Each take is checked for level, clipping, noise and length, and rejected if it has a problem. The best takes in the language of your text are joined into a reference of about 12 seconds. More takes give it better ones to choose from. **Recordings** shows which ones are used. Vocula does not notice echo, music or another person, so listen once yourself.
 
 ## Models
 
