@@ -4,6 +4,8 @@ What changed for the people who use Vocula. The newest version is first.
 
 ## 0.2.0
 
+You choose the voice model, hear the models side by side, and your own voice has a page as complete as the built-in one.
+
 **Models**
 
 - **Models** on the Mac lists the voice models, with what each is good for and what was measured. Get, update and remove them there, and hear one in your voice before you choose it.
@@ -20,17 +22,23 @@ What changed for the people who use Vocula. The newest version is first.
 - It works on iPhone and iPad with your Mac too. One comparison counts as one free clip there.
 - Vocula remembers your picks on the device where you made them. One sentence is luck, three are a choice.
 
-Your own voice has a page as complete as the built-in one.
-
 **Your own voice**
 
-- Under the box there are sentences to hear in your voice, one tap each, and your own recordings to play. A sentence that was made before plays from your clips, and is not made again.
-- "Improve this voice" says how much speech there is and how clear it is. **Read a text aloud** starts the flowing text at once, and **Add audio files** takes files from your device.
+- Under the box there are sentences to hear in your voice, one tap each, and your own recordings to play. A sentence that was made before plays from your clips, and is not made again. A clip from before you added a recording, or before you chose another model, is never played: the sentence is made again.
+- "Improve this voice" says how much speech there is. **Read a text aloud** starts the flowing text at once, and **Add audio files** takes files from your device.
 - The Mac and the iPad have these too, next to the box.
+- Without a Mac, your own voice cannot speak on an iPhone or iPad. The page says so first, with the button to use a Mac, and still lets you play and add recordings.
 
-**Without a Mac**
+**News of a newer version**
 
-- Your own voice cannot speak on an iPhone or iPad alone. The page says so first, with the button to use a Mac, and still lets you play and add recordings.
+- One quiet line tells you that a newer Vocula or a new model for your voices is out. You can say **Not now**, and it does not come back for that version.
+- It waits while something is being made, recorded, read, sent, compared or downloaded.
+- On an iPhone or iPad from the App Store, Vocula asks Apple once a day whether a newer version is out. It sends nothing of yours. PRIVACY says exactly what.
+- Settings shows the version and whether a newer one is out.
+
+**Buying**
+
+- A weekly plan that ended is noticed, and the App Store is asked again when it did not answer. Only the newest answer about purchases counts.
 
 ## 0.1.5
 

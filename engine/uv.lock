@@ -1217,7 +1217,7 @@ wheels = [
 
 [[package]]
 name = "vocula-engine"
-version = "0.1.5"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
