@@ -12,6 +12,7 @@ struct MenuView: View {
                     case .unlock: UnlockView(model: model).menuPage("Unlimited clips", model: model)
                     case .advanced: AdvancedPage(model: model)
                     case .mac: MacView(model: model)
+                    case .models(let page): ModelsScreen(model: model, page: page, inMenu: true)
                     }
                 }
         }
@@ -50,6 +51,14 @@ private struct SettingsPage: View {
                 }
                 .listRowBackground(Theme.surface)
             }
+            if !model.wide {  // An iPad has them beside its voices.
+                Section {
+                    NavigationLink(value: MenuPage.models(.list)) {
+                        row("Voice models", "cube.fill", .teal, model.standalone ? "" : model.selectedModel?.label ?? "")
+                    }
+                }
+                .listRowBackground(Theme.surface)
+            }
             Section {
                 Picker(selection: $model.shareFormat) {
                     Text("M4A, smaller").tag(AudioFormat.m4a)
@@ -75,7 +84,7 @@ private struct SettingsPage: View {
             .listRowBackground(Theme.surface)
             VStack(spacing: 8) {
                 ForkMark(size: 44).frame(width: 90, height: 60)
-                Text("Vocula \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                Text(model.updates.line)
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity)
@@ -119,14 +128,16 @@ private struct AdvancedPage: View {
 }
 
 extension View {
-    func menuPage(_ title: String, model: AppModel) -> some View {
+    func menuPage(_ title: String, model: AppModel, done: Bool = true) -> some View {
         scrollContentBackground(.hidden)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { model.showingMenu = false }
+                if done {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { model.showingMenu = false }
+                    }
                 }
             }
     }

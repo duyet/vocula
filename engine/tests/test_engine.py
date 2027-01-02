@@ -22,7 +22,7 @@ import soundfile as sf
 
 from vocula import client, downloads, mcp_server, service, share
 from vocula.audio import speech_input
-from vocula.models import Engine, split_text
+from vocula.models import Cancelled, Engine, split_text
 from vocula.refcache import EXPECTED, MAX_ENTRIES, cache_reference_encoding
 from vocula.registry import SHIPPED, read, specs
 from vocula.voices import Library, VoiceError, detect_language
@@ -405,6 +405,91 @@ class VoiceModelTest(unittest.TestCase):
             self.state.upload(self.voice, wav(), "vi", "talk.wav")
 
 
+class CompareTest(unittest.TestCase):
+    """One text in one voice by several models, in the order the app asks for."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.state = service.State()
+        install(self.state, "voxcpm2-8bit", "qwen3-tts", "chatterbox")
+        self.voice = self.state.library.create("Me", consent=True)["id"]
+        self.state.library.add_take(self.voice, wav(), "hello there")
+        self.used, self.events, self.stop = [], [], threading.Event()
+
+        def speak(spec, text, *rest):
+            self.used.append((spec.id, text))
+            return np.zeros(100, "float32"), 48000, []
+
+        self.state.engine.speak = speak
+
+    def compare(self, *models):
+        body = {"voice": self.voice, "text": "Hi.", "language": "en", "models": list(models)}
+        return self.state.compare(body, self.events.append, self.stop)
+
+    def test_each_model_says_it_in_the_order_asked(self):
+        self.compare("chatterbox", "voxcpm2-8bit", "qwen3-tts")
+        self.assertEqual(self.used, [("chatterbox", "Hi."), ("voxcpm2-8bit", "Hi."), ("qwen3-tts", "Hi.")])
+        self.assertEqual([(e["event"], e["index"]) for e in self.events], [("clip", 0), ("clip", 1), ("clip", 2)])
+        self.assertEqual(len({e["path"] for e in self.events}), 3)
+        for event in self.events:
+            self.assertIsNotNone(service.audio_file(event["path"]))
+            self.assertEqual(Path(event["path"]).parent.name, "stream")  # Deleted after a while, unlike outputs.
+        self.assertIsNone(self.state.library.get("Me")["model"])  # Listening chooses nothing.
+
+    def test_one_that_fails_leaves_the_others(self):
+        self.state.library.set_transcript(self.voice, self.state.library.get("Me")["takes"][0]["id"], "")
+        self.compare("qwen3-tts", "voxcpm2-4bit", "chatterbox")  # Without its words, and not on the Mac.
+        self.assertIn("needs takes with transcripts", self.events[0]["error"])
+        self.assertIn("is not on the Mac yet", self.events[1]["error"])
+        self.assertEqual(self.used, [("chatterbox", "Hi.")])
+        self.assertIn("path", self.events[2])
+        self.assertEqual(self.state.shelf.jobs, {})  # No download either.
+
+    def test_stopping_keeps_the_clips_that_are_done(self):
+        def emit(event):
+            self.events.append(event)
+            self.stop.set()
+
+        with self.assertRaises(Cancelled):
+            self.state.compare({"voice": self.voice, "text": "Hi.", "models": ["chatterbox", "qwen3-tts"]}, emit, self.stop)
+        self.assertEqual((len(self.events), len(self.used)), (1, 1))
+
+    def test_no_model_can_be_removed_before_its_turn(self):
+        def speak(*_):
+            try:
+                self.state.remove("qwen3-tts", ["model"])
+            except VoiceError as error:
+                refused.append(str(error))
+            return np.zeros(100, "float32"), 48000, []
+
+        refused = []
+        self.state.engine.speak = speak
+        self.compare("chatterbox", "qwen3-tts")
+        self.assertEqual(len(refused), 2)
+        self.assertIn("in use just now", refused[0])
+        self.state.remove("qwen3-tts", ["model"])  # Nothing holds it afterwards.
+
+    def test_the_time_does_not_count_loading(self):
+        def speak(*_):
+            time.sleep(0.3)
+            self.state.engine.loading = 0.25
+            return np.zeros(100, "float32"), 48000, []
+
+        self.state.engine.speak = speak
+        self.compare("chatterbox", "qwen3-tts")
+        self.assertEqual([event["took"] for event in self.events], [0.1, 0.1])
+
+    def test_only_two_to_four_known_models(self):
+        for models in (["chatterbox"], ["chatterbox"] * 5, ["chatterbox", "../other"]):
+            with self.assertRaises(VoiceError):
+                self.compare(*models)
+        self.assertEqual(self.used, [])
+
+
 class ServiceGuardTest(unittest.TestCase):
     """A web page open in a browser must not be able to use the voice."""
 
@@ -664,6 +749,16 @@ class ReferenceCacheTest(unittest.TestCase):
             engine.unload()
             self.assertIsNone(engine._references)
 
+    def test_the_last_model_gives_its_memory_back_before_the_next_loads(self):
+        known, order = specs(read(SHIPPED.read_text())), []
+        with mock.patch("vocula.models.folder", return_value=Path("folder")), mock.patch(
+            "mlx_audio.tts.utils.load", side_effect=lambda _: order.append("load") or FakeVoxModel()
+        ), mock.patch("mlx.core.clear_cache", side_effect=lambda: order.append("clear")):
+            engine = Engine()
+            for name in ("chatterbox", "qwen3-tts", "qwen3-tts"):
+                engine._load(known[name])
+        self.assertEqual(order, ["clear", "load", "clear", "load"])
+
     def test_deleting_a_take_or_a_voice_drops_the_encodings(self):
         with mock.patch.dict("os.environ", {"VOCULA_HOME": str(self.clip.parent)}):
             state = service.State()
@@ -742,6 +837,19 @@ class SharingTest(unittest.TestCase):
         status, content = self.request("/jobs/job-1234abcd")
         self.assertEqual([e["event"] for e in json.loads(content)["events"]], ["audio", "done"])
 
+    def test_a_phone_can_compare_but_not_choose_where_the_clips_go(self):
+        install(self.state, "chatterbox", "voxcpm2-8bit")
+        voice = self.state.library.create("Me", consent=True)["id"]
+        self.state.library.add_take(voice, wav(), "hello there")
+        self.state.engine.speak = lambda *_: (np.zeros(100, "float32"), 48000, [])
+        request = {"voice": voice, "text": "Hi.", "models": ["chatterbox", "voxcpm2-8bit"], "job": "job-1234abcd"}
+        status, answer = self.request("/compare", body={**request, "out_path": f"{self.home}/mine.wav"})
+        events = [json.loads(line) for line in answer.split(b"\n") if line]
+        self.assertEqual((status, [event["event"] for event in events]), (200, ["clip", "clip", "done"]))
+        self.assertFalse((self.home / "mine.wav").exists())
+        self.assertEqual(self.request(f"/audio?path={events[0]['path']}")[0], 200)
+        self.assertEqual(json.loads(self.request("/jobs/job-1234abcd")[1])["events"], events)
+
     def test_phone_stop_leaves_other_peoples_work_running(self):
         mine = self.state.job("job-1234abcd")
         self.request("/cancel", body={"job": "job-1234abcd"})
@@ -800,10 +908,27 @@ class SharingTest(unittest.TestCase):
             self.assertIn("is not on the Mac yet. Get it there in Vocula, under Models.", json.loads(answer)["error"])
         self.assertEqual(self.state.shelf.jobs, {})
 
-    def test_a_phone_cannot_change_which_model_speaks(self):
+    def test_a_phone_chooses_only_among_the_models_on_the_mac(self):
         voice = self.state.library.create("Me", consent=True)["id"]
-        self.assertEqual(self.request(f"/voices/{voice}/model", body={"model": "chatterbox"})[0], 403)
-        self.assertIsNone(self.state.library.get("Me")["model"])
+        install(self.state, "chatterbox")
+        status, answer = self.request(f"/voices/{voice}/model", body={"model": "chatterbox"})
+        self.assertEqual((status, json.loads(answer)["model"]), (200, "chatterbox"))
+
+        # One that is missing, that is on its way, that does not exist, and the one that only listens.
+        install(self.state, "whisper-large-v3-turbo")
+        for model, state, reason in [
+            ("qwen3-tts", "missing", "is not on the Mac yet"),
+            ("voxcpm2-4bit", "downloading", "is still on its way"),
+            ("no-such-model", "missing", "Unknown model"),
+            ("whisper-large-v3-turbo", "ready", "Unknown model"),
+            ("", "missing", "Unknown model"),
+        ]:
+            with mock.patch.object(self.state.shelf, "state", return_value={"state": state}):
+                status, answer = self.request(f"/voices/{voice}/model", body={"model": model})
+            self.assertEqual(status, 400, model)
+            self.assertIn(reason, json.loads(answer)["error"])
+        self.assertEqual(self.state.library.get("Me")["model"], "chatterbox")
+        self.assertEqual(self.state.shelf.jobs, {})
 
     def test_a_phone_cannot_stop_the_macs_own_work(self):
         self.assertEqual(self.request("/cancel", body={})[0], 403)

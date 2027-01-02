@@ -17,6 +17,7 @@ struct ClipStore {
         let duration: Double
         let effect: String
         let made: Date
+        var model: String?
     }
 
     private func place(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString) }
@@ -31,6 +32,7 @@ struct ClipStore {
                   let words = try? JSONDecoder().decode(Words.self, from: data)
             else { return nil }
             var turn = Turn(id: id, voiceID: words.voice, voiceName: words.name, text: words.text, made: words.made)
+            turn.model = words.model
             turn.sentences = words.sentences
             turn.marks = words.marks
             turn.peaks = words.peaks
@@ -71,7 +73,8 @@ struct ClipStore {
         }
         let words = Words(
             voice: turn.voiceID, name: turn.voiceName, text: turn.text, sentences: turn.sentences, marks: turn.marks,
-            peaks: turn.peaks, duration: turn.duration ?? 0, effect: turn.effect.rawValue, made: turn.made)
+            peaks: turn.peaks, duration: turn.duration ?? 0, effect: turn.effect.rawValue, made: turn.made,
+            model: turn.model)
         try JSONEncoder().encode(words).write(to: place.appendingPathComponent("words.json"), options: .atomic)
         return whole(turn.id)
     }

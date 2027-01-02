@@ -11,13 +11,24 @@ Vocula has no accounts, analytics, advertising or tracking. The developer receiv
 | Clips you made, and their text | Kept on the device until you delete them. With a paired Mac they are made there and copied to the device | So you can play and share them again |
 | Pairing details for your Mac | The device Keychain | To reconnect |
 | How many clips you made today | Kept on the device | To count the free ones |
+| Which model you picked when you compared some, for each voice | Kept on the device where you compared them, until you delete the voice | To count your picks |
 | Camera | Only looks for the pairing code, when you choose to scan one. No picture is kept | To pair a Mac |
 
 Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac is optional. Without one, the device's built-in voice speaks and nothing leaves the device. Recordings made before pairing stay on the device until you choose to move them, and like your clips they are left out of iCloud backups. None of your recordings, text or clips are sent to the developer or to any third-party service.
 
+## What the iPhone and iPad ask the internet for
+
+One thing, by itself, and only in the copy from the App Store: whether a newer Vocula is out.
+
+| Asked | When | What the request contains |
+|---|---|---|
+| Apple, at `itunes.apple.com/lookup?bundleId=net.duyet.vocula`, its public lookup of apps | At most once a day, when the app opens | The app's bundle id in the address, and the app's name, its build number and the system's version, which the system adds to every request |
+
+Apple answers with the newest version and the address of the app's page. If one is newer, the app shows a line with a button that opens the App Store. It keeps only that version and address on the device. The request holds no recordings, text, voices, language or identifier of you, and no cookie is sent or kept. Apple and the networks on the way see the IP address of your connection. To tell a copy from the App Store from one from TestFlight, the app asks Apple's StoreKit, which answers from the device or from Apple's own servers; no request of Vocula's own is made for that. A copy from TestFlight, or one you built yourself, makes no such request. If the answer is missing or wrong, nothing is shown. Nothing is downloaded or installed by it.
+
 ## What the Mac asks the internet for
 
-An iPhone or iPad makes none of these requests. The Mac makes two:
+The Mac makes two requests of its own:
 
 | Asked | When | What the request contains |
 |---|---|---|
@@ -26,7 +37,7 @@ An iPhone or iPad makes none of these requests. The Mac makes two:
 
 Nothing that is done on a paired iPhone or iPad, or in Claude Code, starts the download of a model. They are told to get it on the Mac.
 
-Neither request contains your recordings, text, voices, language, Vocula's version, a cookie, an account or a login token, and no usage reports are sent. Like every site you visit, GitHub, Hugging Face and the networks that deliver their files see the IP address of your connection, and Hugging Face sees which model is downloaded. Their own privacy policies apply to that. When you install Vocula from its source, its Python packages come from their usual package host too.
+The list also names the newest Vocula, which is how the Mac app learns of a newer version; that needs no request of its own. Neither request contains your recordings, text, voices, language, Vocula's version, a cookie, an account or a login token, and no usage reports are sent. Like every site you visit, GitHub, Hugging Face and the networks that deliver their files see the IP address of your connection, and Hugging Face sees which model is downloaded. Their own privacy policies apply to that. When you install Vocula from its source, its Python packages come from their usual package host too.
 
 ## Keeping and deleting
 

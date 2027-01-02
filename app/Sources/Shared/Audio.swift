@@ -282,3 +282,26 @@ final class Player {
         }
     }
 }
+
+extension AVAudioPCMBuffer {
+    /// Brings speech to the same loudness as any other, for a fair comparison: the louder of two clips
+    /// always seems the better one. Pauses do not count, and nothing gets louder than fits.
+    func even(at decibels: Float = -24) {
+        guard let data = floatChannelData, frameLength > 0 else { return }
+        let count = Int(frameLength), size = max(1, Int(format.sampleRate / 20))
+        let powers = stride(from: 0, to: count, by: size).map { start -> Float in
+            var power: Float = 0
+            vDSP_measqv(data[0] + start, 1, &power, vDSP_Length(min(size, count - start)))
+            return power
+        }
+        let quiet = powers.reduce(0, +) / Float(powers.count) / 10
+        let speech = powers.filter { $0 > quiet }
+        guard !speech.isEmpty else { return }
+        var peak: Float = 0
+        vDSP_maxmgv(data[0], 1, &peak, vDSP_Length(count))
+        var gain = min((pow(10, decibels / 10) * Float(speech.count) / speech.reduce(0, +)).squareRoot(), 1 / peak)
+        for channel in 0..<Int(format.channelCount) {
+            vDSP_vsmul(data[channel], 1, &gain, data[channel], 1, vDSP_Length(count))
+        }
+    }
+}

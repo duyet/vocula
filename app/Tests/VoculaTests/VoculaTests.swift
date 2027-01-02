@@ -149,6 +149,207 @@ final class RecordingTests: XCTestCase {
     }
 }
 
+/// One sentence by several models, heard without their names first.
+@MainActor
+final class CompareTests: XCTestCase {
+    private func build(_ id: String, gb: Double = 2, installed: Bool = true, standard: Bool = false, words: Bool = false) -> Build {
+        Build(
+            id: id, label: "8-bit", name: "Model \(id)", default: standard, bytes: gb * 1e9, state: "ready", installed: installed,
+            newest: true, left: 0, done: 0, words: words)
+    }
+
+    private func catalogue(_ models: [(build: Build, languages: [String])]) -> Catalogue {
+        Catalogue(
+            free: 0,
+            models: models.map { model in
+                Listing(
+                    id: model.build.id, name: "", maker: "", released: "", summary: "", goodFor: [], notGoodFor: [],
+                    languages: model.languages, licence: .init(id: "", commercial: "yes"), builds: [model.build])
+            },
+            downloads: [])
+    }
+
+    private func voice(_ model: String? = nil, words: String = "Hello there.") -> Voice {
+        let take = Take(id: "t", transcript: words, language: "en", path: "", quality: Quality(seconds: 5, issue: nil))
+        return Voice(id: "v", name: "V", takes: [take], cleanSeconds: 5, ready: true, reference: ["en": ["t"]], model: model)
+    }
+
+    private let names = ["one": 3.0, "two": 1.0, "three": 2.0]
+
+    /// "one" and "two" spoke, and "three" failed with its name in the reason.
+    private func round(ends: Bool = true) -> Round {
+        var round = Round("Hi.", by: names.map { build($0, gb: $1) })
+        for (index, clip) in round.clips.enumerated() {
+            round.take(clip.build.id == "three" ? .failed("Model three needs words.") : .made(.tone(0), seconds: 11), at: index)
+        }
+        if ends { round.end() }
+        return round
+    }
+
+    private func letter(of id: String, in round: Round) -> String { round.clips.first { $0.build.id == id }!.letter }
+
+    /// All that the page shows and reads out comes from these.
+    private func says(_ round: Round) -> String {
+        "\(round.title) \(round.progress) \(round.hint(["Model one": 2])) \(round.rows)"
+    }
+
+    func testNothingGivesAModelAwayBeforeTheNames() {
+        let working = round(ends: false)
+        var listening = round()
+        listening.choose(.one("A"))
+        for round in [working, listening] {
+            for clue in ["Model", "two", "three", "8-bit", "GB", "11", "needs"] {
+                XCTAssertFalse(says(round).contains(clue), "\(clue) in \(says(round))")
+            }
+            XCTAssertNil(round.winner)
+            XCTAssertEqual(round.rows.map(\.id), ["A", "B", "C"])  // A pick moves nothing yet.
+        }
+        XCTAssertTrue(says(listening).contains("\(letter(of: "three", in: listening)) could not say this"))
+        listening.choose(.one(letter(of: "one", in: listening)))
+        listening.show()
+        for clue in ["Model one", "Model two", "Model three", "3.0 GB", "11 s", "needs words"] {
+            XCTAssertTrue(says(listening).contains(clue), clue)
+        }
+    }
+
+    func testTheNamesWaitForAPickAndForTheLastClip() {
+        var round = round(ends: false)
+        round.choose(.one("A"))
+        round.show()
+        XCTAssertEqual(round.phase, .making)
+        round = self.round()
+        round.show()
+        XCTAssertEqual(round.phase, .listening)
+        round.choose(.same)
+        round.show()
+        XCTAssertEqual(round.phase, .shown)
+        round.choose(.one("A"))  // Too late: the names are known.
+        XCTAssertEqual(round.pick, .same)
+    }
+
+    func testThePickComesFirstWithItsName() {
+        var round = round()
+        let letter = letter(of: "two", in: round)
+        round.choose(.one(letter))
+        round.show()
+        XCTAssertEqual(round.title, "You picked Model two")
+        XCTAssertEqual(round.winner?.build.id, "two")
+        XCTAssertEqual(round.rows[0], .init(
+            id: letter, title: "Model two", detail: "Your pick. Was \(letter). Took 11 s", size: "1.0 GB", picked: true, plays: true))
+        XCTAssertEqual(
+            round.hint(["Model one": 1, "Model two": 2]),
+            "Your picks so far: Model two 2, Model one 1. One sentence is luck, three are a choice.")
+    }
+
+    func testAfterTheSameTheSmallestIsEnough() {
+        var round = round()
+        round.choose(.same)
+        round.show()
+        XCTAssertEqual(round.title, "They sound the same to you")
+        XCTAssertEqual(round.hint([:]), "Then the smallest is enough: Model two, 1.0 GB.")
+        XCTAssertEqual(round.rows.map(\.id), ["A", "B", "C"])
+        XCTAssertFalse(round.rows.contains(where: \.picked))
+    }
+
+    func testStoppingKeepsTheClipsThatAreDone() {
+        var round = Round("Hi.", by: names.map { build($0, gb: $1) })
+        XCTAssertEqual(round.progress, "Making A, 1 of 3")
+        round.take(.made(.tone(0), seconds: 1), at: 0)
+        round.take(.made(.tone(0), seconds: 1), at: 1)
+        XCTAssertEqual(round.progress, "Making C, 3 of 3")
+        round.end()
+        XCTAssertEqual(round.rows.map(\.id), ["A", "B"])
+        XCTAssertEqual(round.phase, .listening)
+
+        round = Round("Hi.", by: names.map { build($0, gb: $1) })
+        round.take(.made(.tone(0), seconds: 1), at: 0)
+        round.choose(.one("A"))
+        round.end()
+        XCTAssertEqual(round.title, "It takes two clips to compare")
+        XCTAssertNil(round.winner)  // One clip alone wins nothing.
+    }
+
+    func testEveryOrderComesUp() {
+        let orders = (0..<300).map { _ in Round("Hi.", by: names.map { build($0, gb: $1) }).clips.map(\.build.id) }
+        XCTAssertEqual(Set(orders).count, 6)
+    }
+
+    func testAModelThatCannotSayItIsLeftOutWithTheReason() {
+        let all = catalogue([
+            (build("both", standard: true), ["en", "vi"]), (build("words", words: true), ["en"]), (build("plain"), ["en"]),
+            (build("away", installed: false), ["en", "vi", "fr"]),
+        ])
+        XCTAssertEqual(all.compared, ["en"])  // Only one that is here speaks Vietnamese.
+        let known = all.contest(for: voice("plain"), in: "en")
+        XCTAssertEqual(known.models.map(\.id), ["plain", "both", "words"])  // The voice's own first.
+        XCTAssertTrue(known.out.isEmpty)
+        let wordless = all.contest(for: voice(words: ""), in: "en")
+        XCTAssertEqual(wordless.models.map(\.id), ["both", "plain"])
+        XCTAssertEqual(wordless.out.map { "\($0.build.id) \($0.why)" }, ["words needs the words of your recordings"])
+        XCTAssertEqual(all.contest(for: voice(), in: "vi").out.map(\.why), Array(repeating: "does not speak Tiếng Việt", count: 2))
+        let five = catalogue((1...5).map { (build("\($0)", standard: $0 == 5), ["en"]) })
+        XCTAssertEqual(five.contest(for: voice(), in: "en").models.map(\.id), ["5", "1", "2", "3"])
+        XCTAssertEqual(five.contest(for: voice(), in: "en").out.map(\.build.id), ["4"])
+    }
+
+    /// A model that gets to repeat its reference has an easy time.
+    func testTheSentenceIsNotOneOfTheRecordings() {
+        let lines = Lines.all["fr"]!
+        for _ in 0..<50 {
+            XCTAssertEqual(Lines.sentence(in: "fr", unlike: [lines.dropFirst().joined(separator: " ")]), lines[0])
+        }
+        XCTAssertNil(Lines.sentence(in: "km", unlike: []))
+    }
+
+    /// A pick counts once, with the names, and for the voice it was made for.
+    func testPicksAreCountedOnce() {
+        let model = AppModel()
+        model.rehearseComparison("compare-blind")
+        XCTAssertEqual(model.picks["stage"], ["voxcpm2-8bit": 2, "chatterbox": 1])
+        model.showNames()
+        model.showNames()
+        XCTAssertEqual(model.picks["stage"], ["voxcpm2-8bit": 3, "chatterbox": 1])
+        XCTAssertEqual(AppModel().picks["stage"], model.picks["stage"])  // Also after the app was closed.
+        XCTAssertNil(model.voice?.model)  // Only the button changes the voice.
+        model.selection = "mai"
+        XCTAssertNil(model.comparison)
+        UserDefaults.standard.removeObject(forKey: "picks")
+    }
+
+    /// The same words at another volume, and with pauses, come out equally loud.
+    func testClipsBecomeEquallyLoud() throws {
+        func speech(_ volume: Float, pause: Int) throws -> AVAudioPCMBuffer {
+            let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1))
+            let clip = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(24000 + pause)))
+            clip.frameLength = clip.frameCapacity
+            for frame in 0..<Int(clip.frameLength) { clip.floatChannelData![0][frame] = frame < 24000 ? volume * sin(Float(frame) * 0.1) : 0 }
+            return clip
+        }
+        func loudest(_ clip: AVAudioPCMBuffer) -> Float { Player.peaks(clip, count: 1)[0] }
+        let loud = try speech(0.9, pause: 0), quiet = try speech(0.02, pause: 48000)
+        loud.even()
+        quiet.even()
+        XCTAssertEqual(loudest(loud), loudest(quiet), accuracy: 0.001)
+        XCTAssertEqual(20 * log10(loudest(loud) / sqrt(2)), -24, accuracy: 0.1)
+        let click = try speech(0.0001, pause: 0)
+        click.floatChannelData![0][5] = 0.5
+        click.even()
+        XCTAssertLessThanOrEqual(loudest(click), 1)
+        let silence = try speech(0, pause: 0)
+        silence.even()
+        XCTAssertEqual(loudest(silence), 0)
+    }
+
+    /// A clip of a comparison must not end the stream that brings the next one.
+    func testOnlyTheLastEventEndsAJob() throws {
+        func event(_ name: String) throws -> SpeechEvent {
+            try JSONDecoder().decode(SpeechEvent.self, from: Data(#"{"event": "\#(name)", "index": 1, "path": "/a.wav", "took": 8.5}"#.utf8))
+        }
+        XCTAssertEqual(try event("clip").took, 8.5)
+        XCTAssertEqual(try ["audio", "clip", "done", "error"].map { try event($0).last }, [false, false, true, true])
+    }
+}
+
 /// What the Models page says, and what it offers to do.
 final class LibraryTests: XCTestCase {
     private func build(
@@ -181,12 +382,47 @@ final class LibraryTests: XCTestCase {
     }
 
     private func standing(
-        _ build: Build, _ voices: [Voice] = [], of listing: Listing? = nil, online: Bool = true, arrived: Bool = false, sized: Bool = true
+        _ build: Build, _ voices: [Voice] = [], of listing: Listing? = nil, online: Bool = true, arrived: Bool = false, sized: Bool = true,
+        afar: Bool = false
     ) -> Standing {
         let listing = listing ?? model("m", [build])
         let standard = model("s", [self.build("standard", installed: true, standard: true)])
         let all = Catalogue(free: 0, models: [standard, listing], downloads: [])
-        return Standing(build, of: listing, in: all, voices: voices, online: online, left: "soon done", arrived: arrived, sized: sized)
+        return Standing(build, of: listing, in: all, voices: voices, online: online, left: "soon done", arrived: arrived, sized: sized, afar: afar)
+    }
+
+    /// An iPhone or iPad sees what its Mac has. It never offers to get, stop, update or remove anything there.
+    func testARowOnAPhoneOnlyLooks() {
+        func says(_ build: Build, for voices: [Voice] = [], of listing: Listing? = nil, _ text: String, opens: Bool = true) {
+            let standing = standing(build, voices, of: listing, afar: true)
+            XCTAssertEqual(standing.text, text)
+            XCTAssertEqual(standing.act, opens ? .open : nil, text)
+        }
+        for state in ["missing", "stopped", "failed"] { says(build("a", state: state), "2.0 GB, not on your Mac") }
+        says(build("a", lack: "space"), "2.0 GB, not on your Mac")
+        says(build("a", lack: "memory"), "Lacks memory.")
+        says(build("a", lack: "vocula"), "Lacks vocula.")
+        says(build("a", state: "waiting"), "Waits for the other download", opens: false)
+        says(build("a", state: "downloading"), "1.2 of 2.0 GB, soon done", opens: false)
+        let me = [voice("Me", "a")]
+        says(build("a", installed: true), "2.0 GB")
+        says(build("a", installed: true), for: me, "2.0 GB. Speaks for Me", opens: false)
+        let old = build("a", installed: true, newest: false)
+        says(old, for: me, "2.0 GB. Speaks for Me", opens: false)
+        says(old, for: me, of: model("m", [old], withdrawn: "Its licence changed."),
+            "No longer offered. Its licence changed. Your copy still works.")
+    }
+
+    /// Vocula sells clips on an iPhone, which some licences do not allow.
+    func testAPhoneLeavesOutModelsThatAreNotForCommercialUse() {
+        let all = Catalogue(
+            free: 0,
+            models: [
+                model("free", [build("free", standard: true)]), model("own", [build("own")], commercial: "no"),
+                model("unknown", [build("unknown")], commercial: "maybe"),
+            ], downloads: [])
+        XCTAssertEqual(all.forSale([]).models.map(\.id), ["free"])
+        XCTAssertEqual(all.forSale([voice("Me", "own")]).models.map(\.id), ["free", "own"], "It was chosen on the Mac")
     }
 
     func testARowOffersTheOneThingToDo() {
@@ -676,5 +912,64 @@ final class MotionTests: XCTestCase {
         let each = Double(taken.components.attoseconds) / 1e18 + Double(taken.components.seconds)
         print("MOTION \(each / Double(frames) * 1e6) µs a frame, of 8333")
         XCTAssertLessThan(each / Double(frames), 0.0008)  // A tenth of a frame, even in this debug build.
+    }
+}
+
+final class VoicePageTests: XCTestCase {
+    /// The voice was last recorded at second 1000 and speaks with model "m".
+    private func made(
+        _ text: String, voice: String = "mine", plain: Bool = true, at: Double = 2000, model: String? = "m"
+    ) -> VoicePage.Made {
+        VoicePage.Made(
+            id: UUID(), voice: voice, text: text, plain: plain, made: Date(timeIntervalSince1970: at), model: model)
+    }
+
+    private func kept(
+        _ lines: [String], model: String? = "m", recorded: Double? = 1000, _ clips: [VoicePage.Made]
+    ) -> [UUID?] {
+        VoicePage.sentences(lines, voice: "mine", model: model, recorded: recorded, made: clips).map(\.kept)
+    }
+
+    /// A sentence already said is played again. It is not made again, as every clip counts toward the free ones.
+    func testASentenceAlreadyMadeIsKept() {
+        let old = made("Good morning."), new = made(" Good morning.\n")
+        XCTAssertEqual(kept(["Good morning.", "Hello."], [old, new]), [new.id, nil], "The newest clip of the sentence is kept, and a new one is made otherwise")
+    }
+
+    /// A clip by another voice, or with an effect, is not this voice as it sounds.
+    func testOnlyThisVoicesPlainClipsStandIn() {
+        XCTAssertEqual(kept(["One.", "Two."], [made("One.", voice: "other"), made("Two.", plain: false)]), [nil, nil])
+    }
+
+    /// A clip from before the voice got a new recording does not sound like it any more.
+    func testAClipFromBeforeANewRecordingIsNotKept() {
+        XCTAssertEqual(kept(["One."], [made("One.", at: 999)]), [nil], "Made before the newest recording")
+        XCTAssertEqual(kept(["One."], [made("One.", at: 1000.5)]), [nil], "Made in the second of the recording")
+        let after = made("One.", at: 1001)
+        XCTAssertEqual(kept(["One."], [after]), [after.id], "Made after it")
+        XCTAssertEqual(kept(["One."], recorded: 1500, [after]), [nil], "A newer recording makes it old")
+    }
+
+    /// A clip by another model, or by one nobody knows, is not the voice as it is chosen now.
+    func testAClipByAnotherModelIsNotKept() {
+        XCTAssertEqual(kept(["One."], [made("One.", model: "n")]), [nil])
+        XCTAssertEqual(kept(["One."], [made("One.", model: nil)]), [nil])
+        XCTAssertEqual(kept(["One."], model: "n", [made("One.")]), [nil], "The voice changed its model")
+        XCTAssertEqual(kept(["One."], model: nil, [made("One.", model: nil)]), [nil], "Unknown is never the same")
+        XCTAssertEqual(kept(["One."], recorded: nil, [made("One.")]), [nil], "A voice with no known recording date")
+        let older = made("One.", at: 3000, model: "n"), newer = made("One.", at: 2000)
+        XCTAssertEqual(kept(["One."], [newer, older]), [newer.id], "An older good clip stands in when the newest is of another model")
+    }
+
+    func testOnlyTheFirstFewSentencesAreOffered() {
+        XCTAssertEqual(kept(["a", "b", "c"], []).count, 2)
+        XCTAssertEqual(kept(["a"], []).count, 1)
+    }
+
+    func testTheNewestRecordingsComeFirstAndThoseWithAProblemLast() {
+        let all = [("a", false), ("b", true), ("c", false), ("d", false)].map { VoicePage.Recording(id: $0.0, problem: $0.1) }
+        XCTAssertEqual(VoicePage.recordings(all), ["d", "c"])
+        XCTAssertEqual(VoicePage.recordings(all, limit: 4), ["d", "c", "a", "b"])
+        XCTAssertEqual(VoicePage.recordings([]), [])
     }
 }

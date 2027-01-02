@@ -28,9 +28,9 @@
       "maker": "OpenBMB",
       "released": "2026-04-03",
       "status": "offered",
-      "summary": "Speaks Vietnamese, English and 28 more languages, and can follow a style.",
+      "summary": "Speaks 30 languages, and can follow a style.",
       "good_for": [
-        "Vietnamese and English",
+        "30 languages",
         "Styles, such as calm or whispering"
       ],
       "not_good_for": [
@@ -198,12 +198,11 @@
       "maker": "Qwen",
       "released": "2026-01-21",
       "status": "offered",
-      "summary": "Ten languages, English among them. No Vietnamese.",
+      "summary": "Ten languages.",
       "good_for": [
         "English and nine other languages"
       ],
       "not_good_for": [
-        "Vietnamese: it does not speak it",
         "Styles: it takes none while it copies a voice",
         "Recordings without words: it needs them written down",
         "Others report that it sometimes does not stop at the end"

@@ -16,6 +16,8 @@ struct SpeakScreen: View {
     #endif
     private var ready: Bool { model.speaker?.ready == true }
     private var together: Bool { roomy && model.onStage == nil }
+    /// One's own voice has its samples and a way to improve it under the box. The built-in one has neither.
+    private var own: Voice? { model.ownVoice }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,8 +49,9 @@ struct SpeakScreen: View {
                             .transition(.opacity.combined(with: .offset(y: 24)))
                     } else {
                         opening
-                        if ready, !typing { ideas }
+                        if ready, !typing, own == nil { ideas }
                     }
+                    if let own, !typing { VoiceCard(model: model, voice: own) }
                     if model.onStage != nil || !typing { ClipList(model: model) }
                 }
                 .frame(maxWidth: 600)
@@ -65,10 +68,10 @@ struct SpeakScreen: View {
 
     /// What is under the box while it is in the middle.
     @ViewBuilder private var below: some View {
-        if ready {
+        if ready || own != nil {
             ScrollView {
                 VStack(spacing: 20) {
-                    ideas
+                    if let own { VoiceCard(model: model, voice: own) } else { ideas }
                     ClipList(model: model)
                 }
                 .frame(maxWidth: 600)
@@ -169,7 +172,7 @@ struct SpeakScreen: View {
                     .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 12))
                     .transition(.opacity)
             }
-            if model.takesStyle, !model.style.isEmpty { aside("With a style, cloning skips your transcripts and may sound less like you.") }
+            if model.takesStyle, !model.style.isEmpty { aside("With a style, it may sound a little less like you.") }
             if let note = model.note, model.text.isEmpty { aside(note) }
             #if os(iOS)
             if model.unlock.limited { freeClips }

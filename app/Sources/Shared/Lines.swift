@@ -29,6 +29,15 @@ enum Lines {
         ],
     ]
 
+    static var sentences: [String] { Array(surprise.values.joined()) + all.values.joined() }
+
+    /// Something to compare models with. Never what a recording says: a model would only have to repeat it.
+    static func sentence(in language: String, unlike said: [String]) -> String? {
+        ((surprise[language] ?? []) + (all[language] ?? []))
+            .filter { line in !said.contains { $0.contains(line) } }
+            .randomElement()
+    }
+
     static let test = [
         "en": "This is how I sound now. Does it feel like me?",
         "vi": "Đây là giọng của tôi lúc này. Nghe có giống tôi không?",

@@ -373,6 +373,10 @@ class ShelfTest(ServerTest):
         self.state.worker.submit(lambda: None).result()
         self.assertFalse(self.state.engine.holding)
 
+    def test_the_apps_learn_which_models_need_the_words(self):
+        builds = [build for model in self.ask("GET", "/catalogue")["models"] for build in model["builds"]]
+        self.assertEqual([build["id"] for build in builds if build["words"]], ["qwen3-tts"])
+
     def test_the_pace_on_this_mac_comes_from_clips_long_enough_to_tell(self):
         fetch((part(),))
         voice, now = self.voice(), [0.0]
@@ -407,6 +411,10 @@ class ShelfTest(ServerTest):
         with self.assertRaisesRegex(VoiceError, "does not know that model"):
             self.ask("POST", "/models/chatterbox")
         self.assertNotIn("chatterbox", [view["id"] for view in self.ask("GET", "/models")])
+
+    def test_the_list_says_which_app_is_the_newest(self):
+        self.state.registry.data["app"] = {"mac": {"version": "0.2.1"}}
+        self.assertEqual(self.ask("GET", "/catalogue")["app"], {"mac": {"version": "0.2.1"}})
 
     def test_a_withdrawn_model_shows_only_where_it_is(self):
         known = self.state.registry

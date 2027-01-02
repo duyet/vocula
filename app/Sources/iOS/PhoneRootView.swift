@@ -25,14 +25,24 @@ struct PhoneRootView: View {
         .task { await model.load() }
         .onChange(of: width, initial: true) { model.wide = width == .regular }
         .onChange(of: phase) {
-            if phase == .active { Task { await model.unlock.refresh() } }
+            if phase == .active {
+                Task {
+                    await model.unlock.refresh()
+                    await model.unlock.load()
+                }
+            }
             if phase == .active && (model.unreachable || model.away) { Task { await model.load() } }
         }
         .onOpenURL { model.open($0.absoluteString) }
         .asks(model, inMenu: false)
-        .sheet(isPresented: $model.showingMenu, onDismiss: { model.menuPath = [] }) { MenuView(model: model).compactSheet() }
+        .sheet(isPresented: $model.showingMenu, onDismiss: closed) { MenuView(model: model).compactSheet() }
         .sheet(isPresented: $model.showingUnlock) { unlock.compactSheet() }
         .onChange(of: model.unlock.unlocked) { if model.unlock.unlocked { model.showingUnlock = false } }
+    }
+
+    private func closed() {
+        model.menuPath = []
+        model.comparisonHidden()
     }
 
     private var unlock: some View {
@@ -85,30 +95,60 @@ struct PhoneRootView: View {
             List { VoiceRows(model: model) }
                 .listStyle(.sidebar)
                 .safeAreaInset(edge: .bottom) {
-                    Button { model.showSettings() } label: {
-                        Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+                    VStack(spacing: 2) {
+                        place("Models", "cube", chosen: model.browsing) { model.openModels() }
+                        place("Settings", "gearshape", run: model.showSettings)
                     }
-                    .foregroundStyle(Theme.ink)
-                    .padding(.horizontal, 24).padding(.bottom, 8)
+                    .padding(.horizontal, 10).padding(.bottom, 8)
                 }
                 .navigationTitle("Vocula")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar(removing: .sidebarToggle)
                 .navigationSplitViewColumnWidth(248)
         } detail: {
-            NavigationStack {
-                Group {
-                    if model.tab == .teach, model.taught != nil {
-                        recordPage
-                    } else {
-                        page { SpeakScreen(model: model) }.navigationTitle(model.speaker?.name ?? "Vocula")
+            if model.browsing {
+                models
+            } else {
+                NavigationStack {
+                    Group {
+                        if model.tab == .teach, model.taught != nil {
+                            recordPage
+                        } else {
+                            page { SpeakScreen(model: model) }.navigationTitle(model.speaker?.name ?? "Vocula")
+                        }
                     }
+                    .toolbar { if choosesPage { ToolbarItem(placement: .principal) { PagePicker(model: model) } } }
                 }
-                .toolbar { if choosesPage { ToolbarItem(placement: .principal) { PagePicker(model: model) } } }
             }
         }
         .navigationSplitViewStyle(.balanced)
+    }
+
+    private func place(_ title: String, _ symbol: String, chosen: Bool = false, run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Label(title, systemImage: symbol).fontWeight(chosen ? .semibold : .regular)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 14)
+                .background(chosen ? Theme.ink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                .contentShape(Rectangle())
+        }
+        .foregroundStyle(Theme.ink)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    private var models: some View {
+        NavigationStack(path: $model.modelsPath) {
+            ModelsScreen(model: model, page: .list)
+                .toolbar {
+                    if model.offersComparison {
+                        ToolbarItem(placement: .primaryAction) {
+                            Button("Compare in my voice") { model.beginComparison() }
+                                .buttonStyle(.borderedProminent).tint(Theme.accent).foregroundStyle(Theme.onAccent)
+                        }
+                    }
+                }
+                .navigationDestination(for: ModelsPage.self) { ModelsScreen(model: model, page: $0) }
+        }
     }
 
     /// Without a Mac a voice has only its recordings, and the built-in one has none.
@@ -174,6 +214,7 @@ struct PhoneRootView: View {
                 text: model.standalone ? "Your last take was not saved." : "Your last take was not sent.",
                 action: model.standalone ? "Save again" : "Send again", run: model.sendTake)
         }
+        UpdateBanner(model: model)
     }
 }
 

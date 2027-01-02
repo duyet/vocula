@@ -3,6 +3,7 @@
 import gc
 import re
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -130,6 +131,7 @@ class Engine:
     def __init__(self):
         self.loaded: str | None = None
         self.progress: dict | None = None
+        self.loading = 0.0  # Seconds the last request waited for its model.
         self.cancel = threading.Event()
         self._model, self._folder = None, None
         self._references = None  # Encoded cloning clips of the loaded model.
@@ -156,15 +158,19 @@ class Engine:
         here = spec.folder()
         if self.loaded == spec.id and self._folder == here:  # Another one after an update.
             return self._model
+        import mlx.core as mx
         from mlx_audio.tts.utils import load
 
+        began = time.monotonic()
         self._model, self._references, self.loaded = None, None, None  # Only one speech model; speech-to-text may stay.
         gc.collect()
+        mx.clear_cache()  # MLX keeps the memory of the last model otherwise, and two do not fit.
         self.progress = {"stage": "loading", "model": spec.id}
         model = load(str(here))
         if spec.adapter.build is _voxcpm2:
             self._references = cache_reference_encoding(model)
         self._model, self._folder, self.loaded = model, here, spec.id
+        self.loading = time.monotonic() - began
         return model
 
     def transcribe(self, samples: np.ndarray, language: str | None, allowed: tuple[str, ...], spec: Spec):
@@ -192,6 +198,7 @@ class Engine:
         `cancel` stops whatever is running; `stop` is an event that stops only this request.
         """
         self.cancel.clear()
+        self.loading = 0.0
         try:
             return self._speak(spec, text, ref, transcript, style, on_chunk, stop)
         finally:
