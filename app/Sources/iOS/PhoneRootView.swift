@@ -97,9 +97,9 @@ struct PhoneRootView: View {
         Button(title, systemImage: symbol) {
             if tab == .speak { leave() } else if model.voice == nil { model.beginNewVoice() } else { model.addAudio() }
         }
-            .foregroundStyle(Theme.ink)
-            .fontWeight(model.tab == tab ? .semibold : .regular)
-            .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
+        .foregroundStyle(Theme.ink)
+        .fontWeight(model.tab == tab ? .semibold : .regular)
+        .accessibilityAddTraits(model.tab == tab ? .isSelected : [])
     }
 
     @ViewBuilder private var recordPage: some View {
