@@ -2,6 +2,21 @@
 
 What changed for the people who use Vocula. The newest version is first.
 
+## 0.2.0
+
+**Models**
+
+- **Models** on the Mac lists the voice models, with what each is good for and what was measured. Get, update and remove them there, and hear one in your voice before you choose it.
+- Each voice keeps the model you choose for it, also after a restart.
+- **Clean up** shows what every download takes, and removes what nobody needs.
+
+**Compare**
+
+- "Which sounds most like you?" Up to four of your models say the same sentence in your voice, next to a real recording of you.
+- You listen first. The models are only A, B and C, in a new random order and equally loud, until you have picked one.
+- Then you see their names, and one button makes your pick the model of your voice.
+- Vocula remembers your picks on your Mac. One sentence is luck, three are a choice.
+
 ## 0.1.5
 
 Every page on iPhone, iPad and Mac was drawn again, with less empty space and fewer steps.

@@ -32,6 +32,7 @@ All platforms (Mac, iPhone and iPad) share the bundle id `net.duyet.vocula`.
 
 - One service process holds the models. The Mac app and the MCP server both talk to it.
 - All model work runs on one worker thread. MLX streams belong to a thread, and two generations would not fit in memory.
+- `POST /compare` says one text with two to four models, one after another, as one job. Its clips are deleted after an hour. Before the person has picked, the app shows nothing that tells a model apart: the page takes its words only from `Round` in `Compare.swift`, and a test reads them all.
 - The service listens on `127.0.0.1:47821`. Every request needs the token from an owner-only file. Requests with an `Origin` header or an unexpected `Host` are refused.
 
 **iPhone access**
@@ -43,7 +44,7 @@ All platforms (Mac, iPhone and iPad) share the bundle id `net.duyet.vocula`.
 **Model downloads**
 
 - A download starts only when a person asks for it in the Mac app: **Get** or **Update** under **Models**, the button for the speech-to-text model, or a clip for a voice whose model is not here yet. The app shows that download and can stop it.
-- In the engine, only `POST /models/{id}` and `POST /stt` start one, and a phone may use neither. `POST /speak` never does: a phone or an MCP client that asks for a model the Mac lacks is told to get it there. Nobody may be at the Mac to see several gigabytes arrive.
+- In the engine, only `POST /models/{id}` and `POST /stt` start one, and a phone may use neither. `POST /speak` and `POST /compare` never do: a phone or an MCP client that asks for a model the Mac lacks is told to get it there. Nobody may be at the Mac to see several gigabytes arrive.
 - Do not add a download that no user action asked for. The one exception is the list of models: once a day, and when a person opens **Models** if the list is older than an hour.
 - Never delete a file that Vocula did not fetch, and count as free only what the disk gives back. A file can be a hard link that another program has too.
 - A newer version of a model replaces nothing by itself. The older one stays in use until the person presses **Update**.

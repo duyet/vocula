@@ -128,8 +128,10 @@ Vocula does not train model weights. Each take is checked for level, clipping, n
 | `voxcpm2-8bit` | 3.2 GB | Default, tried in English, Vietnamese and French |
 | `voxcpm2-4bit` | 2.3 GB | Untested |
 | `voxcpm2-bf16` | 5.0 GB | Untested |
-| `qwen3-tts` | 2.5 GB | Untested, no Vietnamese |
+| `qwen3-tts` | 2.5 GB | Untested, ten languages |
 | `chatterbox` | 3.2 GB | Untested, English |
+
+**Compare in my voice** lets up to four models on the Mac say one sentence, next to a real recording of you. You hear them without their names, in a random order and equally loud, pick the one that sounds most like you, and can then make it the model of your voice.
 
 Each voice keeps the model you choose for it, after a restart too. A paired iPhone and Claude Code use the same one. Claude Code can name another for one request. Neither can start a download: a model has to be got on the Mac first. If a voice's model is not available any more, the default speaks and Vocula says so.
 

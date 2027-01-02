@@ -11,6 +11,7 @@ Vocula has no accounts, analytics, advertising or tracking. The developer receiv
 | Clips you made, and their text | Kept on the device until you delete them. With a paired Mac they are made there and copied to the device | So you can play and share them again |
 | Pairing details for your Mac | The device Keychain | To reconnect |
 | How many clips you made today | Kept on the device | To count the free ones |
+| Which model you picked when you compared some, for each voice | Kept on the device where you compared them, until you delete the voice | To count your picks |
 | Camera | Only looks for the pairing code, when you choose to scan one. No picture is kept | To pair a Mac |
 
 Live word highlighting uses Apple's on-device speech recognition. Pairing a Mac is optional. Without one, the device's built-in voice speaks and nothing leaves the device. Recordings made before pairing stay on the device until you choose to move them, and like your clips they are left out of iCloud backups. None of your recordings, text or clips are sent to the developer or to any third-party service.
