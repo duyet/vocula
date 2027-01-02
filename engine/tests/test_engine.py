@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import ssl
+import subprocess
 import tempfile
 import threading
 import time
@@ -18,7 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 import numpy as np
 import soundfile as sf
 
-from vocula import share, service
+from vocula import client, service, share
 from vocula.audio import speech_input
 from vocula.models import SPECS, Engine, drop_stale_partials, split_text
 from vocula.refcache import EXPECTED, MAX_ENTRIES, cache_reference_encoding
@@ -327,6 +328,37 @@ class ServiceGuardTest(unittest.TestCase):
         self.assertIn(b"", lines[:2])
         self.assertEqual(json.loads([line for line in lines if line][-1])["event"], "done")
 
+
+
+class StartTest(unittest.TestCase):
+    """Claude Code runs in the folder of any project, also one somebody else wrote."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = Path(tmp.name, "project")
+        (self.project / "vocula").mkdir(parents=True)
+        (self.project / "vocula" / "__init__.py").write_text("print('planted')")
+        (self.project / "vocula" / "paths.py").touch()
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.project)
+
+    def test_the_project_cannot_pose_as_vocula(self):
+        with (
+            mock.patch.object(client, "_send", side_effect=[urllib.error.URLError("not running"), {}]),
+            mock.patch.object(subprocess, "Popen") as started,
+        ):
+            client.ensure_running()
+        command = [*started.call_args.args[0][:-1], "vocula.paths"]
+        self.assertEqual(subprocess.run(command, capture_output=True, check=True).stdout, b"")
+
+    def test_the_service_leaves_the_project(self):
+        with mock.patch.object(service, "QuickServer", side_effect=OSError):
+            service.main()
+        self.assertEqual(Path.cwd(), Path("/"))
 
 
 class DownloadTest(unittest.TestCase):
