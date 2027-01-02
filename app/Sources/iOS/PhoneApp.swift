@@ -35,6 +35,9 @@ final class Delegate: NSObject, UIApplicationDelegate {
             case "clip":
                 model.say("Good morning! This is Vocula. Try an effect, then share the clip.")
                 await until { $0.finished && $0.playing == nil }
+                if let clip = model.onStage { model.choose(.chipmunk, for: clip.id) }
+                await until { $0.playing != nil }
+                await until { $0.playing == nil }
             case "playing":
                 model.say("Welcome aboard! The sky is clear, the coffee is hot, and your captain has promised not to sing. Sit back, look out of the window, and enjoy the quiet while it lasts.")
                 await until { $0.sounding }

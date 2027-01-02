@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!-- One App Store picture: a headline over a real screen of the app. Rendered by frames.mjs. -->
+<html lang="en">
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@700&display=block">
+<style>
+  :root { --unit: calc(100vw / 1320); }
+  * { margin: 0; box-sizing: border-box; }
+  body { height: 100vh; overflow: hidden; position: relative; background: var(--ground); color: var(--ink); }
+  /* The app's own orb, out of focus behind the device. */
+  body::before, body::after { content: ""; position: absolute; border-radius: 50%; filter: blur(calc(120 * var(--unit))); }
+  body::before { width: 95vw; aspect-ratio: 1; right: -38vw; top: 8vh; background: var(--glow); }
+  body::after { width: 80vw; aspect-ratio: 1; left: -40vw; bottom: -6vh; background: var(--glow2); }
+  h1 { position: absolute; z-index: 1; left: var(--side); top: var(--top); right: var(--side);
+    font: 700 var(--size)/1.02 Figtree; letter-spacing: -.035em; white-space: pre-line; }
+  img { position: absolute; z-index: 1; left: 50%; bottom: var(--below); height: var(--tall); transform: translateX(-50%);
+    border-radius: var(--round); box-shadow: 0 0 0 calc(12 * var(--unit)) var(--rim), 0 calc(50 * var(--unit)) calc(130 * var(--unit)) rgb(0 20 70 / .32); }
+  .iphone { --side: 7.5vw; --top: 4.4vh; --size: 12.1vw; --tall: 77.5vh; --below: 3.2vh; --round: calc(128 * var(--unit)); }
+  .ipad { --side: 6.5vw; --top: 3.6vh; --size: 7.8vw; --tall: 77vh; --below: 3.4vh; --round: calc(30 * var(--unit)); --unit: calc(100vw / 1600); }
+  .blue { --ground: #0b55d9; --ink: #fff; --glow: #5fb2ff; --glow2: #0a2f9e; --rim: #0a1a3c; }
+  .peach { --ground: #ffe4d6; --ink: #1b1420; --glow: #ffb593; --glow2: #a9ccff; --rim: #1b1420; }
+  .mint { --ground: #d8efe6; --ink: #0c211c; --glow: #7fd1b5; --glow2: #c9dcff; --rim: #0c211c; }
+  .sky { --ground: #dcebff; --ink: #0b1733; --glow: #8cc1ff; --glow2: #ffd3c0; --rim: #0b1733; }
+  .night { --ground: #0c0d12; --ink: #f4f5f9; --glow: #1d4fb8; --glow2: #6b3a35; --rim: #33363f; }
+</style>
+<body><h1></h1><img alt=""></body>
+<script>
+  const ask = new URLSearchParams(location.search);
+  document.body.className = `${ask.get("device")} ${ask.get("look")}`;
+  document.querySelector("h1").textContent = ask.get("words");
+  document.querySelector("img").src = ask.get("screen");
+</script>
+</html>
