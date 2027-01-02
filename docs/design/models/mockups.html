@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vocula 0.2.0: voice models, mockups</title>
+<style>
+/* The page around the pictures. */
+*{box-sizing:border-box;min-width:0}
+:root{color-scheme:light;--f:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Helvetica Neue",Inter,sans-serif}
+body{margin:0;font:16px/1.5 var(--f);background:#ececef;color:#0c0c0e;-webkit-font-smoothing:antialiased}
+p,h1,h2,h3,h4,figure,ul{margin:0;padding:0}ul{list-style:none}svg,canvas{display:block;flex:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;text-align:inherit;cursor:pointer}
+header,section>.say{max-width:900px;padding:0 32px}header{padding-top:48px}
+header h1{font-size:34px;letter-spacing:-.03em;line-height:1.15}header p{color:#55555c;margin-top:8px;max-width:68ch}
+nav{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:16px}nav a{color:#005bc4;text-decoration:none}nav a:hover{text-decoration:underline}
+section{padding-top:72px}section h2{font-size:24px;letter-spacing:-.02em}section .say p{color:#55555c;max-width:68ch}
+.row{display:flex;gap:28px;overflow-x:auto;padding:20px 32px 28px;align-items:flex-start}
+figure{flex:none}figcaption{font-size:13px;color:#55555c;margin-bottom:8px}
+:focus-visible{outline:3px solid var(--ac,#0064d6);outline-offset:2px}
+
+/* The app's own colours, from Theme.swift. */
+.dev{position:relative;overflow:hidden;color:var(--ink);background:var(--bg);color-scheme:light;isolation:isolate;
+ --ink:light-dark(#0c0c0e,#f5f5f7);--mu:light-dark(#63636a,#a3a3ab);--ac:light-dark(#0064d6,#2f8bff);--on:light-dark(#fff,#00122b);--at:light-dark(#005bc4,#73b2ff);--rec:light-dark(#d1281f,#ff6b6b);--done:light-dark(#1b8a4b,#3ccb7f);--aw:light-dark(#0064d61f,#2f8bff33);--a14:light-dark(#0064d624,#2f8bff33);--gr:light-dark(#d9d9df,#4a4a52)}
+.dev.dk{color-scheme:dark}
+.ios{--bg:light-dark(#f6f6f8,#111113);--sf:light-dark(#fff,#1c1c1f);--bu:light-dark(#e9e9ed,#2c2c30);--ln:light-dark(#e6e6ea,#303034);--sd:light-dark(#eeeef1,#1a1a1d);--sl:light-dark(#0c0c0e14,#f5f5f71f);
+ --body:17px;--call:16px;--sub:15px;--foot:13px;--cap:12px;--pill:52px;--pillx:24px;--sp:44px;--spx:16px;--cho:36px;--chx:13px;--tool:44px;--rad:20px;--pw:600;--box:28px;--padx:16px;line-height:1.32;font-size:17px}
+.mac{--bg:light-dark(#fff,#1c1c1f);--sf:light-dark(#fff,#2c2c30);--bu:light-dark(#e9e9ed,#3a3a3f);--ln:light-dark(#e3e3e7,#3a3a3f);--sd:light-dark(#f4f4f6,#28282c);--sl:light-dark(#dedee0,#48484b);
+ --body:13px;--call:12px;--sub:11px;--foot:11px;--cap:10px;--pill:32px;--pillx:14px;--sp:32px;--spx:14px;--cho:28px;--chx:11px;--tool:30px;--rad:14px;--pw:500;--box:20px;--padx:12px;line-height:1.35;font-size:13px}
+.iphone{width:390px;height:844px;border-radius:52px;box-shadow:0 0 0 1px #0000001a,0 0 0 9px #17171a,0 24px 48px -24px #0007;margin:9px}
+.ipad{width:1112px;height:800px;border-radius:26px;box-shadow:0 0 0 1px #0000001a,0 0 0 12px #17171a,0 24px 48px -24px #0007;margin:12px}
+.mac{width:900px;height:620px;border-radius:16px;box-shadow:0 0 0 1px #0000002e,0 24px 48px -20px #0006}
+.ic{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;width:1.2em;height:1.2em}.ic.f{fill:currentColor;stroke:none}
+.m{color:var(--mu)}.num{font-variant-numeric:tabular-nums}.b6{font-weight:600}.a{color:var(--at)}.bad{color:var(--rec)}
+.sub{font-size:var(--sub)}.foot{font-size:var(--foot)}.call{font-size:var(--call)}.cap{font-size:var(--cap)}
+.h{display:flex;align-items:center}.v{display:flex;flex-direction:column}.g{flex:1}.c{text-align:center;justify-content:center}
+.g4{gap:4px}.g6{gap:6px}.g8{gap:8px}.g12{gap:12px}.g16{gap:16px}.g20{gap:20px}
+
+/* Frames. */
+.sb{height:54px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 30px 0 40px;font-size:16px;font-weight:600}
+.sb i{position:absolute;left:50%;top:11px;width:112px;height:32px;margin-left:-56px;border-radius:16px;background:#000}
+.fill{position:absolute;inset:0;display:flex;flex-direction:column}
+.sheet{position:absolute;inset:62px 0 0;border-radius:36px 36px 0 0;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -6px 30px #0003}
+.under{position:absolute;inset:0;background:light-dark(#c9c9cc,#060607)}
+.grab{position:absolute;left:50%;top:6px;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:var(--gr)}
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:56px;flex:none;padding:8px 16px 0;gap:8px}.bar b{font-weight:600}.bar>:last-child{justify-self:end}.bar .bk{color:var(--at);display:flex;align-items:center;gap:2px;white-space:nowrap}
+.body{flex:1;overflow:auto;scrollbar-width:none;padding:8px 16px 28px}
+.side{width:248px;flex:none;background:var(--sd);padding:20px 10px 12px;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--ln)}
+.mac .side{width:196px;margin:4px 0 4px 4px;border:1px solid var(--ln);border-radius:14px;padding:44px 8px 8px}
+.lights{position:absolute;left:19px;top:19px;display:flex;gap:8px;z-index:2}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.nv{display:flex;align-items:center;gap:10px;border-radius:12px;min-height:48px;padding:0 10px}.mac .nv{min-height:36px;border-radius:10px;gap:9px;padding:0 8px}.mac .nv.lo{min-height:32px}
+.nv.on{background:var(--sl)}.nv.on b{font-weight:600}.nv b{font-weight:400}.nv small{font-size:var(--sub);color:var(--mu);margin-left:auto}
+.ptop{position:relative;height:60px;flex:none;display:flex;align-items:center;padding:0 24px;gap:8px}.mac .ptop{height:52px;padding:0 20px}.ptop>b{font-weight:600;font-size:17px}.mac .ptop>b{font-size:15px}
+.seg{position:absolute;left:50%;transform:translateX(-50%);width:220px;display:flex;padding:2px;border-radius:16px;background:var(--bu);font-size:13px;line-height:28px;text-align:center}.mac .seg{line-height:22px;border-radius:13px}.seg span{flex:1;border-radius:14px}.seg .on{background:light-dark(#fff,#636369);box-shadow:0 1px 3px #0002;font-weight:600}
+.dot{width:30px;height:30px;border-radius:50%;flex:none;background:radial-gradient(circle at 32% 26%,var(--o1) 0,transparent 46%),radial-gradient(circle at 76% 70%,var(--o2) 0,transparent 52%),radial-gradient(circle at 24% 82%,var(--o3) 0,transparent 48%),var(--o0)}
+.mac .dot{width:22px;height:22px}.dot.s{width:20px;height:20px;margin-left:-5px}.v0{--o0:#1f74f2;--o1:#d9efff;--o2:#0a2f8f;--o3:#ffb79a}.v1{--o0:#2f9a86;--o1:#e4f7d8;--o2:#0c4a52;--o3:#f2cf7a}
+.new{width:8px;height:8px;border-radius:50%;background:var(--ac);margin-left:auto}
+
+/* The app's own controls, from Buttons.swift and Components.swift. */
+.pl{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:var(--sp);padding:0 var(--spx);border-radius:99px;background:var(--sf);box-shadow:inset 0 0 0 1px var(--ln);font-weight:var(--pw);white-space:nowrap;font-size:var(--body);flex:none;transition:transform .2s,opacity .2s}
+.pl.w{min-height:var(--pill);padding:0 var(--pillx)}.pl.full{width:100%}.pl.p{background:var(--ac);color:var(--on);box-shadow:none}.pl:active,.ch:active{transform:scale(.96)}.pl:disabled{opacity:.4;cursor:default}
+.lk{color:var(--at);min-height:var(--tool);display:inline-flex;align-items:center;gap:5px}.mac .lk{min-height:22px}
+.tl{display:inline-flex;align-items:center;gap:5px;min-height:var(--tool);padding:0 7px;font-size:var(--sub);white-space:nowrap}.mac .tl{font-size:12px}.tl .cv{width:.8em;height:.8em;color:var(--mu);stroke-width:3}
+.chs{position:relative;display:flex;gap:6px;flex-wrap:wrap}.chs.one{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.ch{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:var(--cho);padding:0 var(--chx);border-radius:99px;font-size:var(--sub);font-weight:500;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--ln);background:var(--sf);transition:color .25s,background .25s,box-shadow .25s}
+.mac .ch{font-size:12px}.ch[aria-pressed=true]{color:var(--bg);background:transparent;box-shadow:none;font-weight:600}.slide{position:absolute;z-index:0;border-radius:99px;background:var(--ink);transition:left .39s cubic-bezier(.3,1.2,.4,1),top .39s cubic-bezier(.3,1.2,.4,1),width .39s cubic-bezier(.3,1.2,.4,1)}
+.card{background:var(--sf);border-radius:var(--rad);box-shadow:inset 0 0 0 1px var(--ln);overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;padding:11px var(--padx);position:relative;width:100%}.mac .li{padding:10px 12px}.li+.li:before{content:"";position:absolute;left:var(--padx);right:0;top:0;height:1px;background:var(--ln)}
+.hd{font-size:var(--sub);font-weight:600;color:var(--mu);margin:18px 4px 7px}.mac .hd{font-size:12px;margin:16px 2px 6px}.hd:first-child{margin-top:0}
+.comp{background:var(--sf);border-radius:var(--box);box-shadow:inset 0 0 0 1px var(--ln),0 8px 24px -6px #00000021;padding:10px;display:flex;flex-direction:column;gap:8px}
+.ban{display:flex;align-items:center;gap:8px;background:var(--a14);border-radius:14px;padding:8px 8px 8px 14px}.ios .ban{display:block;padding:12px 14px 2px;font-size:16px}
+.fbar{border-top:1px solid var(--ln);min-height:52px;padding:0 20px;display:flex;align-items:center;gap:12px;flex:none}
+.tag{font-size:var(--cap);font-weight:600;padding:2px 7px;border-radius:99px;background:var(--bu);color:var(--mu);white-space:nowrap}.mac .tag{font-size:10.5px}
+.say1{background:var(--aw);color:var(--at);border-radius:6px;padding:1px 6px;font-size:.88em}
+
+/* A download is a ring that fills. */
+.ring{position:relative;width:44px;height:44px;display:grid;place-items:center;flex:none}.mac .ring{width:30px;height:30px}.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.ring circle{fill:none;stroke:var(--bu);stroke-width:3}.ring circle+circle{stroke:var(--ac);stroke-linecap:round;transition:stroke-dashoffset .4s linear}.ring i{width:9px;height:9px;border-radius:2px;background:var(--ac)}
+/* Likeness: one mark between "other people" and "two recordings of you". */
+.like{position:relative;height:8px;border-radius:4px;background:var(--bu)}.like u{position:absolute;top:0;bottom:0;border-radius:4px;background:light-dark(#b9bac2,#63636b)}.like s{position:absolute;top:-4px;width:4px;height:16px;border-radius:2px;background:var(--ac);margin-left:-2px;box-shadow:0 0 0 2px var(--sf)}
+.seen .like s{animation:come .9s cubic-bezier(.2,1,.3,1)}@keyframes come{from{left:0}}
+.none{display:flex;align-items:center;justify-content:center;border:1.5px dashed var(--gr);border-radius:10px;color:var(--mu);padding:8px 12px;text-align:center}
+.lab{position:relative;height:1.5em;font-size:var(--cap);color:var(--mu);margin-top:3px}.mac .lab{font-size:10.5px}.lab span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
+.scale{position:relative;height:6px;border-radius:3px;background:var(--bu)}.scale u{position:absolute;top:0;bottom:0;border-radius:3px;background:light-dark(#b9bac2,#63636b)}.scale s{position:absolute;top:-4px;width:4px;height:14px;border-radius:2px;margin-left:-2px;background:var(--ac)}
+/* Clips and waves. */
+.play{width:44px;height:44px;border-radius:50%;background:var(--ac);color:var(--on);display:grid;place-items:center;flex:none}.mac .play{width:34px;height:34px}.play.q{background:var(--aw);color:var(--at)}.play .ic{width:16px;height:16px}.mac .play .ic{width:13px;height:13px}
+.clip{display:flex;align-items:center;gap:12px;padding:8px 16px 8px 8px;border-radius:99px;background:var(--sf);box-shadow:inset 0 0 0 1px var(--ln);width:100%;transition:box-shadow .25s}.mac .clip{padding:6px 14px 6px 6px}.clip.pick{box-shadow:inset 0 0 0 2px var(--ink)}
+.wv{flex:1;height:30px;display:flex;align-items:center;gap:2px;overflow:hidden}.wv i{flex:1;max-width:3px;border-radius:2px;background:light-dark(#b4b4bb,#5d5d65)}.wv i.d{background:var(--ac)}
+.cmp{display:flex;flex-direction:column;gap:8px}.flip{display:inline-block}
+/* What the model hears. */
+.tape{display:flex;gap:3px;position:relative}.tape>button{height:44px;border-radius:9px;background:var(--aw);padding:0 7px;display:flex;align-items:center;overflow:hidden}.mac .tape>button{height:38px}.tape .wv i{background:var(--ac)}.tape .noisy{background:var(--bu)}.tape .noisy .wv i{background:var(--mu)}.tape .sel{box-shadow:0 0 0 2px var(--ink)}
+.orb{display:block;margin:0 auto}
+@media(prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>Voice models in Vocula 0.2.0</h1>
+<p>Press things: sizes, styles, checks in the clean-up, play buttons, <b>Show the names</b>. Names, sizes, languages and licences are real. Numbers say who measured them. The voice, its recordings, the download speed and the times in a comparison are examples. The models on an iPhone alone are planned: the app has none today.</p>
+<nav id="nav"></nav>
+</header>
+<main id="main"></main>
+<script>
+'use strict'
+// ---------- small things ----------
+const I={globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3.5 6 3.5 9s-.5 6-3.5 9c-3-3-3.5-6-3.5-9s.5-6 3.5-9"/>',dn:'<path d="m6 9 6 6 6-6"/>',right:'<path d="m9 5 7 7-7 7"/>',left:'<path d="m15 5-7 7 7 7"/>',gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',plus:'<path d="M12 5v14M5 12h14"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',shuf:'<path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/>',mask:'<path d="M4 5c5 2 11 2 16 0v7c0 5-4 8-8 8s-8-3-8-8z"/><path d="M8 10.5h1.5M14.5 10.5H16M9 15c2 1.3 4 1.3 6 0"/>',check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',minus:'<path d="M6 12h12"/>',sort:'<path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/>',filt:'<path d="M4 7h16M7 12h10M10 17h4"/>',cube:'<path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>',dots:'<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',down:'<path d="M12 4v12M12 16l-5-5M12 16l5-5M5 20h14"/>',spark:'<path d="M12 4v16M8 8v8M16 8v8M4 11v2M20 11v2"/>',off:'<path d="M4 9c5-4 11-4 16 0M7.5 13c3-2 6-2 9 0M12 17.5v.01M4 4l16 16"/>'}
+const F={play:'<path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5z"/>',stop:'<rect x="5" y="5" width="14" height="14" rx="2.5"/>',ok:'<path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm5 7.6-6 6.3a1 1 0 0 1-1.5 0l-2.7-2.8 1.5-1.4 2 2 5.2-5.5z"/>'}
+const ic=(n,s='')=>I[n]?`<svg class="ic ${s}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`:`<svg class="ic f ${s}" viewBox="0 0 24 24" aria-hidden="true">${F[n]}</svg>`
+const pl=(t,o={})=>`<button type="button" class="pl ${o.p?'p':''} ${o.w?'w':''} ${o.full?'full':''}" ${o.dis?'disabled':''} ${o.act?`data-act="${o.act}"`:''}>${o.i?ic(o.i):''}<span>${t}</span></button>`
+const lk=t=>`<button type="button" class="lk">${t}</button>`
+const tl=(i,t,o={})=>`<button type="button" class="tl ${o.a?'a':''}" ${t?'':`aria-label="${o.l}"`}>${ic(i)}${t||''}${o.m?ic('dn','cv'):''}</button>`
+const chs=(list,on,o={})=>`<div class="chs ${o.one?'one':''}" role="group" aria-label="${o.l||'Choose'}">${list.map((t,i)=>`<button type="button" class="ch" aria-pressed="${i===on}">${t}</button>`).join('')}</div>`
+const wave=(seed,n)=>{let x=seed*9301+7;const r=()=>(x=(x*16807)%2147483647)/2147483647;return `<span class="wv" aria-hidden="true">${Array.from({length:n},(_,i)=>{const e=.35+.65*Math.abs(Math.sin(i*.37+seed))*Math.abs(Math.cos(i*.11+seed*2));return `<i style="height:${Math.round(12+84*e*(.55+.45*r()))}%"></i>`}).join('')}</span>`}
+const ring=f=>`<button type="button" class="ring" aria-label="Stop the download"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="12.5"/><circle cx="15" cy="15" r="12.5" stroke-dasharray="78.5" stroke-dashoffset="${78.5*(1-f)}" data-ring/></svg><i></i></button>`
+const like=(o={})=>`<div class="like" role="img" aria-label="Likeness 0.76. Two real recordings of one person score 0.65 to 0.86, two different people 0.06 to 0.15."><u style="left:6%;width:9%"></u><u style="left:65%;width:21%"></u><s style="left:76%"></s></div>${o.lab?'<div class="lab"><span style="left:11%">other people</span><span style="left:75.5%">two recordings of one person</span></div>':''}`
+
+// ---------- frames ----------
+const battery='<svg width="25" height="12" viewBox="0 0 25 12" aria-hidden="true"><rect x=".5" y=".5" width="21" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="18" height="8" rx="2" fill="currentColor"/><path d="M23 4v4c.8-.3 1.3-1 1.3-2s-.5-1.7-1.3-2z" fill="currentColor" opacity=".5"/></svg>'
+const sb=`<div class="sb"><span class="num">9:41</span><i></i>${battery}</div>`
+const phone=inner=>`<div class="fill">${sb}${inner}</div>`
+const sheet=(title,back,inner)=>`<div class="under"></div><div class="fill" style="height:62px;bottom:auto">${sb}</div><div class="sheet"><span class="grab"></span><div class="bar"><span>${back?`<button type="button" class="bk">${ic('left')}${back}</button>`:''}</span><b>${title}</b><button type="button" class="a b6">Done</button></div>${inner}</div>`
+const page=(title,inner)=>`<div class="fill">${sb}<div class="bar"><span><button type="button" class="bk" aria-label="Back">${ic('left')}</button></span><b>${title}</b><span class="m">${ic('dots')}</span></div>${inner}</div>`
+const side=(on,mac,o={})=>`<div class="side">${mac?'':'<b class="b6" style="padding:0 10px 14px">Vocula</b>'}<div class="h m b6 ${mac?'call':'sub'}" style="padding:4px 9px 6px">Voices<span class="g"></span>${ic('plus')}</div>
+<button type="button" class="nv ${on==='voice'?'on':''}"><span class="dot v0"></span><b>My voice</b><small class="num">17 s</small></button><button type="button" class="nv"><span class="dot v1"></span><b>Mai</b><small class="num">9 s</small></button><span class="g"></span>
+<button type="button" class="nv lo ${on==='models'?'on':''}">${ic('cube')}<b>Models</b>${o.dot?'<span class="new" role="img" aria-label="Something new"></span>':''}</button><button type="button" class="nv lo">${ic('gear')}<b>Settings</b></button></div>`
+const win=(mac,on,title,inner,o={})=>`${mac?'<span class="lights"><i></i><i></i><i></i></span>':''}<div class="fill" style="flex-direction:row">${side(on,mac,o)}<div class="v g" style="position:relative"><div class="ptop">${o.back?`<button type="button" class="a h g4" aria-label="Back to Models">${ic('left')}</button>`:''}<b>${title}</b>${o.seg!=null?`<div class="seg"><span class="${o.seg?'':'on'}">Speak</span><span class="${o.seg?'on':''}">Recordings</span></div>`:''}<span class="g"></span>${o.right||''}</div>${inner}</div></div>`
+const col=(w,inner)=>`<div class="body" style="padding-inline:24px"><div style="max-width:${w}px;margin:0 auto;min-height:100%">${inner}</div></div>`
+
+// ---------- 1 library ----------
+const M=[
+ {n:'VoxCPM2',t:'Vietnamese, English and 28 more. Follows a style.',s:'8-bit',gb:3.2,state:'use',like:1},
+ {n:'Qwen3-TTS 0.6B',t:'Ten languages, English among them. No Vietnamese.',s:'',gb:2.5,state:'here'},
+ {n:'Chatterbox',t:'English only. Copies a voice without needing the words.',s:'',gb:3.2,state:'get'}]
+function item(m,p,state=m.state){
+ const mac=p==='mac',ph=p==='phone',remote=p!=='mac'
+ const right={use:`<span class="a b6 ${mac?'':'sub'}" style="white-space:nowrap">In use</span>`,here:ic('right','m'),get:remote?ic('right','m'):pl('Get'),load:ring(.38)}[state]
+ const size=`${m.s?m.s+', ':''}${m.gb} GB`
+ const facts={use:`${size}. Speaks for My voice and Mai`,here:size,get:remote?`${size}, not on your Mac`:size,load:`<span class="num" data-gb>1.2 of 3.2 GB</span>, about 4 minutes left`}[state]
+ const w=mac?132:170
+ const ms=ph?'':m.like?`<div style="width:${w}px"><div class="foot m" style="margin-bottom:7px">Like the person, English</div>${like()}</div>`:`<div class="foot m" style="width:${w}px"><div class="none" style="padding:5px 8px">Not measured yet</div></div>`
+ const said=ph&&state!=='load'?`<span class="foot m">${m.like?'Measured by Vocula in English':'Not measured yet'}</span>`:''
+ return `<div class="li" style="${ph?'':'gap:20px'}"><div class="v g" style="gap:2px"><b class="b6">${m.n}</b><span class="${mac?'call':'sub'}">${m.t}</span><span class="foot m">${facts}</span>${said}</div>${ms}<div class="h" style="justify-content:flex-end;min-width:${ph?0:mac?58:70}px">${right}</div></div>`}
+const tools=(lang,p)=>`<div class="h" style="margin:${p==='mac'?'0 -7px 6px':'0 -7px 4px'}">${tl('globe',lang,{m:1})}${tl('sort','Popular',{m:1})}<span class="g"></span>${tl('filt','Filter')}</div>`
+const libBody=(p,chat='get')=>{const c=(m,s)=>item(m,p,s);return `${tools('Any language',p)}<h3 class="hd">${p==='mac'?'On this Mac':'On your Mac'}</h3><div class="card">${c(M[0])}${c(M[1])}${chat!=='get'?c(M[2],chat):''}</div>${chat==='get'?`<h3 class="hd">More models</h3><div class="card">${c(M[2])}</div>`:''}`}
+const disk=`<div class="fbar"><span class="m">4 downloads, <span class="num">7.7 GB</span></span><span class="g"></span>${pl('Clean up')}</div>`
+const cmpBtn=pl('Compare in my voice',{p:1,i:'spark'})
+const far='<p class="foot m c" style="margin-top:14px">Models live on your Mac. Get and remove them in Vocula there.</p>'
+const library=p=>p==='phone'?sheet('Voice models','Settings',`<div class="body">${libBody(p)}<div style="margin-top:20px">${pl('Compare in my voice',{p:1,w:1,full:1,i:'spark'})}</div>${far}</div>`)
+ :p==='mac'?win(1,'models','Models',col(660,libBody(p))+disk,{right:cmpBtn}):win(0,'models','Models',col(760,libBody(p)+far),{right:cmpBtn})
+/* An iPhone alone: English works, Vietnamese does not, and the page says both before any model. */
+const can=(ok,t,s)=>`<div class="li"><span class="${ok?'a':'m'}">${ic(ok?'check':'minus')}</span><span class="v g" style="gap:1px"><b class="b6">${t}</b><span class="sub m">${s}</span></span></div>`
+const planned=(n,t,facts,right)=>`<div class="li"><div class="v g" style="gap:2px"><b class="b6">${n}</b><span class="sub">${t}</span><span class="foot m">${facts}</span><span class="foot m">Not measured by Vocula yet</span></div>${right}</div>`
+const alone=()=>sheet('Voice models','Settings',`<div class="body"><h3 class="hd">What this iPhone can do alone</h3><div class="card">${can(1,'English','For My voice. Needs one download, 405 MB.')}${can(0,'Vietnamese','For Mai. No model for an iPhone speaks it yet. A Mac does it.')}</div>
+<h3 class="hd">For this iPhone</h3><div class="card">${planned('Pocket TTS','English. The small one.','405 MB',pl('Get',{p:1}))}${planned('Chatterbox Nano','English, with real laughs and sighs.','751 MB, needs iOS 18',pl('Get'))}</div>
+<h3 class="hd">With a Mac</h3><div class="card"><div class="li"><span class="v g" style="gap:2px"><b class="b6">3 more models</b><span class="sub">Vietnamese and 29 other languages.</span></span>${pl('Use a Mac')}</div></div>
+<p class="foot m" style="margin:14px 4px 0">Everything stays on this iPhone. Only the download uses the network.</p></div>`)
+const filterSheet=()=>`<div class="under"></div><div class="fill" style="height:62px;bottom:auto">${sb}</div><div class="sheet" style="top:auto;height:478px"><span class="grab"></span><div class="bar"><button type="button" class="a" style="text-align:left">Clear</button><b>Filter</b><button type="button" class="a b6">Done</button></div><div class="body v g16" style="padding-top:14px"><div><h3 class="hd">Size, up to</h3>${chs(['Any','3 GB','2 GB','1 GB'],0,{l:'Size'})}</div><div><h3 class="hd">Runs on</h3>${chs(['Your Mac','This iPhone','Any'],0,{l:'Device'})}</div><div><h3 class="hd">Licence</h3>${chs(['Any','Commercial use allowed'],0,{l:'Licence'})}</div><div><h3 class="hd">Quality</h3>${chs(['Any','Measured by Vocula'],0,{l:'Quality'})}</div><p class="foot m c num" style="margin-top:6px">3 models</p></div></div>`
+
+// ---------- 2 model page ----------
+const points=(ok,l)=>`<ul class="v" style="gap:7px">${l.map(t=>`<li class="h g8" style="align-items:flex-start"><span class="${ok?'a':'m'}" style="margin-top:1px;flex:none">${ic(ok?'check':'minus')}</span><span>${t}</span></li>`).join('')}</ul>`
+const fact=(a,b)=>`<div class="li"><span class="m">${a}</span><span class="g"></span><span style="text-align:right">${b}</span></div>`
+const meas=(t,v,body)=>`<div><div class="h g8" style="margin-bottom:${body?8:0}px"><b class="b6">${t}</b><span class="g"></span><span class="num m">${v}</span></div>${body}</div>`
+const D={vox:{n:'VoxCPM2',by:'OpenBMB, April 2026',t:'Vietnamese, English and 28 more languages. Follows a style.',sizes:['4-bit, 2.3 GB','8-bit, 3.2 GB','Full, 5.0 GB'],good:['Vietnamese and English','Styles, such as calm or whispering'],not:['Macs with less than 16 GB of memory','Live conversation: on an M2 it is slower than speech','Sounding most like you while a style is on'],lic:'Apache-2.0, commercial use allowed',lang:'30',run:'MLX, chosen by Vocula',
+  said:[['Likeness, English','72.7 of 100'],['Wrong words, English','2.65 in 100']],who:'From the Open TTS Leaderboard. Its scale is not ours, so the two cannot be compared.'},
+ qwen:{n:'Qwen3-TTS 0.6B',by:'Qwen, January 2026',t:'Ten languages, English among them.',good:['English and nine other languages'],not:['Vietnamese: it does not speak it','Styles: it takes none while it copies a voice','Recordings without words: it needs them written down','Others report that it sometimes does not stop at the end'],lic:'Apache-2.0, commercial use allowed',lang:'10',run:'MLX, chosen by Vocula'},
+ pocket:{n:'Pocket TTS',by:'Kyutai',t:'English, on this iPhone, without a network.',good:['English on an iPhone without a Mac','A short wait: others saw it make 10 seconds in 4 on an iPhone 17 Pro Max'],not:['Vietnamese: it does not speak it','Sounding most like you: models for a Mac score higher','Styles: it takes none'],lic:'CC-BY-4.0, commercial use allowed. Credit: Kyutai',lang:'English',run:'Core ML, chosen by Vocula',
+  said:[['Likeness, English','51.6 of 100'],['Wrong words, English','1.26 in 100']],who:'From the Open TTS Leaderboard, where VoxCPM2 has 72.7 and 2.65.'}}
+const saidBox=(d,pad)=>d.said?`<div class="card" style="padding:${pad}px"><h3 class="hd" style="margin:0 0 8px">Measured by others</h3><div class="v" style="gap:5px">${d.said.map(([a,b])=>`<div class="h"><span>${a}</span><span class="g"></span><span class="num m">${b}</span></div>`).join('')}</div><p class="foot m" style="margin-top:8px">${d.who}</p></div>`:''
+function model(p,k='vox'){
+ const d=D[k],v=k==='vox',pk=k==='pocket',mac=p==='mac',ph=p==='phone',pad=ph?16:mac?14:18
+ const act=v?`<span class="a b6 h g6">${ic('ok')}Speaks for My voice</span>`:pk?pl('Get, 405 MB',{p:1,w:1,full:1}):pl('Hear it in my voice',{p:1,w:ph,full:ph,i:'play'})
+ const head=`<div class="${ph?'v g12':'h g20'}"><div class="g"><h3 style="font-size:${mac?20:24}px;letter-spacing:-.025em;line-height:1.2">${d.n}</h3><p class="m ${mac?'':'sub'}" style="margin-top:3px">${d.t}</p></div>${act}</div>${d.sizes?`<div style="margin-top:14px">${chs(d.sizes,1,{one:ph,l:'Size'})}</div>`:''}`
+ const no=t=>`<div class="none">${t}</div>`
+ const num=v?`<h3 class="hd" style="margin:0 0 -4px">Measured by Vocula</h3>${meas('Sounds like the person','0.76, English',like({lab:1}))}${meas('Says the right words','8 of 8 sentences','')}${meas('10 s of speech takes','15 to 20 s','')}<p class="foot m">January 2027, on an M2 with 16 GB, with four English speakers. Vietnamese is not measured yet.</p>`
+  :`<h3 class="hd" style="margin:0 0 -4px">Measured by Vocula</h3>${no('Not measured yet')}<p class="foot m">${pk?'Likeness and right words appear here once we have tested it. Speed on this iPhone appears after your first clip.':'Likeness and right words appear here once we have tested it. Speed on this Mac appears after your first clip. Until then your own ears are the best test.'}</p>`
+ const A=`<div class="card" style="padding:${pad}px"><h3 class="hd" style="margin:0 0 8px">Good for</h3>${points(1,d.good)}<h3 class="hd" style="margin:16px 0 8px">Not good for</h3>${points(0,d.not)}</div>`
+ const B=`<div class="card v" style="padding:${pad}px;gap:${ph?16:14}px">${num}</div>`
+ const C=`<div class="card">${fact('Languages',d.lang)}${fact('Licence',d.lic)}${fact('Made by',d.by)}${fact('Runs with',d.run)}</div>`,O=saidBox(d,pad)
+ const body=ph?`${head}<div class="v g12" style="margin-top:16px">${v?B+A+O:A+O+B}${C}</div>`:`${head}<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;align-items:start"><div class="v g12">${A}${O}</div><div class="v g12">${B}${C}</div></div>`
+ return ph?sheet('','Voice models',`<div class="body">${body}</div>`):win(mac,'models','Models',col(mac?660:780,body),{back:1,right:v||!mac?'':pl('Remove')})}
+
+// ---------- 3 download ----------
+const downloading=p=>p==='phone'?sheet('Voice models','Settings',`<div class="body">${libBody(p,'load')}<p class="foot m c" style="margin-top:16px">Your Mac is getting Chatterbox. You can go on speaking meanwhile.</p></div>`)
+ :win(p==='mac','models','Models',col(p==='mac'?660:760,libBody(p,'load')+`<p class="foot m c" style="margin-top:14px">${p==='mac'?'You can go on speaking meanwhile. The square stops the download.':'Your Mac is getting Chatterbox. You can go on speaking meanwhile.'}</p>`)+(p==='mac'?disk:''),{right:cmpBtn})
+const aloneLoad=()=>sheet('','Voice models',`<div class="body v" style="padding:0 24px 40px"><span class="g"></span><div class="v c" style="align-items:center;gap:14px"><canvas class="orb" width="260" height="260" style="width:130px;height:130px" data-orb="0" data-form=".45"></canvas><h3 style="font-size:24px;letter-spacing:-.02em">Getting Pocket TTS</h3><p class="m num">182 of 405 MB, about 1 minute left</p><div style="width:100%;height:6px;border-radius:3px;background:var(--bu);overflow:hidden"><div style="width:45%;height:100%;border-radius:3px;background:var(--ac)"></div></div><p class="m sub">Only this once. Keep Vocula open. Then your voice speaks English here, without a network.</p></div><span class="g"></span>${pl('Stop',{w:1,full:1})}</div>`)
+const st=(name,line,right,c='')=>`<div class="li" style="gap:16px"><div class="v g" style="gap:2px"><b class="b6">${name}</b><span class="call ${c}">${line}</span></div>${right}</div>`
+const states=()=>{const E='Example model'
+ return `<div class="fill" style="padding:20px;gap:12px;flex-direction:row;align-items:flex-start;overflow:hidden">
+<div class="card g">${st(E,'2.5 GB',pl('Get'))}${st(E,'Needs 2.5 GB, and 1.1 GB is free',pl('Clean up'))}${st(E,'<span class="num">1.2 of 2.5 GB</span>, about 3 minutes left',ring(.48))}${st(E,'Stopped. The large file starts again next time.',pl('Get'))}${st(E,'The connection was lost. Nothing is broken.',pl('Try again'))}${st(E,'Checking the files',`<span class="m">${ic('spark')}</span>`)}${st(E,'A file is not what we expected, so it was removed.',pl('Try again'),'bad')}${st(E,'Ready',pl('Hear it in my voice',{i:'play'}))}</div>
+<div class="card g">${st(E,'2.5 GB. Speaks for My voice','<span class="a b6">In use</span>')}${st(E,'A newer version, 2.5 GB. Yours works until you change.',pl('Update'))}${st(E,'No longer offered: its licence changed. Your copy still works.',pl('Remove'))}${st(E+' <span class="tag">Not for commercial use</span>','2.5 GB. For your own use only.',pl('Get'))}${st(E,'Needs a Mac with 32 GB of memory. This one has 16 GB.','','m')}${st(E,'Needs Vocula 0.3.0 or newer.',pl('Update Vocula'))}${st(E,'Does not speak Vietnamese, which Mai uses.',pl('Get'),'m')}${st(E,'You are offline. Models on this Mac still work.',`<span class="m">${ic('off')}</span>`,'m')}</div></div>`}
+
+// ---------- 4 clean-up ----------
+const K=[['VoxCPM2 8-bit','Speaks for My voice and Mai',3.2,0],['Qwen3-TTS 0.6B','No voice uses it. Last used 6 days ago',2.5,1],['Speech model','Writes down what you say',1.6,0],['Unfinished download','Chatterbox, stopped yesterday',.4,1]]
+const tick=on=>`<span class="tk ${on?'a':'m'}">${on?ic('ok'):'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>'}</span>`
+const cleanList=(list,ro)=>`<div class="card">${list.map(([n,t,gb,on])=>`<${ro?'div':'button type="button" data-act="tick"'} class="li" data-gb="${gb}" ${ro?'':`aria-pressed="${!!on}"`}>${ro?'':tick(on)}<span class="v g" style="gap:1px"><b style="font-weight:500">${n}</b><span class="foot m">${t}</span></span><span class="num m">${gb.toFixed(1)} GB</span></${ro?'div':'button'}>`).join('')}</div>`
+const note='Your voices, recordings and clips stay. You can get a model again at any time.'
+function clean(p){
+ if(p==='mac')return win(1,'models','Models',col(660,libBody(p))+disk,{right:cmpBtn})+`<div class="fill" style="background:#0000002e;align-items:center;justify-content:center"><div style="width:440px;background:var(--bg);border-radius:18px;padding:18px;box-shadow:0 20px 60px #0006" class="v g12" data-clean><div><h3 style="font-size:17px">Clean up</h3><p class="m">Remove downloads you do not need. 41 GB are free on this Mac.</p></div>${cleanList(K)}<p class="foot m">${note}</p><div class="h g8"><span class="g"></span>${pl('Cancel')}<button type="button" class="pl p num" data-act="free">Free 2.9 GB</button></div></div></div>`
+ const ro=`<p class="m sub" style="margin:0 4px 10px">7.7 GB of downloads. Remove them in Vocula on the Mac, in <b class="b6" style="color:var(--ink)">Models</b>.</p>${cleanList(K,1)}<p class="foot m" style="margin:12px 4px">${note}</p>`
+ return p==='phone'?sheet('On your Mac',' ',`<div class="body">${ro}</div>`):win(0,'models','On your Mac',col(620,ro),{back:1})}
+const cleanOwn=()=>sheet('Clean up',' ',`<div class="body v" data-clean><p class="m sub" style="margin:0 4px 10px">Remove downloads you do not need. 9.1 GB are free on this iPhone.</p>${cleanList([['Pocket TTS','Speaks for My voice',.4,0],['Chatterbox Nano','No voice uses it. Last used 6 days ago',.8,1]])}<p class="foot m" style="margin:12px 4px">${note}</p><span class="g"></span><button type="button" class="pl p w full num" data-act="free">Free 0.8 GB</button></div>`)
+
+// ---------- 5 playground ----------
+const C=[['A','Qwen3-TTS 0.6B','2.5 GB','9 s',3],['B','VoxCPM2 8-bit','3.2 GB','11 s',5],['C','Chatterbox','3.2 GB','7 s',8]]
+const SENT='Good morning! The coffee is hot, and the train is only ten minutes late.'
+function clipRow(c,n,shown,pick){const [l,name,gb,took,seed]=c
+ return `<div class="clip ${pick?'pick':''}" data-c="${l}"><button type="button" class="play q" data-act="play" aria-label="Play ${shown?name:l}">${ic('play')}</button><span class="v" style="flex:${shown?'1':'0 0 1.1em'}"><b class="b6 flip">${shown?name:l}</b>${shown?`<span class="foot m">${pick?'Your pick. ':''}Was ${l}. Took ${took}</span>`:''}</span>${shown?`<span class="num m foot">${gb}</span>`:wave(seed,n)}</div>`}
+const kind=dev=>dev.classList.contains('mac')?'mac':dev.classList.contains('ipad')?'ipad':'phone'
+function compare(p,shown,choice=1){
+ const mac=p==='mac',ph=p==='phone',n=ph?53:mac?86:94,won=C[choice]
+ const real=`<div class="clip" style="background:none"><button type="button" class="play q" data-act="play" aria-label="Play your own recording">${ic('play')}</button><span class="v g" style="gap:1px"><b class="b6">You, for real</b><span class="foot m">One of your recordings</span></span></div>`
+ const order=shown&&won?[won,...C.filter(c=>c!==won)]:C
+ const title=!shown?'Which sounds most like you?':won?`You picked ${won[1]}`:'They sound the same to you'
+ const ask=`<div class="v c g8" style="align-items:center"><h3 style="font-size:${mac?20:22}px;letter-spacing:-.02em;line-height:1.2">${title}</h3><p class="m ${mac?'':'sub'}" style="max-width:44ch">“${SENT}”</p></div>`
+ const pick=shown?'':`<div class="h c">${chs(['A','B','C','The same'],1,{l:'Your pick'})}</div>`
+ const btn=shown?`${pl('Use it for My voice',{p:1,w:1,full:ph})}${pl('Another sentence',{w:1,full:ph,act:'again'})}`:pl('Show the names',{p:1,w:1,full:ph,act:'reveal'})
+ const score=!shown?'Same voice, same words, same loudness, in a random order.':won?`Your picks so far: ${won[1]} 2, ${order[2][1]} 1. One sentence is luck, three are a choice.`:'Then the smallest is enough: Qwen3-TTS 0.6B, 2.5 GB.'
+ const inner=`<div data-cmp class="v" style="gap:${ph?14:16}px;min-height:100%"><canvas class="orb" width="200" height="200" style="width:${ph?92:88}px;height:${ph?92:88}px" data-orb="0"></canvas><div data-s>${ask}</div><div class="cmp" data-s>${real}${order.map(c=>clipRow(c,n,shown,shown&&c===won)).join('')}</div><div data-s>${pick}</div><p class="foot m c" data-s>${score}</p>${ph?'<span class="g"></span>':''}<div data-s class="${ph?'v':'h c'} g8">${btn}</div></div>`
+ return ph?page('Compare',`<div class="body" style="padding-top:0">${inner}</div>`):win(mac,'models','Compare',col(mac?520:560,inner),{back:1,right:tl('globe','English',{m:1})})}
+
+// ---------- 6 styles ----------
+const add=t=>`<button type="button" class="ch" data-act="add" data-t="${t}">${ic('plus')}${t}</button>`
+const bar=`<div class="h" style="height:48px;padding:0 8px 0 14px;gap:6px;flex:none">${chs(['<span class="dot v0 s"></span>My voice','<span class="dot v1 s"></span>Mai'],0,{one:1,l:'Voice'})}<span class="g"></span><span class="m h g16" style="padding:0 10px">${ic('spark')}${ic('gear')}</span></div>`
+const orb=s=>`<canvas class="orb" width="${s*2}" height="${s*2}" style="width:${s}px;height:${s}px" data-orb="0"></canvas>`
+function style(p,none){
+ const mac=p==='mac',ph=p==='phone'
+ const g=(t,body)=>`<div class="h" style="gap:${ph?8:12}px;align-items:flex-start"><span class="m ${mac?'call':'foot'}" style="width:${ph?46:48}px;flex:none;line-height:var(--cho)">${t}</span><div class="g">${body}</div></div>`
+ const panel=`<div class="v" style="gap:${ph?11:10}px;padding:4px 2px 8px;border-bottom:1px solid var(--ln)">${g('Pace',chs(['Slower','Normal','Faster'],none?1:0,{l:'Pace'}))}${none?`<p class="m ${mac?'':'sub'}" style="padding:0 4px">Chatterbox takes no style. VoxCPM2 does. <button type="button" class="a">Change the model</button></p>`:`${g('Feel',chs(['None','Calm','Cheerful','Serious','Humble','Excited'],1,{l:'Feel'}))}${g('Voice',chs(['Full','Quiet','Whisper'],2,{l:'Voice'}))}${g('Sound',`<div class="chs">${add('Sigh')}${add('Laugh')}</div>`)}<div class="h" style="min-height:${mac?30:40}px;border-radius:12px;background:var(--bu);padding:0 12px;color:var(--mu)">Or in your own words: tired, but kind</div><p class="foot m" style="padding:0 4px;text-align:left">Feel, Voice and Sound come from VoxCPM2, and Vocula has not checked each one. With a feel or a voice, you may sound a little less like yourself.</p>`}</div>`
+ const words=none?'Close your eyes. The rain is still far away, and there is nothing left to do today.':'Close your eyes. <span class="say1">Sigh</span> The rain is still far away, and there is nothing left to do today.'
+ const comp=`<div class="comp" style="width:100%;max-width:640px;margin:0 auto"><p data-words style="text-align:left;font-size:${ph?17:mac?15:20}px;padding:4px 6px;line-height:1.4">${words}</p>${panel}<div class="h">${tl('globe','English',{m:1})}${tl('mask',none?'Style':ph?'3 set':'Calm, whisper, slower',{m:1,a:!none})}${tl('mic','',{l:'Dictate'})}<span class="g"></span>${pl('Speak',{p:1,i:'play'})}</div></div>`
+ if(ph)return phone(`${bar}<div class="v g c" style="align-items:center;gap:10px">${orb(none?124:88)}<h3 style="font-size:${none?26:20}px;letter-spacing:-.02em">What should My voice say?</h3></div><div style="padding:6px 14px 30px">${comp}</div>`)
+ return win(mac,'voice','My voice',`<div class="v g c" style="align-items:center;gap:${mac?10:20}px;padding:0 20px 14px">${orb(mac?76:124)}<h3 style="font-size:${mac?20:26}px;letter-spacing:-.02em">What should My voice say?</h3>${comp}</div>`,{seg:0})}
+
+// ---------- 7 recordings ----------
+const T=[['The kettle clicked off just as the rain began.',4.1,'Clean',1,2],['So that was the first draft, and honestly I liked it.',5.2,'Clean',1,4],['Turn left at the bakery, then keep the river on your right.',4.6,'Some noise',1,6],['Ngày mai trời có mưa không, mình nhớ mang ô nhé.',3.3,'Clean',2,7],['Please call me when',1.6,'Not used',0,9]]
+const arc=w=>`<div style="position:relative;width:${w}px;height:${w*.83}px;margin:0 auto;flex:none"><svg width="${w}" height="${w*101/190}" viewBox="0 0 190 101" fill="none" stroke-width="9" stroke-linecap="round"><path d="M11 95a84 84 0 0 1 168 0" stroke="var(--ac)"/></svg><canvas class="orb" width="${w*1.3|0}" height="${w*1.3|0}" style="position:absolute;left:16%;top:15%;width:68%" data-orb="0"></canvas></div>`
+const scaleRow=(t,v,u,at)=>`<div><div class="h foot" style="margin-bottom:6px"><span>${t}</span><span class="g"></span><span class="num m">${v}</span></div><div class="scale"><u style="left:${u[0]}%;width:${u[1]}%"></u><s style="left:${at}%"></s></div></div>`
+const detail=ph=>`<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;padding:${ph?'2px 14px 14px 48px':'2px 8px 14px 46px'}">${scaleRow('Loudness','-21 dB',[30,70],65)}${scaleRow('Over the noise','27 dB',[60,40],54)}${scaleRow('Length','4.6 s',[20,55],23)}<div><div class="h foot" style="margin-bottom:2px"><span>Clipping</span><span class="g"></span><span class="m">None</span></div><span class="foot m">The grey part is good.</span></div></div>`
+function rec(p){
+ const mac=p==='mac',ph=p==='phone'
+ const tape=`<div><div class="h ${mac?'call':'sub'}" style="margin-bottom:7px"><b class="b6">What the model hears in English</b><span class="g"></span><span class="m num">13.9 s</span></div><div class="tape">${T.slice(0,3).map((t,i)=>`<button type="button" style="flex:${t[1]}" class="${i===2?'noisy sel':''}" aria-label="${t[0]} ${t[2]}">${wave(t[4],ph?22:mac?26:34)}</button>`).join('')}</div><div class="h foot m" style="margin-top:6px"><span style="flex:9.3">Two clean recordings</span><span style="flex:4.6">${ph?'Some noise':'One with some noise'}</span></div></div>`
+ const row=(t,i)=>`<div><div class="li" style="${mac?'padding:6px 8px;gap:10px':'padding:8px 12px 8px 4px;gap:4px'}"><button type="button" class="m" style="width:${mac?26:40}px;display:grid;place-items:center;min-height:${mac?26:44}px" aria-label="Play recording">${ic('play')}</button><span class="v g" style="gap:1px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${ph?'font-size:16px':''}">${t[0]}</span><span class="foot ${t[3]?'m':'bad'}">${t[3]?`${i===3?'Tiếng Việt':'English'}${ph?`, ${t[1]} s`:''}`:'Too short. Read the whole text.'}</span></span>${ph?'':`<span class="num ${mac?'':'sub'}" style="width:${mac?56:44}px">${t[1]} s</span>`}<span class="${ph?'foot':mac?'':'sub'} ${i===2?'b6':t[3]?'':'bad'}" style="width:${ph?'auto':mac?'96px':'94px'};white-space:nowrap">${t[2]}</span>${ph?'':`<span class="${t[3]===1?'a':'m'} ${mac?'':'sub'}" style="width:52px">${t[3]===1?'In use':t[3]===2?'Spare':''}</span>`}<span class="m" style="padding-left:6px">${ic('dots')}</span></div>${i===2?detail(ph):''}</div>`
+ const order=ph?[2,0,1,4]:[2,0,1,3,4]
+ const list=mac?`<div><div class="h call" style="padding:0 8px 7px;border-bottom:1px solid var(--ln);gap:10px"><b class="b6 g">5 recordings</b><span class="m" style="width:56px">Length</span><span class="m" style="width:96px">Sound</span><span class="m" style="width:52px">Use</span><span style="width:22px"></span></div>${order.map(i=>row(T[i],i)).join('')}</div>`:`<div class="card">${order.map(i=>row(T[i],i)).join('')}</div>`
+ const say=`<div class="c"><b class="b6" style="font-size:${mac?13:17}px">Good to use</b><p class="m ${mac?'':'sub'}">One recording has some noise behind it.</p></div>`
+ const btn=pl('Record that one again',{p:1,w:1,full:!mac,i:'mic'}),warn='<p class="foot m">Vocula checks loudness, noise, clipping and length. It does not notice echo, music or another person: listen once yourself.</p>'
+ if(ph)return page('My voice',`<div class="body v" style="gap:13px;padding-top:0">${arc(128)}<div style="margin-top:-6px;flex:none">${say}</div>${btn}<div class="card" style="padding:13px 14px;flex:none">${tape}</div><div style="flex:none">${list}</div>${warn}</div>`)
+ const left=`<div class="v g12" style="align-items:center;width:${mac?190:268}px;flex:none">${arc(mac?118:180)}<div style="margin-top:-6px">${say}</div>${btn}</div>`
+ return win(mac,'voice','My voice',`<div class="body" style="padding-inline:24px"><div class="h" style="gap:24px;align-items:flex-start;max-width:${mac?700:820}px;margin:0 auto">${mac?'':left}<div class="v g" style="gap:16px">${mac?`<div class="h" style="gap:24px">${left}<div class="card g v g12" style="padding:16px">${tape}${warn}</div></div>`:`<div class="card" style="padding:16px">${tape}</div>`}${list}${mac?'':warn}</div></div></div>`,{seg:1})}
+
+// ---------- 8 updates ----------
+const clipsList=()=>`<div style="width:100%;max-width:600px;margin:0 auto;text-align:left"><h3 class="hd" style="margin-top:0">Your clips</h3>${[['Good morning! The coffee is hot.','yesterday, 0:04'],['Once a month, pick one file and restore it.','2 days ago, 0:06']].map(t=>`<div class="h g12" style="padding:6px 0"><span class="play q" style="width:32px;height:32px">${ic('play')}</span><span class="v g" style="gap:1px"><span class="call" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t[0]}</span><span class="cap m">${t[1]}</span></span><span class="m">${ic('dots')}</span></div>`).join('')}</div>`
+function update(p,what='app'){
+ const mac=p==='mac',ph=p==='phone',app=what==='app'
+ const txt=app?(mac?'Vocula 0.2.1 is out.':'Vocula 0.2.1 is in the App Store.'):'A new model speaks Vietnamese: Example model, 2.1 GB.'
+ const b1=app?(mac?'See what is new':'Update'):'See it'
+ const ban=mac?`<div class="ban" style="margin:0 24px 8px">${ic(app?'down':'cube')}<span>${txt}</span><span class="g"></span>${pl(b1)}${pl('Not now')}</div>`:`<div class="ban" style="margin:8px ${ph?16:24}px 0"><div class="h g8">${ic(app?'down':'cube')}<span>${txt}</span></div><div class="h g20">${lk(b1)}${lk('Not now')}</div></div>`
+ const comp=`<div class="comp" style="width:100%;max-width:640px;margin:0 auto"><p class="m" style="font-size:${ph?17:mac?15:20}px;padding:4px 6px">Type what you want to hear</p><div class="h">${tl('globe','English',{m:1})}${tl('mask','Style',{m:1})}${tl('mic','',{l:'Dictate'})}${ph?'':tl('shuf','',{l:'Surprise me'})}<span class="g"></span>${pl('Speak',{p:1,i:'play',dis:1})}</div></div>`
+ const ttl='<h3 style="font-size:26px;letter-spacing:-.02em">What should My voice say?</h3>'
+ if(ph)return phone(`${bar}${ban}<div class="v g c" style="align-items:center;gap:16px;padding:0 20px">${orb(124)}${ttl}<div style="height:6px"></div>${clipsList()}</div><div style="padding:6px 14px 30px">${comp}</div>`)
+ return win(mac,'voice','My voice',`${ban}<div class="v g" style="align-items:center;gap:18px;padding:${mac?14:40}px 20px">${orb(124)}${ttl}${comp}${clipsList()}</div>`,{seg:0,dot:!app})}
+
+// ---------- boards ----------
+const B=[
+ ['library','1. Model library','One new place: <b>Models</b>, in the sidebar on iPad and Mac, and a row in Settings on iPhone. What is on the Mac comes first. An iPhone alone says which of your languages it can do before it lists a model.',library,[['iphone','alone','iPhone without a Mac, planned',alone],['iphone','filter','Filter, iPhone',filterSheet]]],
+ ['model','2. Model page','What it is good for, what not, and the numbers with where they come from. Our numbers, and those of others, never share a scale. A model nobody measured says so and shows no number.',p=>model(p),[['mac','unmeasured','Not measured yet, Mac',()=>model('mac','qwen')],['iphone','pocket','iPhone without a Mac, planned',()=>model('phone','pocket')]]],
+ ['download','3. Downloading','The ring fills, and its square stops it. Everything else goes on.',downloading,[['mac','states','Every state of a row',states],['iphone','alone','iPhone without a Mac, planned',aloneLoad]]],
+ ['cleanup','4. Clean-up','Ticked at first: only what no voice uses. The button always says what it frees. A paired iPhone or iPad looks, and the Mac removes.',clean,[['iphone','own','iPhone without a Mac, planned',cleanOwn]]],
+ ['compare','5. Compare, before the names','Listen first. Names, sizes and times stay hidden until there is a pick. Press <b>Show the names</b>.',p=>compare(p,0),[]],
+ ['compared','6. Compare, after the names','The pick moves up and gets its name, and one button makes it the voice’s model.',p=>compare(p,1),[]],
+ ['style','7. Styles in the speak box','Pace is made by Vocula and works with every model. Feel, Voice and Sound show only for a model whose makers describe them.',p=>style(p),[['mac','none','A model without styles, Mac',()=>style('mac',1)],['iphone','none','A model without styles, iPhone',()=>style('phone',1)]]],
+ ['recordings','8. Recording quality','The strip is the sound the model is given, as long as it is. Words instead of a score, and the measures behind a tap.',rec,[]],
+ ['update','9. Update notice','One quiet banner, once per version, and never while something is being made, recorded or downloaded.',p=>update(p),[['mac','model','A new model, Mac',()=>update('mac','model')]]]]
+const P=[['iphone','phone','iPhone'],['ipad','ipad','iPad'],['mac','mac','Mac']]
+const fig=(id,dev,dark,cap,html)=>`<figure><figcaption>${cap}, ${dark?'dark':'light'}</figcaption><div class="dev ${dev} ${dev==='mac'?'':'ios'} ${dark?'dk':''}" id="${id}-${dark?'dark':'light'}">${html}</div></figure>`
+document.getElementById('nav').innerHTML=B.map(b=>`<a href="#${b[0]}">${b[1]}</a>`).join('')
+document.getElementById('main').innerHTML=B.map(([id,t,say,f,extra])=>`<section id="${id}"><div class="say"><h2>${t}</h2><p>${say}</p></div>${P.map(([dev,p,name])=>`<div class="row">${[0,1].map(d=>fig(`${id}-${dev}`,dev,d,name,f(p))).join('')}${extra.filter(e=>e[0]===dev).map(([dv,k,cap,g])=>[0,1].map(d=>fig(`${id}-${dv}-${k}`,dv,d,cap,g())).join('')).join('')}</div>`).join('')}</section>`).join('')
+
+// ---------- motion ----------
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches
+/* The dark capsule slides to the choice. */
+function slide(row,jump){const on=row.querySelector('[aria-pressed=true]');let s=row.querySelector('.slide');if(!on){if(s)s.remove();return}if(!s){s=document.createElement('span');s.className='slide';row.prepend(s);jump=1}
+ if(jump)s.style.transition='none';Object.assign(s.style,{left:on.offsetLeft+'px',top:on.offsetTop+'px',width:on.offsetWidth+'px',height:on.offsetHeight+'px'});if(jump){s.offsetWidth;s.style.transition=''}}
+const all=()=>document.querySelectorAll('.chs').forEach(r=>slide(r,1));all();addEventListener('resize',all)
+/* A played clip fills its bars, and the voice moves with it. */
+let playing
+function stop(){if(!playing)return;cancelAnimationFrame(playing.id);playing.b.innerHTML=ic('play');playing.bars.forEach(x=>x.classList.remove('d'));if(playing.orb)playing.orb.level=0;playing=null}
+function play(b){const was=playing&&playing.b===b;stop();if(was)return;const bars=[...b.closest('.clip').querySelectorAll('.wv i')],c=b.closest('.dev').querySelector('[data-orb]'),now=playing={b,bars,orb:c&&c.drop},t0=performance.now();b.innerHTML=ic('stop')
+ const go=t=>{if(playing!==now)return;const f=(t-t0)/4200;if(f>=1)return stop();const at=f*bars.length|0;bars.forEach((x,i)=>x.classList.toggle('d',i<=at));if(now.orb)now.orb.level=.25+.6*Math.abs(Math.sin(t/130)*Math.sin(t/310));now.id=requestAnimationFrame(go)};now.id=requestAnimationFrame(go)}
+/* Names come out from under the letters, and the pick moves to the top. */
+function swap(box,shown,choice){const t=document.createElement('div');t.innerHTML=compare(kind(box.closest('.dev')),shown,choice);const from=t.querySelectorAll('[data-s]');box.querySelectorAll('[data-s]').forEach((e,i)=>e.innerHTML=from[i].innerHTML);box.querySelectorAll('.chs').forEach(r=>slide(r,1))}
+function reveal(box){stop();const at={};box.querySelectorAll('[data-c]').forEach(r=>at[r.dataset.c]=r.getBoundingClientRect().top)
+ swap(box,1,[...box.querySelectorAll('.ch')].findIndex(x=>x.getAttribute('aria-pressed')==='true'));if(still)return
+ box.querySelectorAll('[data-c]').forEach((r,i)=>{r.animate([{transform:`translateY(${at[r.dataset.c]-r.getBoundingClientRect().top}px)`},{transform:'none'}],{duration:520,easing:'cubic-bezier(.3,1.15,.4,1)'});r.querySelector('.flip').animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:260,delay:120+i*110,fill:'backwards'})})}
+document.addEventListener('click',e=>{const ch=e.target.closest('.ch[aria-pressed]');if(ch){const r=ch.parentNode;r.querySelectorAll('.ch').forEach(x=>x.setAttribute('aria-pressed',x===ch));slide(r);return}
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act
+ if(a==='play')play(b)
+ if(a==='reveal')reveal(b.closest('[data-cmp]'))
+ if(a==='again'){stop();swap(b.closest('[data-cmp]'),0)}
+ if(a==='add')b.closest('.comp').querySelector('[data-words]').insertAdjacentHTML('beforeend',` <span class="say1">${b.dataset.t}</span>`)
+ if(a==='tick'||a==='free'){const box=b.closest('[data-clean]'),btn=box.querySelector('[data-act=free]')
+  if(a==='tick'){const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);b.querySelector('.tk').outerHTML=tick(on)}
+  else box.querySelectorAll('.li[aria-pressed=true]').forEach(r=>{r.removeAttribute('aria-pressed');r.style.overflow='hidden';r.animate([{height:r.offsetHeight+'px',opacity:1},{height:0,opacity:0,paddingTop:0,paddingBottom:0}],{duration:still?0:320,easing:'ease-out'}).onfinish=()=>r.remove()})
+  const to=[...box.querySelectorAll('.li[aria-pressed=true]')].reduce((s,r)=>s+ +r.dataset.gb,0),from=parseFloat((btn.textContent.match(/[\d.]+/)||[0])[0]),t0=performance.now();btn.disabled=to===0
+  const go=t=>{const f=still?1:Math.min(1,(t-t0)/300);btn.textContent=to===0&&f===1?'Nothing to free':`Free ${(from+(to-from)*f).toFixed(1)} GB`;if(f<1)requestAnimationFrame(go)};go(t0)}
+})
+/* The download goes on. Its numbers are an example. */
+let f=.38;if(!still)setInterval(()=>{f=f>=.97?.38:f+.006;document.querySelectorAll('#download span[data-gb]').forEach(s=>{s.textContent=`${(3.2*f).toFixed(1)} of 3.2 GB`;s.closest('.li').querySelector('[data-ring]').style.strokeDashoffset=78.5*(1-f)})},400)
+
+/* The voice: a drop of liquid, as in VoiceOrb.swift and Motion.swift. */
+const PAL=[['#1f74f2',['#d9efff','#0a2f8f','#ffb79a','#6cbeff','#145ce8']]]
+class Drop{constructor(form){this.out=[0,0,0,0,0];this.sp=[0,0,0,0,0];this.lv=0;this.level=0;this.t=4;this.form=form}
+ step(s){this.t+=s*(.55+this.level*1.5);const ch=this.level-this.lv;this.lv+=ch*Math.min(1,s*22);const k=Math.ceil(s/.006),h=s/k;for(let m=0;m<5;m++){const n=m+2,r=3.4*Math.sqrt(n*(n*n-1)/6),ph=m*2.1,push=ch*3+this.level*Math.sin(this.t*r*1.2+ph)*.5+.05*Math.sin(this.t*.8+ph),fo=push*r*r*.085/((n-1)*Math.sqrt(n-1));for(let i=0;i<k;i++){this.sp[m]+=(fo-r*r*this.out[m]-2*(.9+n*.45)*this.sp[m])*h;this.out[m]+=this.sp[m]*h}this.out[m]=Math.max(-.16,Math.min(.16,this.out[m]))}}
+ path(c,x,y,r,st=1){c.beginPath();for(let i=0;i<=72;i++){const a=i/72*2*Math.PI;let e=0;for(let m=0;m<5;m++)e+=this.out[m]*Math.cos((m+2)*a+m*2.1+this.t*.12);const q=r*(1+e*st);c.lineTo(x+q*Math.cos(a),y+q*Math.sin(a))}c.closePath()}
+ draw(cv,dark){const c=cv.getContext('2d'),s=cv.width,x=s/2,y=s/2,r=s*.355*(1+this.lv*.13),[body,li]=PAL[0];c.clearRect(0,0,s,s)
+  if(this.lv>.02)for(const k of[2,1]){this.path(c,x,y,Math.min(s*.49,r*(1+.13*k*this.lv)),1+k*.7);c.globalAlpha=.18*this.lv/k*this.form;c.fillStyle=body;c.fill();c.globalAlpha=1}
+  c.save();this.path(c,x,y,r);c.clip();c.fillStyle=body;c.fillRect(0,0,s,s);li.forEach((l,i)=>{const a=this.t*(.5+.13*i)*(i%2?-1:1)+i*2*Math.PI/5,w=r*(.52+.2*Math.sin(this.t*.7+i*2)+this.lv*.12),gx=x+w*Math.cos(a),gy=y+w*Math.sin(a),g=c.createRadialGradient(gx,gy,0,gx,gy,r*(.95+.18*Math.sin(this.t*.5+i)));g.addColorStop(0,l+'f2');g.addColorStop(.55,l+'6e');g.addColorStop(1,l+'00');c.fillStyle=g;c.fillRect(0,0,s,s)})
+  if(this.form<1){c.globalAlpha=1-this.form;c.fillStyle=dark?'#4a4a52':'#d9d9df';c.fillRect(0,0,s,s);c.globalAlpha=1}
+  const g=c.createRadialGradient(x-r*.34,y-r*.46,0,x-r*.34,y-r*.46,r*.8);g.addColorStop(0,'#ffffff80');g.addColorStop(.55,'#ffffff38');g.addColorStop(1,'#ffffff00');c.fillStyle=g;c.fillRect(0,0,s,s);c.restore();this.path(c,x,y,r-s*.006);c.strokeStyle='#ffffff57';c.lineWidth=Math.max(1,s*.014);c.stroke()}}
+const seen=new Set
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.target.drop)e.isIntersecting?seen.add(e.target):seen.delete(e.target);else if(e.isIntersecting)e.target.classList.add('seen')}),{rootMargin:'100px'})
+document.querySelectorAll('[data-orb]').forEach(o=>{o.drop=new Drop(o.dataset.form?+o.dataset.form:1);o.drop.step(.03);o.drop.draw(o,!!o.closest('.dk'));io.observe(o)});document.querySelectorAll('.dev').forEach(d=>io.observe(d))
+let last=performance.now();const tickO=t=>{if(t-last>30){const s=Math.min(.05,(t-last)/1000);last=t;seen.forEach(o=>{o.drop.step(s);o.drop.draw(o,!!o.closest('.dk'))})}requestAnimationFrame(tickO)};if(!still)requestAnimationFrame(tickO)
+</script>
+</body>
+</html>
