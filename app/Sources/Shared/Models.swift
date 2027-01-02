@@ -76,6 +76,8 @@ struct Build: Decodable, Identifiable {
     /// Seconds of work for one second of speech, from the person's own clips.
     var pace: Double?
     var memoryGb: Memory?
+    /// It copies a voice only from recordings whose words are known. Absent if this Vocula cannot run it.
+    var words: Bool?
     var measured: [Finding] = []
     var runtime = "mlx"
 
@@ -154,6 +156,31 @@ extension Catalogue {
         let builds = listing.builds, used = Set(voices.compactMap { speaker(for: $0)?.id })
         return builds.first(where: \.busy) ?? builds.first { $0.installed && used.contains($0.id) }
             ?? builds.first(where: \.installed) ?? builds.first { $0.default == true } ?? builds[0]
+    }
+
+    /// What an installed model speaks, for each language that at least two of them do.
+    var compared: [String] {
+        let spoken = models.flatMap { listing in listing.builds.filter(\.installed).flatMap { _ in listing.languages } }
+        return Dictionary(grouping: spoken) { $0 }.filter { $0.value.count > 1 }.map(\.key)
+    }
+
+    /// The models that can say something for a voice side by side, its own first, and why the others cannot.
+    func contest(for voice: Voice, in language: String) -> (models: [Build], out: [(build: Build, why: String)]) {
+        let own = speaker(for: voice)?.id
+        let wordless = voice.heard(in: language).contains { $0.transcript.isEmpty }
+        var models: [Build] = [], out: [(build: Build, why: String)] = []
+        for build in speakers.filter({ $0.id == own }) + speakers.filter({ $0.id != own }) {
+            if self.models.first(where: { $0.builds.contains { $0.id == build.id } })?.languages.contains(language) != true {
+                out.append((build, "does not speak \(Language.name(language))"))
+            } else if wordless, build.words == true {
+                out.append((build, "needs the words of your recordings"))
+            } else if models.count == 4 {  // As many as the engine takes.
+                out.append((build, "would be one too many to keep in mind"))
+            } else {
+                models.append(build)
+            }
+        }
+        return (models, out)
     }
 
     // MARK: Clean-up

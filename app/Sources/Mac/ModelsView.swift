@@ -8,7 +8,9 @@ struct ModelsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let catalogue = model.catalogue {
+            if model.comparison != nil {
+                CompareView(model: model)
+            } else if let catalogue = model.catalogue {
                 let open = catalogue.models.first { $0.id == model.listing }
                 ScrollView {
                     Group {
@@ -221,16 +223,23 @@ struct ModelsHeader: View {
     var body: some View {
         let listing = model.catalogue?.models.first { $0.id == model.listing }
         HStack(spacing: 6) {
-            if listing != nil {
-                IconButton(symbol: "chevron.left", label: "Back to Models") { model.listing = nil }.padding(.leading, -8)
+            if listing != nil || model.comparison != nil {
+                IconButton(symbol: "chevron.left", label: "Back to Models") {
+                    model.listing = nil
+                    model.endComparison()
+                }
+                .padding(.leading, -8)
             }
-            Text(listing?.name ?? "Models").font(.title3.weight(.semibold)).lineLimit(1)
+            Text(model.comparison != nil ? "Compare" : listing?.name ?? "Models").font(.title3.weight(.semibold)).lineLimit(1)
             Spacer()
             if let catalogue = model.catalogue, let listing {
                 let build = model.picked(of: listing, in: catalogue)
                 if build.installed, catalogue.voices(of: build.id, among: model.voices).isEmpty {
                     Button("Remove") { model.removal = build.id }.buttonStyle(Pill())
                 }
+            } else if model.comparison == nil, model.offersComparison {
+                Button("Compare in my voice", systemImage: "waveform") { model.beginComparison() }
+                    .buttonStyle(Pill(prominent: true))
             }
         }
     }
@@ -252,13 +261,6 @@ extension AppModel {
 extension Standing {
     /// A row with a long sentence or a wide button has no room for the scale.
     fileprivate var leavesRoom: Bool { [nil, .get, .stop, .open].contains(act) && symbol == nil }
-}
-
-extension View {
-    fileprivate func card() -> some View {
-        background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
-    }
 }
 
 /// The one thing to do about a build.

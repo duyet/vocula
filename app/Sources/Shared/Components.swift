@@ -106,6 +106,12 @@ struct StyleMenu: View {
 }
 
 extension View {
+    /// What belongs together, on a surface with an outline.
+    func card() -> some View {
+        background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
+    }
+
     /// A menu that looks as its label does, on a Mac too.
     func toolMenu() -> some View {
         #if os(macOS)

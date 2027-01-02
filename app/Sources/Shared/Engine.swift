@@ -60,6 +60,10 @@ struct SpeechEvent: Decodable {
     var note: String?
     /// Where each word starts. Only the voice built into a device tells.
     var marks: [Mark]?
+    /// Seconds of work on a clip that is compared, without the wait for its model.
+    var took: Double?
+
+    var last: Bool { ["done", "error"].contains(event) }
 }
 
 struct EngineError: LocalizedError {
@@ -204,14 +208,14 @@ struct Engine {
         return try await send("GET", "/models")
     }
 
-    #if os(macOS)
-    /// What the removal gave back, and why some of it stayed.
-    struct Removal: Decodable { let freed: Double; let error: String? }
-
-    /// All there is to get, and what is here. `fresh` looks for a newer list first.
+    /// All there is to get, and what is here. `fresh` looks for a newer list first, which only the Mac may do.
     func catalogue(fresh: Bool = false) async throws -> Catalogue {
         try await send(fresh ? "POST" : "GET", "/catalogue")
     }
+
+    #if os(macOS)
+    /// What the removal gave back, and why some of it stayed.
+    struct Removal: Decodable { let freed: Double; let error: String? }
 
     /// Get a model, or its newer version.
     func getModel(_ id: String) async throws -> Catalogue { try await send("POST", "/models/\(id)") }
@@ -316,12 +320,28 @@ struct Engine {
         onEvent: @MainActor (SpeechEvent) async throws -> Void
     ) async throws {
         if let standalone { return try await standalone.speak(text: text, language: language, job: job, onEvent: onEvent) }
-        var request = try self.request("POST", "/speak", timeout: 1800)
         var wish: [String: Any] = [
-            "voice": voice, "text": text, "language": language, "style": style, "stream": true, "job": job,
+            "voice": voice, "text": text, "language": language, "style": style, "stream": true,
         ]
         wish["model"] = model
-        request.httpBody = try json(wish)
+        try await follow("/speak", wish, job: job, onEvent: onEvent)
+    }
+
+    /// Say one text with several models, handing over each clip as soon as it is made.
+    func compare(
+        voice: String, text: String, language: String, models: [String], job: String,
+        onEvent: @MainActor (SpeechEvent) async throws -> Void
+    ) async throws {
+        let wish: [String: Any] = ["voice": voice, "text": text, "language": language, "models": models]
+        try await follow("/compare", wish, job: job, onEvent: onEvent)
+    }
+
+    /// Hands over the events of a job until its last one.
+    private func follow(
+        _ path: String, _ wish: [String: Any], job: String, onEvent: @MainActor (SpeechEvent) async throws -> Void
+    ) async throws {
+        var request = try self.request("POST", path, timeout: 1800)
+        request.httpBody = try json(wish.merging(["job": job]) { _, new in new })
         var accepted = false
         var delivered = 0
         do {
@@ -332,7 +352,7 @@ struct Engine {
                 let event = try JSONDecoder().decode(SpeechEvent.self, from: Data(line.utf8))
                 try await onEvent(event)
                 delivered += 1
-                if event.event != "audio" { return }
+                if event.last { return }
             }
             throw URLError(.networkConnectionLost)
         } catch let error as URLError where accepted && pairing != nil && error.code != .cancelled {
@@ -356,7 +376,7 @@ struct Engine {
                 for event in log.events.dropFirst(delivered) {
                     try await onEvent(event)
                     delivered += 1
-                    if event.event != "audio" { return }
+                    if event.last { return }
                 }
             } catch let error as URLError where error.code != .cancelled {
                 failures += 1

@@ -1,3 +1,4 @@
+import Accessibility
 import AVFoundation
 import Observation
 #if os(macOS)
@@ -82,6 +83,7 @@ final class AppModel {
         didSet {
             guard selection != oldValue else { return }
             replacing = nil
+            endComparison()
             modelChanged()
         }
     }
@@ -162,6 +164,18 @@ final class AppModel {
     var rendering: UUID?
     private var playRequest = 0
 
+    private(set) var catalogue: Catalogue?
+    #if DEBUG
+    /// The catalogue is made up, so what the engine says does not count.
+    private var staged = false
+    #endif
+    /// The Compare page, while it is open.
+    var comparison: Comparison?
+    /// How often each model was picked in a comparison, by voice. Kept on this device only.
+    private(set) var picks = UserDefaults.standard.dictionary(forKey: "picks") as? [String: [String: Int]] ?? [:] {
+        didSet { UserDefaults.standard.set(picks, forKey: "picks") }
+    }
+
     /// The first page, until the person has begun.
     private(set) var welcoming = !UserDefaults.standard.bool(forKey: "welcomed")
 
@@ -177,6 +191,7 @@ final class AppModel {
     var browsing = false {
         didSet {
             guard !browsing else { return }
+            endComparison()
             listing = nil
             arrived = []
             freed = nil
@@ -187,7 +202,6 @@ final class AppModel {
     var size: String?
     /// How the list is sorted and filtered.
     var shelf = Shelf()
-    private(set) var catalogue: Catalogue?
     private(set) var online = true
     /// The downloads that ended while the page was open.
     private(set) var arrived: Set<String> = []
@@ -207,10 +221,6 @@ final class AppModel {
     private var awaited: (build: String, ours: Bool)?
     /// When the download under way was first seen, and how much was there by then.
     private var pace: (build: String, since: Date, from: Double)?
-    #if DEBUG
-    /// The catalogue is made up, so what the engine says does not count.
-    private var staged = false
-    #endif
     #else
     private static var savedUse: Bool { UserDefaults.standard.object(forKey: "usesMac") as? Bool ?? true }
     private var engine = Engine.current(savedUse ? Pairing.saved : nil)
@@ -461,6 +471,7 @@ final class AppModel {
             deleteClips { $0.voiceID == id }  // Before anything else can fail: no list would show them again.
             #endif
             unsent.removeAll { $0.voice == id }
+            picks[id] = nil
             voices.first { $0.id == id }?.takes.forEach { Engine.forget($0.path) }
             voices = try await engine.voices()
             selection = voices.first?.id
@@ -967,6 +978,7 @@ final class AppModel {
     private func clearPlaying() {
         playRequest += 1  // An effect still being made must no longer start playing.
         for index in turns.indices { turns[index].playing = nil }
+        comparison?.round?.playing = nil
     }
 
     private func queue(_ clip: AVAudioPCMBuffer, sentence: Int, turn id: UUID) {
@@ -1171,13 +1183,25 @@ final class AppModel {
         tab = .teach
     }
 
-    #if os(macOS)
-    /// A made-up catalogue in place of the engine's, for pictures of the app.
+    /// A made-up catalogue in place of the engine's, and a second voice, for pictures of the app.
     func rehearse(_ catalogue: Catalogue) {
         staged = true
         self.catalogue = catalogue
+        voices.append(Voice(
+            id: "mai", name: "Mai", takes: [], cleanSeconds: 9, ready: true, reference: [:], model: "voxcpm2-8bit"))
     }
-    #endif
+
+    func rehearseComparison(_ screen: String) {
+        rehearseRecordings()
+        rehearse(.usual(here: screen == "compare-few" ? 1 : 3))
+        #if os(macOS)
+        browsing = true
+        #endif
+        beginComparison()
+        guard let catalogue, !["compare", "compare-few"].contains(screen) else { return }
+        comparison?.round = .rehearsed(screen, catalogue)
+        picks["stage"] = ["voxcpm2-8bit": 2, "chatterbox": 1]
+    }
     #endif
 
     /// What the engine is doing, while a clip is being made.
@@ -1206,6 +1230,143 @@ final class AppModel {
         #endif
         guard let job else { return }
         await run { try await engine.cancel(job: job) }
+    }
+
+    // MARK: Compare
+
+    /// There is a model to compare others with, and a voice for them.
+    var offersComparison: Bool { voice?.ready == true && catalogue?.speakers.isEmpty == false }
+
+    var contest: (models: [Build], out: [(build: Build, why: String)]) {
+        guard let voice, let catalogue else { return ([], []) }
+        return catalogue.contest(for: voice, in: comparedLanguage)
+    }
+
+    /// The language of the sentence, among those that two models speak.
+    var comparedLanguage: String {
+        let codes = catalogue?.compared ?? []
+        let usual = [voice?.language, heardIn, "en"].compactMap { $0 }.first(where: codes.contains)
+        return [comparison?.spoken, Language.detect(comparison?.text ?? "", among: codes)].compactMap { $0 }.first(where: codes.contains)
+            ?? usual ?? codes.min() ?? heardIn
+    }
+
+    private var sentence: String { comparison?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
+    var canCompare: Bool { !sentence.isEmpty && !generating && !recording && !finishingDictation && contest.models.count > 1 }
+
+    /// Opens the page, or takes another sentence.
+    func beginComparison() {
+        stopRecording()
+        stopPlaying()
+        let spoken = comparison?.spoken
+        comparison = Comparison(text: "", spoken: spoken)
+        changeSentence()
+    }
+
+    func endComparison() {
+        guard let round = comparison?.round else {
+            comparison = nil
+            return
+        }
+        stopPlaying()
+        comparison = nil
+        if round.phase == .making { Task { await cancel() } }
+    }
+
+    func changeSentence() {
+        let said = (voice?.takes.map(\.transcript) ?? []) + [sentence]
+        // Worked out first: the language depends on the comparison, which can't be read while it changes.
+        let next = Lines.sentence(in: comparedLanguage, unlike: said) ?? ""
+        comparison?.text = next
+    }
+
+    /// Our own sentence changes with the language. What the person wrote stays.
+    func compare(in language: String) {
+        let ours = sentence.isEmpty || Lines.sentences.contains(sentence)
+        comparison?.spoken = language
+        if ours { changeSentence() }
+    }
+
+    /// Makes the clips, one after another.
+    func compare() {
+        guard canCompare, let voice else { return }
+        #if os(iOS)
+        guard unlock.allowsClip() else {
+            showingUnlock = true
+            return
+        }
+        #endif
+        let round = Round(sentence, by: contest.models), language = comparedLanguage
+        generating = true
+        stopPlaying()
+        comparison?.round = round
+        job = round.id.uuidString
+        generation = Task { await make(round, for: voice, in: language) }
+    }
+
+    private func make(_ round: Round, for voice: Voice, in language: String) async {
+        let mac = engine.pairing
+        do {
+            try await engine.start()
+            let take = voice.heard(in: language).first ?? voice.takes.first { $0.quality.issue == nil }
+            if let take, let real = try? await sound(take.path) { change(round) { $0.real = real } }
+            try await engine.compare(
+                voice: voice.id, text: round.text, language: language, models: round.clips.map(\.build.id), job: round.id.uuidString
+            ) { event in
+                guard event.event == "clip", let index = event.index else { return change(round) { $0.problem = event.error } }
+                guard let path = event.path else { return change(round) { $0.take(.failed(event.error ?? ""), at: index) } }
+                let clip = try await sound(path)
+                #if os(iOS)
+                Engine.forget(path)
+                // One comparison is one clip, and costs nothing until something can be heard.
+                if comparison?.round?.id == round.id, comparison?.round?.made.isEmpty == true { unlock.spend() }
+                #endif
+                change(round) { $0.take(.made(clip, seconds: event.took ?? 0), at: index) }
+            }
+        } catch is CancellationError {  // Another engine is used now.
+        } catch {
+            if engine.pairing == mac { report(error) }
+        }
+        change(round) { $0.end() }
+        generating = false
+    }
+
+    /// A clip as loud as the others.
+    private func sound(_ path: String) async throws -> Turn {
+        let clip = try Player.load(try await engine.file(path))
+        clip.even()
+        return Turn(sound: clip)
+    }
+
+    /// Nothing happens to a round that was left.
+    private func change(_ round: Round, _ change: (inout Round) -> Void) {
+        guard var now = comparison?.round, now.id == round.id else { return }
+        change(&now)
+        comparison?.round = now
+    }
+
+    /// Plays one clip of the round, or stops it.
+    func hear(_ id: String) {
+        let playing = comparison?.round?.playing == id
+        stopPlaying()
+        guard !playing, let round = comparison?.round, let clip = round.sound(id)?.clips.first else { return }
+        change(round) { $0.playing = id }
+        player.enqueue(clip) { [weak self] in self?.change(round) { $0.playing = nil } }
+    }
+
+    func pick(_ pick: Round.Pick) { comparison?.round?.choose(pick) }
+
+    func showNames() {
+        guard let voice, let round = comparison?.round, round.canShow else { return }
+        comparison?.round?.show()
+        if case .one = round.pick, let winner = comparison?.round?.winner {
+            picks[voice.id, default: [:]][winner.build.id, default: 0] += 1
+        }
+        if let title = comparison?.round?.title { AccessibilityNotification.Announcement(title).post() }
+    }
+
+    /// The picks for a voice, by the names of the models.
+    func named(picks voice: String) -> [String: Int] {
+        Dictionary((picks[voice] ?? [:]).map { (catalogue?.build($0)?.name ?? $0, $1) }, uniquingKeysWith: +)
     }
 
     /// The clip on screen, and the others, newest first.
@@ -1563,6 +1724,8 @@ final class AppModel {
         try? keepTakes(in: Standalone())  // One that fails stays, and the app offers to save it again.
         stopPlaying()
         generation?.cancel()  // Before closing: a closed connection must not be used again.
+        comparison = nil
+        catalogue = nil
         engine.close()
         engine = next
         away = false
