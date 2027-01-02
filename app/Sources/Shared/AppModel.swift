@@ -90,6 +90,8 @@ final class AppModel {
     var consent = false
     var deleting: String?
     var pickingFiles = false
+    /// The same from the page of a voice that speaks, which has its own file picker.
+    var pickingMore = false
     /// The voice whose recorder is open in place of the drop area.
     var recorderFor: String?
     /// Set while uploaded files are read and checked, and afterwards what came of them.
