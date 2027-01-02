@@ -15,8 +15,16 @@ struct Banner: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             #endif
         }
+        #if os(macOS)
         .padding(10)
         .background(Theme.accent.opacity(0.14))
+        #else
+        .font(.callout)
+        .padding(14)
+        .background(Theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        #endif
     }
 
     private var label: some View {

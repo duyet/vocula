@@ -93,12 +93,59 @@ final class ModelTests: XCTestCase {
         model.heard = "the quiet river"
         XCTAssertEqual(model.wordsHeard, 3)
     }
+}
 
-    func testDemoKeepsVoicesAndSplitsSentences() {
-        let demo = Demo()
-        _ = demo.createVoice(name: "Mine")
-        XCTAssertEqual(demo.voices().map(\.name), ["Demo voice", "Mine"])
-        XCTAssertTrue(demo.voices().allSatisfy(\.ready))
-        XCTAssertEqual(Demo.sentences("One. Two! Three?").count, 3)
+/// Without a Mac the recordings on the iPhone are the only copy.
+@MainActor
+final class StandaloneTests: XCTestCase {
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vocula-standalone-test")
+    private let wav = wavData([Int16](repeating: 0, count: 24000), rate: 24000)
+
+    override func setUp() { try? FileManager.default.removeItem(at: folder) }
+
+    func testRecordingsSurviveARelaunchInAMovedFolder() throws {
+        let store = Standalone(folder: folder)
+        XCTAssertEqual(try store.voices().count, 0)
+        let voice = try store.createVoice(name: "Mine")
+        _ = try store.addTake(voice: voice.id, wav: wav, transcript: "Bonjour", language: "fr")
+
+        // iOS gives the app's folder a new path when the app is updated.
+        let moved = folder.deletingLastPathComponent().appendingPathComponent("vocula-standalone-moved")
+        try? FileManager.default.removeItem(at: moved)
+        try FileManager.default.moveItem(at: folder, to: moved)
+        let take = try XCTUnwrap(Standalone(folder: moved).voices().first?.takes.first)
+        XCTAssertEqual(take.transcript, "Bonjour")
+        XCTAssertEqual(take.language, "fr")
+        XCTAssertEqual(take.quality.seconds, 1, accuracy: 0.01)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: take.path)), wav)
+    }
+
+    func testAListThatCannotBeReadIsNotSavedOver() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let list = folder.appendingPathComponent("voices.json")
+        try Data("broken".utf8).write(to: list)
+        let store = Standalone(folder: folder)
+        XCTAssertThrowsError(try store.createVoice(name: "Mine"))
+        XCTAssertEqual(try Data(contentsOf: list), Data("broken".utf8))
+    }
+
+    func testDeletingATakeRemovesItsFileOnly() throws {
+        let store = Standalone(folder: folder)
+        let voice = try store.createVoice(name: "Mine")
+        _ = try store.addTake(voice: voice.id, wav: wav, transcript: "One", language: "en")
+        let both = try store.addTake(voice: voice.id, wav: wav, transcript: "Two", language: "en").takes
+        let left = try store.deleteTake(voice: voice.id, take: both[0].id).takes
+        XCTAssertEqual(left.map(\.transcript), ["Two"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: both[0].path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: both[1].path))
+    }
+
+    func testTextIsSplitIntoSentences() {
+        XCTAssertEqual(Standalone.sentences("One. Two! Three?").count, 3)
+    }
+
+    func testTheBuiltInVoiceSpeaksTheLanguageAsked() {
+        XCTAssertEqual(BuiltInVoice.voice("en")?.language.hasPrefix("en"), true)
+        XCTAssertTrue(BuiltInVoice.languages.contains("en"))
     }
 }

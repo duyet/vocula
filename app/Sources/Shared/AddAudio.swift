@@ -1,7 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where audio is added without the recorder: drop files on it (Mac), choose them, or start recording.
+#if os(macOS)
+/// Where audio is added without the recorder: drop files on it, choose them, or start recording.
 struct DropArea: View {
     @Bindable var model: AppModel
     let voice: Voice
@@ -14,7 +15,7 @@ struct DropArea: View {
             } else {
                 Text(model.dropTargeted ? "Drop to add" : "Add audio of one voice")
                     .font(Theme.serif(22)).multilineTextAlignment(.center)
-                Text("\(invitation) WAV, MP3, M4A and more.")
+                Text("Drop files here, or record a few lines. WAV, MP3, M4A and more.")
                     .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { buttons }
@@ -38,22 +39,12 @@ struct DropArea: View {
         .overlay(
             RoundedRectangle(cornerRadius: 18)
                 .strokeBorder(model.dropTargeted ? Theme.accent : Theme.muted.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
-        #if os(macOS)
         .dropDestination(for: URL.self) { urls, _ in
             Task { await model.addFiles(urls) }
             return !urls.isEmpty
         } isTargeted: {
             model.dropTargeted = $0
         }
-        #endif
-    }
-
-    private var invitation: String {
-        #if os(macOS)
-        "Drop files here, or record a few lines."
-        #else
-        "Choose audio files, or record a few lines."
-        #endif
     }
 
     @ViewBuilder private var buttons: some View {
@@ -66,6 +57,7 @@ struct DropArea: View {
             .tint(Theme.accent)
     }
 }
+#endif
 
 /// A half circle that fills with clean speech, marked where the voice starts to sound close.
 struct VoiceMeter: View {
@@ -76,12 +68,19 @@ struct VoiceMeter: View {
     let best: Double
     let level: Float
     let compact: Bool
+    /// Without a Mac nothing checks the takes or learns from them, so only the amount is told.
+    var standalone = false
 
     private var full: Bool { seconds >= best }
     private var amount: String { full ? "Full" : "\(Int(seconds)) s" }
-    private var caption: String { full ? "\(Int(seconds)) s recorded" : "of clean speech" }
+    private var caption: String { full ? "\(Int(seconds)) s recorded" : standalone ? "recorded" : "of clean speech" }
 
     private var advice: String {
+        if standalone {
+            return full
+                ? "That is as much as a Mac needs to copy a voice."
+                : "A Mac copies a voice best from about \(Int(best)) s."
+        }
         if full { return "The model uses about \(Int(best)) s, picked from your best takes." }
         if seconds >= minimum { return "Sounds close already. \(Int((best - seconds).rounded(.up))) s more fills the meter." }
         if seconds > 0 { return "Ready to try. \(Int((minimum - seconds).rounded(.up))) s more will sound much closer." }
@@ -133,7 +132,7 @@ struct VoiceMeter: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Int(seconds)) seconds of clean speech. \(advice)")
+        .accessibilityLabel("\(Int(seconds)) seconds \(standalone ? "recorded" : "of clean speech"). \(advice)")
     }
 
     private var orb: some View {

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run the iPhone app in simulators of several screen sizes and save pictures to app/build/screenshots.
 # Fails if the app does not stay running. Needs Xcode and XcodeGen.
+# Takes patterns of device types to use instead of the four sizes, such as "iPhone 17 Pro Max".
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -31,14 +32,18 @@ capture() { # every screen on the current device
   limit 420 xcrun simctl bootstatus "$device" -b >/dev/null || return 1
   limit 180 xcrun simctl install "$device" "$app" || return 1
   limit 60 xcrun simctl ui "$device" appearance light || return 1
-  shot connect && shot teach -demo && shot speak -demo -speak || return 1
+  # The recordings that "teach" makes stay, so it comes after the screens without any.
+  for screen in welcome speak clip record settings mac teach; do
+    shot $screen -show $screen || return 1
+  done
   limit 60 xcrun simctl ui "$device" appearance dark || return 1
-  shot speak-dark -demo -speak
+  shot clip-dark -show clip
 }
 
 # The newest installed device type matching each pattern that the current runtime can create:
 # small, large, small tablet, large tablet.
-for pattern in "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13-inch"; do
+(($#)) || set -- "iPhone SE \(3rd" "iPhone 1[67] Pro Max" "iPad mini" "iPad Pro 13-inch"
+for pattern in "$@"; do
   type=""
   for candidate in $(xcrun simctl list devicetypes | grep -E "$pattern" | tail -r | sed -E 's/.*\((com\.apple[^)]*)\)$/\1/'); do
     # Old models stay listed although no installed runtime runs them.

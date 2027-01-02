@@ -42,10 +42,10 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: net.duyet.vocula
             CFBundleURLSchemes: [vocula]
-        NSLocalNetworkUsageDescription: Vocula connects to your Mac, which stores your voices and generates speech.
+        NSLocalNetworkUsageDescription: Vocula connects to the Mac you pair, which keeps your voices and makes the speech.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSMicrophoneUsageDescription: Vocula records the lines you read and sends them to your Mac so it can speak in your voice.
+        NSMicrophoneUsageDescription: Vocula records the lines you read and the words you dictate. They stay on this device, or go to your own Mac if you pair one.
         NSSpeechRecognitionUsageDescription: Vocula lights up words as you read them. Recognition runs on this device.
     settings:
       base:

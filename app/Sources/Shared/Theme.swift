@@ -11,7 +11,22 @@ enum Theme {
     static let muted = color(0x73726C, 0xA6A49C)
     static let accent = color(0xB4532F, 0xD97757)  // Light: white text on it reads at 4.5:1 or better.
 
-    static func serif(_ size: CGFloat) -> Font { .system(size: size, design: .serif) }
+    static func serif(_ size: CGFloat) -> Font {
+        #if os(iOS)
+        // The text style of about this size, so the words grow with the person's text size.
+        let style: Font.TextStyle = switch size {
+        case ..<17: .callout
+        case ..<20: .body
+        case ..<22: .title3
+        case ..<26: .title2
+        case ..<32: .title
+        default: .largeTitle
+        }
+        return .system(style, design: .serif)
+        #else
+        return .system(size: size, design: .serif)
+        #endif
+    }
 
     private static func color(_ light: Int, _ dark: Int) -> Color {
         #if os(macOS)

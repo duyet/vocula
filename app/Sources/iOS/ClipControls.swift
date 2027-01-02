@@ -7,46 +7,55 @@ struct ClipControls: View {
     let turn: Turn
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 16) {
-                let playing = turn.playing.map { $0 < turn.clips.count } ?? false
-                IconButton(symbol: playing ? "stop.fill" : "play.fill", label: playing ? "Stop" : "Play") {
-                    playing ? model.stopPlaying() : model.play(turn)
+        let playing = turn.playing.map { $0 < turn.clips.count } ?? false
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Button { playing ? model.stopPlaying() : model.play(turn) } label: {
+                    Image(systemName: playing ? "stop.fill" : "play.fill")
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.accent, in: Circle())
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                if turn.file != nil {
-                    if model.rendering == turn.id {
-                        ProgressView().controlSize(.small)
-                        Text(turn.effect == .normal ? "Preparing…" : "Making \(turn.effect.rawValue)…")
-                            .foregroundStyle(Theme.muted)
-                    } else {
-                        effects
-                    }
-                    export.disabled(model.rendering != nil)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(playing ? "Stop" : "Play")
+                Waveform(levels: turn.peaks, slots: 32, fill: true)
+                Spacer(minLength: 0)
+                if turn.file != nil { export.disabled(model.rendering != nil) }
             }
-            .frame(minHeight: 36)
+            if turn.file != nil { effects }
             if let duration = turn.duration {
-                Text("\(turn.voiceName) · \(duration, specifier: "%.1f") s")
+                Text(model.rendering == turn.id
+                    ? "Preparing…" : "\(turn.voiceName) · \(String(format: "%.1f", duration)) s")
                     .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
             }
         }
-        .font(.callout)
+        .padding(14)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
     }
 
     private var effects: some View {
-        Menu {
-            ForEach(VoiceEffect.allCases, id: \.self) { effect in
-                Button { model.choose(effect, for: turn.id) } label: {
-                    if effect == turn.effect {
-                        Label(effect.rawValue, systemImage: "checkmark")
-                    } else {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(VoiceEffect.allCases, id: \.self) { effect in
+                    let chosen = effect == turn.effect
+                    Button { model.choose(effect, for: turn.id) } label: {
                         Text(effect.rawValue)
+                            .font(.callout)
+                            .foregroundStyle(chosen ? .white : Theme.ink)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(chosen ? Theme.accent : Theme.bubble, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Effect: \(effect.rawValue)")
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
-        } label: {
-            Text("Effect: \(turn.effect.rawValue)").lineLimit(1)
         }
+        .disabled(model.rendering != nil)
     }
 
     /// The share sheet includes "Save to Files", so one list covers sharing and saving.
@@ -57,8 +66,9 @@ struct ClipControls: View {
                 Button("WAV, full quality") { share(.wav) }
             }
         } label: {
-            Label("Export", systemImage: "square.and.arrow.up")
+            Image(systemName: "square.and.arrow.up").font(.title3).frame(width: 44, height: 44)
         }
+        .accessibilityLabel("Export")
     }
 
     private func share(_ format: AudioFormat) {

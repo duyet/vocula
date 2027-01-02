@@ -22,16 +22,15 @@ struct TeachView: View {
                     add
                     if let note = model.uploadNote, note.voice == voice.id { uploaded(note) }
                 }
-                if isDemo {
-                    Text("Practice takes stay on this device. With a Mac, your best takes become your voice.")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                } else {
-                    used
-                }
+                #if os(iOS)
+                if model.standalone { macNote } else { used }
+                #else
+                used
+                #endif
                 takes
             }
             .frame(maxWidth: 760)
-            .padding(24)
+            .padding(narrow ? 16 : 24)
             .frame(maxWidth: .infinity)
         }
         .fileImporter(isPresented: $model.pickingFiles, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
@@ -56,18 +55,22 @@ struct TeachView: View {
     }
 
     @ViewBuilder private var source: some View {
+        #if os(iOS)
+        reader  // A phone has nothing to drop, so the line and the microphone are there at once.
+        #else
         if model.recorderOpen {
             reader
         } else {
             DropArea(model: model, voice: voice)
         }
+        #endif
     }
 
     private func meter(compact: Bool) -> some View {
         VoiceMeter(
             seconds: voice.cleanSeconds, pending: model.recording ? model.recorded : 0,
             minimum: voice.minSeconds ?? 5, best: voice.bestSeconds ?? 12,
-            level: model.recording ? model.levels.last ?? 0 : 0, compact: compact)
+            level: model.recording ? model.levels.last ?? 0 : 0, compact: compact, standalone: model.standalone)
     }
 
     private func uploaded(_ note: UploadNote) -> some View {
@@ -82,13 +85,17 @@ struct TeachView: View {
         .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 12))
     }
 
-    private var isDemo: Bool {
-        #if os(iOS)
-        model.demo
-        #else
-        false
-        #endif
+    #if os(iOS)
+    /// What the recordings are good for, said before anyone records twelve lines and expects a voice.
+    private var macNote: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Your recordings stay on this \(UIDevice.current.model). Turning them into your voice needs a Mac, and you can move them to one later.")
+                .font(.callout).foregroundStyle(Theme.muted)
+            Button("How that works") { model.showMac() }.linkStyle().font(.callout)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+    #endif
 
     private var reader: some View {
         VStack(spacing: 14) {
@@ -98,7 +105,7 @@ struct TeachView: View {
                     Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
                 }
                 Spacer()
-                LanguageMenu(languages: model.languages, selected: model.language, offersAuto: true) {
+                LanguageMenu(languages: model.languages, selected: model.language, offersAuto: model.offersAuto) {
                     model.choose(language: $0)
                 }
                 .disabled(model.recording || model.transcribing)
@@ -111,7 +118,7 @@ struct TeachView: View {
             } else {
                 line
             }
-            Waveform(levels: model.levels)
+            Waveform(levels: model.levels, slots: narrow ? 48 : 64)  // 64 bars are wider than a small phone.
             Circle()
                 .fill(Theme.accent)
                 .frame(width: 68, height: 68)
@@ -127,6 +134,14 @@ struct TeachView: View {
                 .accessibilityAction { model.recording ? model.stopRecording() : model.startRecording() }
             Text(hint).font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             HStack {
+                #if os(iOS)
+                if let status = model.uploading {
+                    ProgressView().controlSize(.small)
+                    Text(status).foregroundStyle(Theme.muted)
+                } else {
+                    Button("Add audio files", systemImage: "square.and.arrow.down") { model.pickingFiles = true }.linkStyle()
+                }
+                #else
                 Button("Upload files instead") {
                     model.recorderFor = nil
                     model.pickingFiles = true
@@ -134,6 +149,7 @@ struct TeachView: View {
                 .linkStyle()
                 Spacer()
                 Button("Done") { model.recorderFor = nil }.linkStyle()
+                #endif
             }
             .font(.callout)
             .disabled(model.recording || model.transcribing || model.pending != nil || model.uploading != nil)
@@ -265,9 +281,9 @@ struct TeachView: View {
     private var takes: some View {
         VStack(spacing: 0) {
             ForEach(voice.takes.reversed()) { take in
+                let used = reference.contains { $0.id == take.id }
                 HStack(spacing: 8) {
                     IconButton(symbol: "play.fill", label: "Play take") { model.playTake(take.path) }
-                    let used = reference.contains(where: { $0.id == take.id })
                     VStack(alignment: .leading) {
                         words(of: take)
                         if let source = take.source {
@@ -277,18 +293,26 @@ struct TeachView: View {
                             Text(issue).font(.caption).foregroundStyle(Theme.accent)
                         }
                         #if os(iOS)
-                        if used { Text("in reference").font(.caption).foregroundStyle(Theme.muted) }
+                        Text(details(of: take, used: used)).font(.caption).foregroundStyle(Theme.muted)
                         #endif
                     }
                     Spacer()
                     #if os(macOS)
                     if used { Text("in reference").font(.caption).foregroundStyle(Theme.muted) }
-                    #endif
-                    if !isDemo {
-                        Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
-                    }
+                    Text("\(take.quality.score)").font(.callout.monospacedDigit()).help("Take quality out of 100")
                     IconButton(symbol: "arrow.counterclockwise", label: "Record this line again") { model.redo(take) }
                     IconButton(symbol: "trash", label: "Delete take") { Task { await model.delete(take) } }
+                    #else
+                    Menu {
+                        Button("Correct the words", systemImage: "pencil") { model.editing = (take.id, take.transcript) }
+                        Button("Record again", systemImage: "arrow.counterclockwise") { model.redo(take) }
+                        Button("Delete", systemImage: "trash", role: .destructive) { Task { await model.delete(take) } }
+                    } label: {
+                        Image(systemName: "ellipsis").foregroundStyle(Theme.muted)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Take options")
+                    #endif
                 }
                 .padding(.vertical, 5)
                 Divider()
@@ -298,6 +322,14 @@ struct TeachView: View {
 }
 
 extension TeachView {
+    #if os(iOS)
+    private func details(of take: Take, used: Bool) -> String {
+        let seconds = String(format: "%.1f s", take.quality.seconds)
+        if model.standalone { return seconds }
+        return "\(seconds) · \(take.quality.score) of 100" + (used ? " · in reference" : "")
+    }
+    #endif
+
     /// A take's words. Tap them to correct them.
     @ViewBuilder fileprivate func words(of take: Take) -> some View {
         if model.editing?.take == take.id {

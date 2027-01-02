@@ -17,14 +17,15 @@ enum Language {
     /// Apple's recognizer, only when this device can run it without sending audio away.
     /// Burmese, Khmer, Lao, Swahili and Tagalog have none.
     static func recognizer(_ code: String) -> SFSpeechRecognizer? {
-        guard let identifier = speechLocales[code],
+        guard let identifier = regions[code],
               let recognizer = SFSpeechRecognizer(locale: Locale(identifier: identifier)),
               recognizer.supportsOnDeviceRecognition
         else { return nil }
         return recognizer
     }
 
-    private static let speechLocales = [
+    /// The region whose accent stands for a language.
+    static let regions = [
         "ar": "ar-SA", "da": "da-DK", "de": "de-DE", "el": "el-GR", "en": "en-US", "es": "es-ES",
         "fi": "fi-FI", "fr": "fr-FR", "he": "he-IL", "hi": "hi-IN", "id": "id-ID", "it": "it-IT",
         "ja": "ja-JP", "ko": "ko-KR", "ms": "ms-MY", "nl": "nl-NL", "no": "nb-NO", "pl": "pl-PL",

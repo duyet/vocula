@@ -184,7 +184,7 @@ jobs:
           done
           exit $failed
 
-      # The demo on the smallest and largest phone and tablet; fails if the app does not stay running.
+      # The app without a Mac on the smallest and largest phone and tablet; fails if the app does not stay running.
       - name: Screenshots in four sizes
         if: ${{ !cancelled() && env.DEVICES == 'true' }}
         timeout-minutes: 50
