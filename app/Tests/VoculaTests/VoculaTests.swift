@@ -1,4 +1,5 @@
 import AVFoundation
+import Security
 import XCTest
 
 @testable import Vocula

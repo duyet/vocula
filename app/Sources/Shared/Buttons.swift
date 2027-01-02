@@ -21,6 +21,7 @@ struct Pill: ButtonStyle {
         configuration.label
             .font(.body.weight(weight))
             .lineLimit(1)
+            .minimumScaleFactor(0.85)  // Two side by side on the smallest iPhone.
             .foregroundStyle(!prominent ? Theme.ink : color == nil ? Theme.onAccent : .white)
             .padding(.horizontal, side)
             .frame(minHeight: height)
