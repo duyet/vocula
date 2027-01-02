@@ -65,9 +65,10 @@ final class PairingTests: XCTestCase {
         let move = app.buttons["Move"].firstMatch
         XCTAssert(move.waitForExistence(timeout: 10), "The app does not offer to move the recordings")
         move.tap()
-        XCTAssert(
-            app.staticTexts["What should My voice say?"].waitForExistence(timeout: 60)
-                || app.staticTexts["My voice needs one clean line"].exists, "The Mac does not have the voice")
+        // Named "My voice 2" when an earlier device moved one, and silence is no clean line.
+        let moved = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH 'My voice' AND label ENDSWITH 'needs one clean line'")).firstMatch
+        XCTAssert(moved.waitForExistence(timeout: 60), "The Mac does not have the voice")
         showRecordings()
         XCTAssert(recorded.waitForExistence(timeout: 60), "The Mac does not have the recordings")
         XCTAssertFalse(move.exists, "The app still offers to move them")
