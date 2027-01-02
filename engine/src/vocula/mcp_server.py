@@ -35,7 +35,7 @@ async def list_voices() -> list[dict]:
 
 @mcp.tool()
 async def list_models() -> list[dict]:
-    """List speech models. Only those marked tested have been verified on this setup."""
+    """List speech models. Only an installed one can speak: the person gets others in Vocula on the Mac, under Models."""
     return await _call("GET", "/models")
 
 
@@ -51,7 +51,7 @@ async def speak(
     """Generate one WAV of `text` in a recorded voice.
 
     out_path must be an absolute .wav path; leave empty to use Vocula's output folder.
-    model is for this request only; leave empty for the model chosen for the voice.
+    model is for this request only, and has to be installed; leave empty for the model chosen for the voice.
     style is optional delivery direction such as "calm, slightly slower".
     Returns the file path, its duration in seconds and per-sentence timings, and a note if
     another model than the chosen one had to speak.

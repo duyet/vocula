@@ -16,7 +16,7 @@ from unittest import mock
 
 from vocula import downloads, registry, service
 from vocula.downloads import File, Part, fetch, folder
-from vocula.models import DEFAULT_MODEL, Engine
+from vocula.models import DEFAULT_MODEL
 from vocula.voices import VoiceError
 
 OLD, NEW = "a" * 40, "b" * 40
@@ -29,7 +29,11 @@ def listed(path: str, content: bytes) -> File:
 
 
 def part(revision=NEW, repo="mlx-community/Model") -> Part:
-    return Part(repo, revision, (listed("config.json", CONFIG), listed("model.safetensors", WEIGHTS)))
+    return Part(repo, revision, (listed("config.json", CONFIG), listed("model.safetensors", weights(revision))))
+
+
+def weights(revision) -> bytes:
+    return WEIGHTS if revision == NEW else WEIGHTS[::-1]
 
 
 class ServerTest(unittest.TestCase):
@@ -43,6 +47,7 @@ class ServerTest(unittest.TestCase):
         self.files: dict[str, bytes] = {}
         self.asked: list = []
         self.status, self.headers, self.ranges = 200, {}, True
+        self.hold, self.go_on = 0, threading.Event()  # Bytes to send before waiting for `go_on`.
         self.breaks_after: list[int] = []  # Bytes to send before the connection breaks, one for each request.
 
         class Handler(BaseHTTPRequestHandler):
@@ -59,6 +64,10 @@ class ServerTest(unittest.TestCase):
                 content = content or b""
                 self.send_header("Content-Length", str(len(content)))
                 self.end_headers()
+                if test.hold and len(content) > test.hold:
+                    self.wfile.write(content[: test.hold])
+                    test.go_on.wait(10)
+                    content = content[test.hold :]
                 if status != 304:
                     self.wfile.write(content[: test.breaks_after.pop(0)] if test.breaks_after else content)
 
@@ -66,6 +75,7 @@ class ServerTest(unittest.TestCase):
                 pass
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.handle_error = lambda *_: None  # A download that was stopped hangs up.
         self.address = f"http://127.0.0.1:{server.server_port}"
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(server.server_close)
@@ -92,7 +102,7 @@ class DownloadTest(ServerTest):
     def publish(self, revision, **changed):
         base = f"/mlx-community/Model/resolve/{revision}"
         self.files[f"{base}/config.json"] = changed.get("config", CONFIG)
-        self.files[f"{base}/model.safetensors"] = changed.get("weights", WEIGHTS)
+        self.files[f"{base}/model.safetensors"] = changed.get("weights", weights(revision))
         self.files[f"{base}/modeling.py"] = b"print('code')"
 
     def kept(self):
@@ -164,7 +174,7 @@ class DownloadTest(ServerTest):
         self.assertEqual((folder(part()) / "model.safetensors").read_bytes(), WEIGHTS)
         self.assertEqual([headers.get("Range") for _, headers in self.asked], ["bytes=1200000-"])
         self.assertEqual(heard[1], ("checking", len(CONFIG)))
-        self.assertGreater(heard[2][1], 1_200_000)
+        self.assertGreater(next(done for stage, done in heard[1:] if stage == "downloading"), 1_200_000)
         self.assertEqual(self.kept(), [f"{NEW}.json", "config.json", "main", "model.safetensors"])
 
     def test_what_is_left_of_a_download_is_checked_too(self):
@@ -268,14 +278,14 @@ class DownloadTest(ServerTest):
 
     def test_the_parts_of_a_model_are_installed_and_changed_together(self):
         def both(revision):
-            return part(revision), Part("mlx-community/Second", revision, (listed("second.json", CONFIG),))
+            return part(revision), Part("mlx-community/Second", revision, (listed("second.json", revision.encode()),))
 
         spec = dataclasses.replace(registry.Registry().specs["chatterbox"], parts=both(OLD))
         self.publish(OLD)
         with self.assertRaises(VoiceError):
             fetch(both(OLD))
         self.assertIsNone(spec.folder())
-        self.files[f"/mlx-community/Second/resolve/{OLD}/second.json"] = CONFIG
+        self.files[f"/mlx-community/Second/resolve/{OLD}/second.json"] = OLD.encode()
         fetch(both(OLD))
         self.assertTrue(spec.folder())
         with self.assertRaises(VoiceError):  # The first part of the new version is there, the second is not.
@@ -325,21 +335,6 @@ print(snapshot_download("mlx-community/Model", allow_patterns=["*.safetensors"])
 """
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
         self.assertEqual(done.stdout.split(), [str(folder(part()).resolve()), "True"])
-
-    def test_the_engine_reports_progress_and_says_what_to_do_after_a_failure(self):
-        spec = mock.Mock(id="model", label="Model", download_gb=0.1, parts=(part(),))
-        engine, seen = Engine(), []
-
-        def arrive(parts, report):
-            report("downloading", 1_500_000_000)
-            seen.append(engine.progress)
-
-        with mock.patch("vocula.models.fetch", arrive):
-            engine._download(spec)
-        self.assertEqual(seen, [{"stage": "downloading", "model": "model", "gb": 0.1, "done_gb": 1.5}])
-        self.files.clear()
-        with self.assertRaisesRegex(VoiceError, "error 404"):
-            engine._download(spec)
 
 
 class RegistryTest(ServerTest):
@@ -543,9 +538,10 @@ class RegistryTest(ServerTest):
         view = {view["id"]: view for view in service.models_view(service.State())}
         self.assertEqual(list(view), ["voxcpm2-8bit", "voxcpm2-4bit", "voxcpm2-bf16", "qwen3-tts", "chatterbox"])
         self.assertEqual(
-            {**view["voxcpm2-8bit"], "codes": None, "languages": None},
+            {**view["voxcpm2-8bit"], "codes": None, "languages": None, "left": None},
             {"id": "voxcpm2-8bit", "label": "VoxCPM2 8-bit", "languages": None, "codes": None, "download_gb": 3.2,
-             "tested": True, "styles": True, "default": True, "loaded": False},
+             "tested": True, "styles": True, "default": True, "loaded": False,
+             "state": "missing", "installed": False, "newest": False, "left": None, "done": 0, "error": None},
         )
         # Apps that are already installed cannot read the answer without this text.
         self.assertIsInstance(view["chatterbox"]["languages"], str)
@@ -565,6 +561,7 @@ class StartTest(ServerTest):
             mock.patch.object(service, "make_handler", side_effect=lambda state, *_: kept.append(state)),
         ):
             service.main()
+            kept[0].shelf.worker.shutdown()
             for thread in set(threading.enumerate()) - before:
                 thread.join(10)
         return kept[0]

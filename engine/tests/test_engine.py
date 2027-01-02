@@ -19,7 +19,7 @@ import anyio
 import numpy as np
 import soundfile as sf
 
-from vocula import mcp_server, service, share
+from vocula import downloads, mcp_server, service, share
 from vocula.audio import speech_input
 from vocula.models import Engine, split_text
 from vocula.refcache import EXPECTED, MAX_ENTRIES, cache_reference_encoding
@@ -37,6 +37,17 @@ def wav(seconds=5.0, level=0.2, noise=0.0005, rate=48000) -> bytes:
     buffer = io.BytesIO()
     sf.write(buffer, samples.astype("float32"), rate, format="WAV")
     return buffer.getvalue()
+
+
+def install(state, *names):
+    """Put models on this Mac: files of the right size, which take no space."""
+    for part in (part for name in names for part in state.registry.specs[name].parts):
+        for file in part.files:
+            path = downloads.root() / part.name / "snapshots" / part.revision / file.path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "wb") as content:
+                content.truncate(file.size)
+        downloads._write(downloads.root() / part.name / "refs" / "main", part.revision)
 
 
 class LibraryTest(unittest.TestCase):
@@ -242,6 +253,7 @@ class SharedStateTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.state = service.State()
+        install(self.state, "voxcpm2-8bit")
 
     def test_queued_requests_keep_their_own_reference(self):
         voice = self.state.library.create("Me", consent=True)["id"]
@@ -310,6 +322,7 @@ class VoiceModelTest(unittest.TestCase):
     def start(self):
         """Start the service, as after a restart of the Mac."""
         self.state = service.State()
+        install(self.state, "voxcpm2-8bit", "voxcpm2-4bit", "chatterbox")
         self.used = []
 
         def speak(spec, *rest):
@@ -360,6 +373,12 @@ class VoiceModelTest(unittest.TestCase):
         with mock.patch("vocula.client.call", call):
             self.assertEqual(anyio.run(mcp_server.speak, "Hi.", "Me")["model"], "chatterbox")
             self.assertEqual(anyio.run(mcp_server.list_voices)[0]["model"], "chatterbox")
+
+    def test_claude_code_starts_no_download(self):
+        for model in ("qwen3-tts", "voxcpm2-bf16"):
+            with self.assertRaisesRegex(VoiceError, "not on the Mac yet"):
+                self.state.speak({"voice": self.voice, "text": "Hi.", "model": model})
+        self.assertEqual((self.used, self.state.shelf.jobs, self.state.busy), ([], {}, 0))
 
     def test_a_voice_whose_model_is_gone_speaks_with_the_default_and_says_so(self):
         self.state.library.set_model(self.voice, "withdrawn-model")
@@ -641,7 +660,7 @@ class SharingTest(unittest.TestCase):
         self.addCleanup(self.state.sharing.disable)
         self.query = {k: v[0] for k, v in parse_qs(urlsplit(self.link).query).items()}
 
-    def request(self, path, token=None, body=None):
+    def request(self, path, token=None, body=None, method=None):
         context = ssl.create_default_context()
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
@@ -649,6 +668,7 @@ class SharingTest(unittest.TestCase):
             f"https://127.0.0.1:{self.query['port']}{path}",
             data=None if body is None else json.dumps(body).encode(),
             headers={"Authorization": f"Bearer {token or self.query['token']}"},
+            method=method,
         )
         try:
             with urllib.request.urlopen(request, context=context, timeout=10) as response:
@@ -725,6 +745,28 @@ class SharingTest(unittest.TestCase):
         with mock.patch.object(self.state, "download_stt") as download:
             self.assertEqual(self.request("/stt", body={})[0], 403)
         download.assert_not_called()
+
+    def test_a_phone_cannot_get_stop_or_remove_a_model(self):
+        install(self.state, "chatterbox")
+        for method, path in [
+            ("POST", "/models/voxcpm2-4bit"),
+            ("POST", "/models/voxcpm2-4bit/stop"),
+            ("DELETE", "/models/chatterbox"),
+            ("POST", "/catalogue"),  # Only the Mac asks GitHub.
+        ]:
+            self.assertEqual(self.request(path, body={}, method=method)[0], 403, path)
+        self.assertEqual(self.state.shelf.jobs, {})
+        self.assertTrue(self.state.registry.specs["chatterbox"].folder())
+        self.assertEqual(self.request("/catalogue")[0], 200)  # It may look.
+
+    def test_a_phone_that_speaks_with_a_model_the_mac_lacks_starts_no_download(self):
+        voice = self.state.library.create("Me", consent=True)["id"]
+        self.state.library.add_take(voice, wav(), "hello there")
+        for model in ("", "chatterbox"):
+            status, answer = self.request("/speak", body={"voice": voice, "text": "Hi.", "model": model})
+            self.assertEqual(status, 400)
+            self.assertIn("is not on the Mac yet. Get it there in Vocula, under Models.", json.loads(answer)["error"])
+        self.assertEqual(self.state.shelf.jobs, {})
 
     def test_a_phone_cannot_change_which_model_speaks(self):
         voice = self.state.library.create("Me", consent=True)["id"]

@@ -7,6 +7,7 @@ in this program, so a wrong entry can offer a bad model but never run code or ch
 import http.client
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -99,6 +100,7 @@ def specs(data: dict) -> dict[str, Spec]:
                 ),
                 adapter=adapter,
                 tested=bool(build["measured"]),
+                memory_gb=(build["memory_gb"] or {}).get("mac"),
                 offered=model["status"] == "offered",
             )
     for needed, kind in ((DEFAULT_MODEL, "voice"), (STT_MODEL, "listening")):
@@ -131,6 +133,8 @@ class Registry:
     """The newest valid copy: the one that came with the app, or one fetched since."""
 
     def __init__(self):
+        self.data: dict = {}
+        self._lock = threading.Lock()
         self.serial = 0
         self.specs: dict[str, Spec] = {}
         self._content, self._etag, self._checked = "", "", 0.0
@@ -154,12 +158,16 @@ class Registry:
         if data["serial"] < self.serial:
             raise ValueError("It is older than the one in use.")
         self.specs = specs(data)
+        self.data = data
         self.serial, self._content = data["serial"], content
 
-    def refresh(self) -> None:
-        """Ask for a newer copy, once a day. Whatever goes wrong, the one in use stays."""
-        if 0 <= time.time() - self._checked < CHECK_SECONDS:
-            return
+    def refresh(self, after: float = CHECK_SECONDS) -> None:
+        """Ask for a newer copy `after` this many seconds. Whatever goes wrong, the one in use stays."""
+        with self._lock:
+            if not 0 <= time.time() - self._checked < after:
+                self._refresh()
+
+    def _refresh(self) -> None:
         try:
             try:
                 if answer := _ask(self._etag):

@@ -16,6 +16,7 @@ import stat
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import astuple, dataclass
 from pathlib import Path
@@ -111,13 +112,19 @@ def folder(part: Part) -> Path | None:
     An older revision stays in use: a voice may sound different with a newer one, so only the person changes it.
     """
     home = root() / part.name
-    try:
-        revision = (home / "refs" / "main").read_text()
-    except FileNotFoundError:
+    if not (revision := _revision(home)):
         return None
     here = home / "snapshots" / revision
     files = part.files if revision == part.revision else _files(home, revision)
     return here if files and all(_is_here(here / file.path, file) for file in files) else None
+
+
+def _revision(home: Path) -> str | None:
+    """The revision in use."""
+    try:
+        return (home / "refs" / "main").read_text()
+    except FileNotFoundError:
+        return None
 
 
 def _files(home: Path, revision: str) -> tuple[File, ...]:
@@ -139,7 +146,10 @@ def _write(path: Path, text: str) -> None:
 def fetch(
     parts: tuple[Part, ...], progress: Callable[[str, int], None] = lambda stage, done: None, network: bool = True
 ) -> None:
-    """Get what is missing. `progress` hears "checking" or "downloading", and the bytes that are here by then."""
+    """Get what is missing. `progress` hears "checking" or "downloading", and the bytes that are here by then.
+
+    It hears them often, and may raise an exception to stop: what is here stays.
+    """
     done = 0
     for part in parts:
         if part.repo.split("/")[0] not in OWNERS:
@@ -184,7 +194,7 @@ def adopt(models: Iterable[tuple[Part, ...]]) -> None:
     if done.exists():
         return
     for parts in models:
-        if all(any(_is_here(path, file) for path in _shared(part, file)) for part in parts for file in part.files):
+        if all(any(_shared(part, file)) for part in parts for file in part.files):
             try:
                 fetch(parts, network=False)
             except (OSError, VoiceError) as error:
@@ -193,16 +203,32 @@ def adopt(models: Iterable[tuple[Part, ...]]) -> None:
 
 
 def _shared(part: Part, file: File) -> Iterator[Path]:
-    return SHARED.glob(f"{part.name}/snapshots/*/{file.path}")
+    """What may be the same file among another program's downloads. Only its hash can tell."""
+    return (path for path in SHARED.glob(f"{part.name}/snapshots/*/{file.path}") if _is_here(path, file))
+
+
+def _kept(part: Part, file: File) -> Iterator[Path]:
+    """The same file in another version that Vocula has."""
+    home = root() / part.name
+    for known in home.glob("lists/*.json"):
+        path = home / "snapshots" / known.stem / file.path
+        if file in _files(home, known.stem) and _is_here(path, file):
+            yield path
+
+
+def _hash(path: Path, checking: Callable[[], None]) -> "hashlib._Hash":
+    digest = hashlib.sha256()
+    with open(path, "rb") as content:
+        while data := content.read(CHUNK):
+            checking()
+            digest.update(data)
+    return digest
 
 
 def _reuse(part: Part, file: File, target: Path, checking: Callable[[], None]) -> bool:
-    """Take the same file from another program's downloads, or an older Vocula's."""
+    """Take the same file from the version in use, or from another program's downloads."""
     draft = target.with_name(f"{target.name}.reused")
-    for known in _shared(part, file):
-        if not _is_here(known, file):
-            continue
-        checking()
+    for known in (*_kept(part, file), *_shared(part, file)):
         try:
             draft.unlink(missing_ok=True)
             # A link needs no space. Small files are copied: an edit over there would change a link too.
@@ -211,10 +237,9 @@ def _reuse(part: Part, file: File, target: Path, checking: Callable[[], None]) -
                     os.link(known.resolve(), draft)
             if not draft.exists():
                 shutil.copyfile(known, draft)
-            with open(draft, "rb") as content:
-                if hashlib.file_digest(content, "sha256").hexdigest() == file.sha256:
-                    draft.replace(target)
-                    return True
+            if _hash(draft, checking).hexdigest() == file.sha256:
+                draft.replace(target)
+                return True
         finally:
             draft.unlink(missing_ok=True)
     return False
@@ -245,24 +270,22 @@ def _download(
 
 def _begun(draft: Path, file: File, checking: Callable[[], None]) -> tuple["hashlib._Hash", int]:
     """The hash and the size of what an earlier try left."""
-    digest = hashlib.sha256()
     try:
         left = draft.lstat()
     except FileNotFoundError:
-        return digest, 0
+        return hashlib.sha256(), 0
     # Never write into a link: the other end may belong to another program.
     if not stat.S_ISREG(left.st_mode) or left.st_nlink > 1 or left.st_size > file.size:
         draft.unlink()
-        return digest, 0
-    checking()
-    with open(draft, "rb") as content:
-        while data := content.read(CHUNK):
-            digest.update(data)
-    return digest, left.st_size
+        return hashlib.sha256(), 0
+    return _hash(draft, checking), left.st_size
 
 
 def _stream(url: str, done: int, size: int) -> Iterator[tuple[int, bytes]]:
-    """The bytes at `url` from `done` on, each with its place, going on where the connection broke."""
+    """The bytes at `url` from `done` on, each with its place, going on where the connection broke.
+
+    None at all after each failure, so that a person who stops it then is heard.
+    """
     failures = 0
     while done < size:
         try:
@@ -270,7 +293,7 @@ def _stream(url: str, done: int, size: int) -> Iterator[tuple[int, bytes]]:
             with _opener.open(request, timeout=TIMEOUT_SECONDS) as answer:
                 if answer.status != 206:
                     done = 0
-                while done <= size and (data := answer.read(CHUNK)):
+                while done <= size and (data := answer.read1(CHUNK)):
                     yield done, data
                     done += len(data)
                     failures = 0
@@ -284,6 +307,7 @@ def _stream(url: str, done: int, size: int) -> Iterator[tuple[int, bytes]]:
                 raise VoiceError(
                     "The connection was lost. Nothing is broken. Try again, and the download goes on where it stopped."
                 ) from error
+            yield done, b""
             time.sleep(failures)
 
 
@@ -305,3 +329,106 @@ def drop_stale_partials(repo: str) -> None:
                 partial.unlink()
         except OSError:
             pass  # Someone else finished or removed it.
+
+
+def free() -> int:
+    return shutil.disk_usage(data_dir()).free
+
+
+def left(parts: Iterable[Part]) -> int:
+    """How much space the files that are missing will take."""
+    return sum(
+        _left(part, file, root() / part.name / "snapshots" / part.revision / file.path)
+        for part in parts
+        for file in part.files
+    )
+
+
+def _left(part: Part, file: File, target: Path) -> int:
+    if _is_here(target, file):
+        return 0
+    # The Hugging Face library names a large file by its hash. Two versions of a model can have the same size.
+    same = (*_kept(part, file), *(path for path in _shared(part, file) if path.resolve().name == file.sha256))
+    if file.path.endswith(".safetensors") and any(path.stat().st_dev == data_dir().stat().st_dev for path in same):
+        return 0  # It becomes a link.
+    partial = target.with_name(f"{target.name}.incomplete")
+    return max(0, file.size - partial.stat().st_size) if partial.is_file() else file.size
+
+
+def contents(parts: tuple[Part, ...]) -> dict[str, list[Path]]:
+    """The files of a model on this Mac: of the version in use, of one that is not whole, and of older ones."""
+    found: dict[str, list[Path]] = {"model": [], "unfinished": [], "old": []}
+    whole = all(folder(part) for part in parts)
+    for part in parts:
+        home = root() / part.name
+        for snapshot in home.glob("snapshots/*"):
+            if home.is_symlink() or snapshot.is_symlink():
+                continue  # It leads to somewhere that is not Vocula's.
+            used = whole and snapshot.name == _revision(home)
+            kind = "model" if used else "unfinished" if snapshot.name == part.revision else "old"
+            found[kind] += (path for path in snapshot.rglob("*") if not path.is_dir())
+    return found
+
+
+def links() -> Counter:
+    """How many of the names of each file are in Vocula's folder. Another program has the others."""
+    return Counter((file.st_dev, file.st_ino) for file in _stats(root().glob("models--*/snapshots/**/*")))
+
+
+def _stats(paths: Iterable[Path]) -> Iterator[os.stat_result]:
+    for path in paths:
+        with contextlib.suppress(FileNotFoundError):  # A download that is running renames its files.
+            if stat.S_ISREG((found := path.lstat()).st_mode):
+                yield found
+
+
+def weigh(paths: Iterable[Path], ours: Counter) -> tuple[int, int, bool]:
+    """How large the files are, how much space becomes free without them, and whether another program has them too."""
+    files: dict[tuple[int, int], list] = {}
+    for file in _stats(paths):
+        files.setdefault((file.st_dev, file.st_ino), []).append(file)
+    size = sum(names[0].st_size for names in files.values())
+    frees = sum(names[0].st_size for names in files.values() if names[0].st_nlink <= len(names))
+    return size, frees, any(names[0].st_nlink > ours[key] for key, names in files.items())
+
+
+def remove(parts: tuple[Part, ...], kinds: Iterable[str]) -> tuple[int, OSError | None]:
+    """Delete these kinds of `contents`. Returns the space that is really free now, and what went wrong."""
+    found, freed = contents(parts), 0
+    try:
+        for kind in kinds:
+            for path in found[kind]:
+                file = path.lstat()
+                path.unlink()
+                freed += file.st_size if file.st_nlink == 1 else 0
+    except OSError as error:
+        return freed, error
+    for home in (root() / part.name for part in parts if not (root() / part.name).is_symlink()):
+        for path in sorted(home.glob("snapshots/**/*"), reverse=True):
+            if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
+                path.rmdir()
+        for path in home.glob("lists/*.json"):
+            if not (home / "snapshots" / path.stem).exists():
+                path.unlink()
+    return freed, None
+
+
+def _note(parts: tuple[Part, ...]) -> Path:
+    return root() / parts[0].name / "used"
+
+
+def note_use(parts: tuple[Part, ...], pace: float | None) -> None:
+    """Remember that a model was used now, and how many seconds it worked for one second of speech, if that is known."""
+    path = _note(parts)
+    if pace:
+        path.write_text(f"{pace:.2f}")
+    else:
+        path.touch()
+
+
+def last_use(parts: tuple[Part, ...]) -> tuple[float | None, float | None]:
+    """When a model was last used, and its pace."""
+    try:
+        return _note(parts).stat().st_mtime, float(_note(parts).read_text() or 0) or None
+    except (FileNotFoundError, ValueError):
+        return None, None

@@ -22,6 +22,7 @@ from .models import DEFAULT_MODEL, STT_MODEL, Cancelled, Engine, Spec
 from .paths import HOST, PORT, data_dir, token
 from .registry import Registry
 from .share import QuickServer, Sharing
+from .shelf import Shelf
 from .voices import Library, VoiceError, detect_language
 
 MAX_BODY = 20 * 1024 * 1024
@@ -30,23 +31,27 @@ IDLE_UNLOAD_SECONDS = 600
 STREAM_KEEP_SECONDS = 3600
 KEPT_JOBS = 8
 HEARTBEAT_SECONDS = 15
+# How old the list of models may be when a person opens Models.
+LIST_SECONDS = 3600
+# A shorter clip says little about the pace of a model.
+PACE_SECONDS = 5
 
 
 class State:
     def __init__(self):
         self.library = Library()
         self.registry = Registry()
+        self.shelf = Shelf(self.registry)
         self.engine = Engine()
         # One worker: MLX streams belong to a thread, and two generations would not fit in memory.
         self.worker = ThreadPoolExecutor(max_workers=1)
         self.busy = 0
+        self.using: list[str] = []  # Models that must stay until their work is done.
         self.last_used = time.monotonic()
         self.lock = threading.Lock()
         self.sharing = Sharing(lambda secret: make_handler(self, secret, remote=True), self.stop_remote_jobs)
         # Recent named requests, so a phone that went to the background can collect the result.
         self.jobs: dict[str, dict] = {}
-        self.stt_download: threading.Thread | None = None
-        self.stt_error: str | None = None
 
     @property
     def models(self) -> dict[str, Spec]:
@@ -57,38 +62,45 @@ class State:
             if spec.adapter.kind == "voice" and (spec.offered or spec.folder())
         }
 
-    def adopt(self) -> None:
-        """Use what was downloaded before this version had its own folder."""
-        downloads.adopt(spec.parts for spec in self.registry.specs.values())
+    @contextlib.contextmanager
+    def hold(self, spec: Spec):
+        """Keep a model on this Mac while it works."""
+        with self.lock:
+            self.using.append(spec.id)
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.using.remove(spec.id)
+
+    def remove(self, name: str, kinds: list[str]) -> dict:
+        """Delete files of a model. The voices it spoke for get another that is here."""
+        spec = self.shelf.spec(name)
+        self.shelf.settle(spec)
+        spoke_for = []
+        if spec.folder():
+            spoke_for = [voice["id"] for voice in self.library.list() if self.model_of(voice)[0].id == spec.id]
+        with self.lock:
+            if spec.id in self.using:
+                raise VoiceError(f"{spec.label} is in use just now. Try again when that is done.")
+            freed, problem = self.shelf.remove(spec, kinds)
+        if not spec.folder():
+            if spec.id in (self.engine.loaded, STT_MODEL):
+                self.worker.submit(self.engine.unload)
+            here = [other.id for other in self.models.values() if other.folder()]
+            for voice in spoke_for if here else ():
+                self.library.set_model(voice, DEFAULT_MODEL if DEFAULT_MODEL in here else here[0])
+        return {"freed": freed, "error": problem and f"macOS did not let Vocula remove it: {problem.strerror}."}
 
     def stt_status(self) -> dict:
         spec = self.registry.specs[STT_MODEL]
-        if self.stt_download and self.stt_download.is_alive():
-            state = "downloading"
-        elif spec.folder():
-            state = "ready"
-        else:
-            state = "failed" if self.stt_error else "missing"
-        return {"state": state, "gb": spec.download_gb, "error": self.stt_error if state == "failed" else None}
+        now = self.shelf.state(spec)
+        state = {"waiting": "downloading", "checking": "downloading", "stopped": "missing"}.get(now["state"], now["state"])
+        return {"state": "ready" if now["installed"] else state, "gb": spec.download_gb, "error": now["error"]}
 
     def download_stt(self) -> dict:
         """Fetch the speech-to-text model. Only ever started by a person pressing the button."""
-        spec = self.registry.specs[STT_MODEL]
-
-        def fetch():
-            try:
-                downloads.fetch(spec.parts)
-            except VoiceError as error:
-                self.stt_error = str(error)
-            except Exception as error:
-                traceback.print_exc()
-                self.stt_error = f"The download failed: {type(error).__name__}."
-
-        with self.lock:
-            if not (self.stt_download and self.stt_download.is_alive()) and not spec.folder():
-                self.stt_error = None
-                self.stt_download = threading.Thread(target=fetch, daemon=True)
-                self.stt_download.start()
+        self.shelf.get(STT_MODEL)
         return self.stt_status()
 
     def model_of(self, voice: dict) -> tuple[Spec, str | None]:
@@ -125,13 +137,14 @@ class State:
             return {"text": "", "language": None, "busy": False}  # Silence makes Whisper invent words.
         if self.stt_status()["state"] != "ready":
             raise VoiceError("The speech-to-text model is not downloaded yet.")
-        with self.lock:
-            # Never wait behind a long narration: live words are only useful now.
-            if self.busy:
-                return {"text": "", "language": None, "busy": True}
-            # Queued under the lock, so speech asked for meanwhile lines up behind it.
-            task = self._write_down(samples, language, spec)
-        text, language = task.result()
+        with self.hold(self.registry.specs[STT_MODEL]):
+            with self.lock:
+                # Never wait behind a long narration: live words are only useful now.
+                if self.busy:
+                    return {"text": "", "language": None, "busy": True}
+                # Queued under the lock, so speech asked for meanwhile lines up behind it.
+                task = self._write_down(samples, language, spec)
+            text, language = task.result()
         with self.lock:
             self.last_used = time.monotonic()
         return {"text": text, "language": language, "busy": False}
@@ -147,7 +160,8 @@ class State:
             return self._write_down(samples, language, spec).result()
 
         writes = self.stt_status()["state"] == "ready"
-        added, left_out = self.library.add_upload(voice_id, wav, language, name, words if writes else None)
+        with self.hold(self.registry.specs[STT_MODEL]):
+            added, left_out = self.library.add_upload(voice_id, wav, language, name, words if writes else None)
         with self.lock:
             self.last_used = time.monotonic()
         return {
@@ -199,24 +213,40 @@ class State:
                 sf.write(path, audio, rate)
                 emit({"event": "audio", "index": index, "total": total, "text": sentence, "path": str(path)})
 
+        pace = None
+
         # Each request gets its own reference clip, which deleting a take cannot pull away.
         def generate():
+            nonlocal pace
             with tempfile.TemporaryDirectory(prefix="reference-", dir=data_dir()) as scratch:
                 language = str(body.get("language") or "") or detect_language(text)
                 ref, transcript = self.library.reference(voice["id"], language, Path(scratch))
                 if spec.adapter.needs_transcript and not transcript:
                     raise VoiceError(f"{spec.label} needs takes with transcripts. Record a guided line.")
-                return self.engine.speak(spec, text, str(ref), transcript, style, on_chunk, stop)
+                ready, began = self.engine.loaded == spec.id, time.monotonic()
+                samples, rate, segments = self.engine.speak(spec, text, str(ref), transcript, style, on_chunk, stop)
+                if ready and len(samples) >= PACE_SECONDS * rate:
+                    pace = (time.monotonic() - began) * rate / len(samples)
+                return samples, rate, segments
 
-        with self.lock:
-            self.busy += 1
-        try:
-            started = time.monotonic()
-            samples, rate, segments = self.worker.submit(generate).result()
-        finally:
+        with self.hold(spec):
+            if not spec.folder():
+                on_its_way = self.shelf.state(spec)["state"] in ("waiting", "checking", "downloading")
+                raise VoiceError(
+                    f"{spec.label} is still on its way to the Mac. Try again in a while."
+                    if on_its_way
+                    else f"{spec.label} is not on the Mac yet. Get it there in Vocula, under Models."
+                )
             with self.lock:
-                self.busy -= 1
-                self.last_used = time.monotonic()
+                self.busy += 1
+            try:
+                started = time.monotonic()
+                samples, rate, segments = self.worker.submit(generate).result()
+            finally:
+                with self.lock:
+                    self.busy -= 1
+                    self.last_used = time.monotonic()
+            downloads.note_use(spec.parts, pace)
 
         target.parent.mkdir(parents=True, exist_ok=True)
         sf.write(target, samples, rate)
@@ -269,6 +299,7 @@ def models_view(state: State) -> list[dict]:
             "styles": s.adapter.styles,
             "default": s.id == DEFAULT_MODEL,
             "loaded": s.id == state.engine.loaded,
+            **state.shelf.state(s),
         }
         for s in state.models.values()
     ]
@@ -324,6 +355,17 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
         return state.transcribe(body, query.get("language", [""])[0], query.get("model", [""])[0])
     if method == "GET" and path == "/models":
         return models_view(state)
+    if path == "/catalogue" and method in ("GET", "POST"):
+        if method == "POST":  # A person opened Models.
+            state.registry.refresh(LIST_SECONDS)
+        return state.shelf.view()
+    if match := re.fullmatch(r"/models/([a-z0-9.-]+)(/stop)?", path):
+        if method == "POST":
+            (state.shelf.stop if match[2] else state.shelf.get)(match[1])
+            return state.shelf.view()
+        if method == "DELETE" and not match[2]:
+            kinds = ["model", "unfinished", "old"]
+            return state.remove(match[1], [kind for kind in kinds if kind in query.get("kind", kinds)])
     if method == "GET" and path == "/voices":
         return library.list()
     if method == "POST" and path == "/voices":
@@ -466,6 +508,8 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
                     return self._reply(403, {"error": "A phone can only stop its own request."})
                 if remote and url.path == "/stt" and self.command != "GET":
                     return self._reply(403, {"error": "Download the speech model on the Mac."})
+                if remote and self.command != "GET" and re.match(r"/(models|catalogue)\b", url.path):
+                    return self._reply(403, {"error": "Get and remove models in Vocula on the Mac."})
                 if remote and self.command == "POST" and re.fullmatch(r"/voices/[^/]+/model", url.path):
                     return self._reply(403, {"error": "Choose the model of a voice on the Mac."})
                 if url.path == "/share":
@@ -506,7 +550,7 @@ def main() -> None:
     shutil.rmtree(data_dir() / "stream", ignore_errors=True)
     threading.Thread(target=state.unload_when_idle, daemon=True).start()
     threading.Thread(target=state.registry.keep_fresh, daemon=True).start()
-    threading.Thread(target=state.adopt, daemon=True).start()
+    state.shelf.worker.submit(state.shelf.adopt)
     try:
         state.sharing.resume()
     except Exception:  # iPhone access must never stop the Mac app from working.

@@ -3,16 +3,14 @@
 import gc
 import re
 import threading
-import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
-from .downloads import Part, fetch, folder
+from .downloads import Part, folder
 from .refcache import cache_reference_encoding
-from .voices import VoiceError
 
 MAX_CHUNK_CHARS = 220
 PAUSE_SECONDS = 0.25
@@ -69,10 +67,15 @@ class Spec:
     adapter: Adapter
     tested: bool
     offered: bool
+    memory_gb: float | None  # None: nobody has measured it.
+
+    @property
+    def size(self) -> int:
+        return sum(part.size for part in self.parts)
 
     @property
     def download_gb(self) -> float:
-        return round(sum(part.size for part in self.parts) / 1e9, 1)
+        return round(self.size / 1e9, 1)
 
     def folder(self) -> Path | None:
         """Where the model is, or None before all of it is here. A library finds the other parts by their names."""
@@ -128,7 +131,7 @@ class Engine:
         self.loaded: str | None = None
         self.progress: dict | None = None
         self.cancel = threading.Event()
-        self._model = None
+        self._model, self._folder = None, None
         self._references = None  # Encoded cloning clips of the loaded model.
         self._stt = None
 
@@ -150,37 +153,19 @@ class Engine:
             self._references.clear()
 
     def _load(self, spec: Spec):
-        if self.loaded == spec.id:
+        here = spec.folder()
+        if self.loaded == spec.id and self._folder == here:  # Another one after an update.
             return self._model
         from mlx_audio.tts.utils import load
 
         self._model, self._references, self.loaded = None, None, None  # Only one speech model; speech-to-text may stay.
         gc.collect()
         self.progress = {"stage": "loading", "model": spec.id}
-        if not spec.folder():
-            self._download(spec)
-        model = load(str(spec.folder()))
+        model = load(str(here))
         if spec.adapter.build is _voxcpm2:
             self._references = cache_reference_encoding(model)
-        self._model, self.loaded = model, spec.id
+        self._model, self._folder, self.loaded = model, here, spec.id
         return model
-
-    def _download(self, spec: Spec) -> None:
-        """Fetch a model, keeping `progress` up to date. Files that finished are not fetched again."""
-
-        def report(stage: str, done: int) -> None:
-            self.progress = {
-                "stage": stage, "model": spec.id, "gb": spec.download_gb, "done_gb": round(done / 1e9, 2)
-            }
-
-        try:
-            fetch(spec.parts, report)
-        except VoiceError:
-            raise
-        except Exception as error:
-            traceback.print_exc()
-            raise VoiceError(f"Could not download {spec.label}: {type(error).__name__}.") from error
-        self.progress = {"stage": "loading", "model": spec.id}
 
     def transcribe(self, samples: np.ndarray, language: str | None, allowed: tuple[str, ...], spec: Spec):
         """Return (text, language) for 16 kHz mono speech. Never downloads."""
