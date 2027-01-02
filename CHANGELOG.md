@@ -32,6 +32,10 @@ Every page on iPhone, iPad and Mac was drawn again, with less empty space and fe
 - Settings fits on one small sheet.
 - The download of a voice model shows its size and the time left.
 
+**Security**
+
+- On a Mac, a project opened in Claude Code can no longer slip its own code into Vocula's engine as it starts.
+
 **Price**
 
 - On iPhone and iPad, five new clips a day are free. Once the App Store offers it, a purchase lifts the limit: $19 once, or $2 a week. Everything on the Mac stays free.

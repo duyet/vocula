@@ -41,7 +41,8 @@ def ensure_running() -> None:
     log = data_dir() / "service.log"
     with open(log, "ab") as handle:
         subprocess.Popen(
-            [sys.executable, "-m", "vocula.service"],
+            # Claude Code starts us inside the open project. Without -P its files could pose as our modules.
+            [sys.executable, "-P", "-m", "vocula.service"],
             stdin=subprocess.DEVNULL,
             stdout=handle,
             stderr=handle,

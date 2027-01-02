@@ -2,6 +2,7 @@
 
 import contextlib
 import json
+import os
 import queue
 import re
 import secrets
@@ -453,6 +454,8 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
 
 
 def main() -> None:
+    # Model libraries take a folder named like a repository for the model itself. Here there is none.
+    os.chdir("/")
     state = State()
     try:
         server = QuickServer((HOST, PORT), make_handler(state, token(), PORT))
