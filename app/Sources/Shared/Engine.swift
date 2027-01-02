@@ -14,6 +14,8 @@ struct Voice: Codable, Identifiable {
     /// Absent from an engine older than the app.
     var minSeconds: Double?
     var bestSeconds: Double?
+    /// The model chosen for it. Without one, the engine's default speaks.
+    var model: String?
 }
 struct Model: Decodable, Identifiable {
     let id: String
@@ -23,6 +25,7 @@ struct Model: Decodable, Identifiable {
     let downloadGb: Double
     let tested: Bool
     let styles: Bool
+    let `default`: Bool
 }
 struct Progress: Decodable { let stage: String; let done: Int?; let total: Int?; let gb: Double?; let doneGb: Double? }
 struct Health: Decodable { let loaded: String?; let busy: Int; let progress: Progress? }
@@ -48,6 +51,8 @@ struct SpeechEvent: Decodable {
     let path: String?
     let duration: Double?
     let error: String?
+    /// Said with a clip that another model than the chosen one had to make.
+    var note: String?
     /// Where each word starts. Only the voice built into a device tells.
     var marks: [Mark]?
 }
@@ -209,6 +214,10 @@ struct Engine {
         let _: Empty = try await send("DELETE", "/voices/\(id)")
     }
 
+    func setModel(voice: String, model: String) async throws -> Voice {
+        try await send("POST", "/voices/\(voice)/model", body: json(["model": model]))
+    }
+
     func addTake(voice: String, wav: Data, transcript: String, language: String) async throws -> Voice {
         if let standalone { return try await standalone.addTake(voice: voice, wav: wav, transcript: transcript, language: language) }
         return try await send(
@@ -239,8 +248,9 @@ struct Engine {
     func downloadSpeechModel() async throws -> SpeechModel { try await send("POST", "/stt") }
 
     /// Nil `language` lets the engine detect it among those the voice model speaks.
-    func transcribe(wav: Data, language: String?, model: String) async throws -> Transcript {
-        var query = ["model": model]
+    func transcribe(wav: Data, language: String?, model: String?) async throws -> Transcript {
+        var query: [String: String] = [:]
+        query["model"] = model
         query["language"] = language
         return try await send("POST", "/transcribe", query: query, body: wav, timeout: 120)
     }
@@ -279,18 +289,17 @@ struct Engine {
     }
 
     /// Speak, handing over each sentence as soon as the engine has made it.
+    /// The engine uses the model chosen for the voice.
     /// `job` names the request, so it can be stopped, or collected after a dropped connection.
     func speak(
-        voice: String, text: String, language: String, model: String?, style: String, job: String,
+        voice: String, text: String, language: String, style: String, job: String,
         onEvent: @MainActor (SpeechEvent) async throws -> Void
     ) async throws {
         if let standalone { return try await standalone.speak(text: text, language: language, job: job, onEvent: onEvent) }
         var request = try self.request("POST", "/speak", timeout: 1800)
-        var body: [String: Any] = [
+        request.httpBody = try json([
             "voice": voice, "text": text, "language": language, "style": style, "stream": true, "job": job,
-        ]
-        if let model { body["model"] = model }
-        request.httpBody = try json(body)
+        ])
         var accepted = false
         var delivered = 0
         do {

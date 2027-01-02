@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 import soundfile as sf
 
 from . import __version__, audio
-from .models import DEFAULT_MODEL, SPECS, STT_GB, STT_REPO, Cancelled, Engine, stt_downloaded
+from .models import DEFAULT_MODEL, SPECS, STT_GB, STT_REPO, Cancelled, Engine, Spec, stt_downloaded
 from .paths import HOST, PORT, data_dir, token
 from .share import QuickServer, Sharing
 from .voices import Library, VoiceError, detect_language
@@ -74,10 +74,24 @@ class State:
                 self.stt_download.start()
         return self.stt_status()
 
-    def transcribe(self, wav: bytes, language: str, model: str) -> dict:
-        spec = SPECS.get(model or DEFAULT_MODEL)
-        if spec is None:
+    def model_of(self, voice: dict) -> tuple[Spec, str | None]:
+        """The model that speaks for a voice, and what to say if it is not the one chosen for it."""
+        chosen = voice["model"] or DEFAULT_MODEL
+        if chosen in SPECS:
+            return SPECS[chosen], None
+        spec = SPECS[DEFAULT_MODEL]
+        return spec, f"The model chosen for {voice['name']} is not available any more, so {spec.label} is used."
+
+    def named_model(self, name) -> Spec:
+        if name not in SPECS:
             raise VoiceError(f"Unknown model. Choose one of: {', '.join(SPECS)}.")
+        return SPECS[name]
+
+    def set_model(self, voice_id: str, name: str) -> dict:
+        return self.library.set_model(voice_id, self.named_model(name).id)
+
+    def transcribe(self, wav: bytes, language: str, model: str) -> dict:
+        spec = self.named_model(model or DEFAULT_MODEL)
         if language and language not in spec.codes:
             raise VoiceError(f"{spec.label} cannot speak '{language}'.")
         try:
@@ -101,7 +115,7 @@ class State:
 
     def upload(self, voice_id: str, wav: bytes, language: str, name: str) -> dict:
         """Takes from an audio file. Their words are written down when the speech model is here."""
-        spec = SPECS[DEFAULT_MODEL]
+        spec, _ = self.model_of(self.library.get(voice_id))
         if language and language not in spec.codes:
             raise VoiceError(f"{spec.label} cannot speak '{language}'.")
 
@@ -146,13 +160,12 @@ class State:
             raise VoiceError("There is no text to speak.")
         if len(text) > MAX_TEXT:
             raise VoiceError(f"Send at most {MAX_TEXT} characters at a time.")
-        spec = SPECS.get(body.get("model") or DEFAULT_MODEL)
-        if spec is None:
-            raise VoiceError(f"Unknown model. Choose one of: {', '.join(SPECS)}.")
+        voice = self.library.get(str(body.get("voice", "")))
+        named = str(body.get("model") or "")
+        spec, note = (self.named_model(named), None) if named else self.model_of(voice)
         style = str(body.get("style") or "").strip()
         if style and not spec.styles:
             raise VoiceError(f"{spec.label} does not support style direction.")
-        voice = self.library.get(str(body.get("voice", "")))
         target = self._target(body.get("out_path"), bool(body.get("overwrite")))
         on_chunk = None
         if emit:
@@ -193,6 +206,7 @@ class State:
             "model": spec.id,
             "voice": voice["name"],
             "took_seconds": round(time.monotonic() - started, 1),
+            **({"note": note} if note else {}),
         }
 
     @staticmethod
@@ -300,6 +314,9 @@ def route(state: State, method: str, path: str, query: dict, body: bytes):
             library.delete(match[1])
             forget_encodings(state)
             return {"ok": True}
+    if match := re.fullmatch(r"/voices/([a-z0-9-]+)/model", path):
+        if method == "POST":
+            return state.set_model(match[1], str(data().get("model", "")))
     if match := re.fullmatch(r"/voices/([a-z0-9-]+)/uploads", path):
         if method == "POST":
             return state.upload(match[1], body, query.get("language", [""])[0], query.get("name", [""])[0])

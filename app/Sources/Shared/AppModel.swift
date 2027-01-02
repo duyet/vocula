@@ -78,7 +78,11 @@ final class AppModel {
     var voices: [Voice] = []
     var models: [Model] = []
     var selection: String? {
-        didSet { if selection != oldValue { replacing = nil } }
+        didSet {
+            guard selection != oldValue else { return }
+            replacing = nil
+            modelChanged()
+        }
     }
     var tab = Tab.speak
     var error: String?
@@ -139,7 +143,6 @@ final class AppModel {
     private var finishing = false
 
     var text = ""
-    var model = "voxcpm2-8bit"
     var style = ""
     /// The person describes the style in their own words.
     var writingStyle = false
@@ -211,7 +214,13 @@ final class AppModel {
     let player = Player()
 
     var voice: Voice? { voices.first { $0.id == selection } }
-    var selectedModel: Model? { models.first { $0.id == model } }
+    /// What speaks for the voice: the model chosen for it, or the default if there is none or it is gone.
+    var selectedModel: Model? { models.first { $0.id == voice?.model } ?? models.first { $0.default } }
+    /// The voice's own model is not offered any more.
+    var modelGone: Bool {
+        guard let chosen = voice?.model, !models.isEmpty else { return false }
+        return !models.contains { $0.id == chosen }
+    }
     /// Whether what speaks can be told how to sound.
     var takesStyle: Bool { !standalone && selectedModel?.styles != false }
     /// Working without a Mac. Never so on the Mac itself.
@@ -269,14 +278,24 @@ final class AppModel {
         refreshListening()
     }
 
-    func choose(model id: String) {
+    /// For the voice on the page. The Mac remembers it, for its phones and Claude Code too.
+    func choose(model id: String) async {
+        guard let voice else { return }
         let before = language
-        model = id
-        if selectedModel?.styles == false { style = "" }
-        refreshListening()
+        await run {
+            _ = try await engine.setModel(voice: voice.id, model: id)
+            voices = try await engine.voices()
+        }
+        modelChanged()
         if before != Language.auto, !languages.contains(before) {
             note = "\(selectedModel?.label ?? "This model") cannot speak \(Language.name(before))."
         }
+    }
+
+    /// Another voice or another model may take no style, or speak other languages.
+    private func modelChanged() {
+        if selectedModel?.styles == false { style = "" }
+        refreshListening()
     }
 
     private func refreshListening() {
@@ -524,7 +543,7 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(1))
             guard recorder.seconds >= 1.5, take == current, recording else { continue }
             let asked = language == Language.auto ? locked : language
-            guard let result = try? await engine.transcribe(wav: recorder.snapshot(), language: asked, model: model),
+            guard let result = try? await engine.transcribe(wav: recorder.snapshot(), language: asked, model: selectedModel?.id),
                   take == current, recording
             else { continue }
             liveStatus = result.busy ? "Busy speaking, words follow" : nil
@@ -613,7 +632,7 @@ final class AppModel {
         defer { transcribing = false }
         for _ in 0..<60 {
             do {
-                let result = try await engine.transcribe(wav: wav, language: chosen, model: model)
+                let result = try await engine.transcribe(wav: wav, language: chosen, model: selectedModel?.id)
                 if !result.busy { return result.language.map { (result.text, $0) } }
                 liveStatus = "Busy speaking, words follow"
                 try? await Task.sleep(for: .seconds(2))
@@ -637,7 +656,7 @@ final class AppModel {
         transcribing = true
         defer { transcribing = false }
         await run {
-            let result = try await engine.transcribe(wav: take.wav, language: code, model: model)
+            let result = try await engine.transcribe(wav: take.wav, language: code, model: selectedModel?.id)
             guard pending?.wav == take.wav else { return }
             if result.busy || result.text.isEmpty {
                 note = "No words in \(Language.name(code)) yet. Type them, or choose the language again."
@@ -925,13 +944,8 @@ final class AppModel {
         do {
             // The engine may have been stopped since launch.
             try await engine.start()
-            #if os(macOS)
-            let chosen: String? = model
-            #else
-            let chosen: String? = nil
-            #endif
             try await engine.speak(
-                voice: voice, text: text, language: language, model: chosen, style: style, job: id.uuidString
+                voice: voice, text: text, language: language, style: style, job: id.uuidString
             ) { event in
                 try await self.apply(event, to: id)
             }
@@ -979,6 +993,7 @@ final class AppModel {
         case "done":
             var file: URL?
             if let path = event.path { file = try await engine.file(path) }
+            if let said = event.note { note = said }
             update(id) { turn in
                 turn.file = file
                 turn.duration = event.duration

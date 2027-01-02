@@ -15,10 +15,11 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
+import anyio
 import numpy as np
 import soundfile as sf
 
-from vocula import share, service
+from vocula import mcp_server, service, share
 from vocula.audio import speech_input
 from vocula.models import SPECS, Engine, drop_stale_partials, split_text
 from vocula.refcache import EXPECTED, MAX_ENTRIES, cache_reference_encoding
@@ -278,6 +279,97 @@ class SharedStateTest(unittest.TestCase):
         self.assertLessEqual(len(self.state.jobs), service.KEPT_JOBS)
         self.state.stop_remote_jobs()
         self.assertTrue(running["stop"].is_set())
+
+
+class VoiceModelTest(unittest.TestCase):
+    """A voice keeps the model chosen for it, for the app, a phone and Claude Code alike."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        patcher = mock.patch.dict("os.environ", {"VOCULA_HOME": tmp.name})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.start()
+        self.voice = self.state.library.create("Me", consent=True)["id"]
+        self.state.library.add_take(self.voice, wav(), "hello there")
+
+    def start(self):
+        """Start the service, as after a restart of the Mac."""
+        self.state = service.State()
+        self.used = []
+
+        def speak(spec, *rest):
+            self.used.append(spec.id)
+            return np.zeros(100, "float32"), 48000, []
+
+        self.state.engine.speak = speak
+
+    def choose(self, model):
+        body = json.dumps({"model": model}).encode()
+        return service.route(self.state, "POST", f"/voices/{self.voice}/model", {}, body)
+
+    def test_the_chosen_model_speaks_after_a_restart(self):
+        self.assertEqual(self.choose("chatterbox")["model"], "chatterbox")
+        self.start()
+        self.assertEqual(self.state.library.get("Me")["model"], "chatterbox")
+        result = self.state.speak({"voice": self.voice, "text": "Hi."})
+        self.assertEqual((self.used, result["model"]), (["chatterbox"], "chatterbox"))
+        self.assertNotIn("note", result)
+
+    def test_a_request_can_name_another_model_without_changing_the_voice(self):
+        self.choose("chatterbox")
+        self.state.speak({"voice": self.voice, "text": "Hi.", "model": "voxcpm2-4bit"})
+        self.state.speak({"voice": self.voice, "text": "Hi.", "model": ""})
+        self.assertEqual(self.used, ["voxcpm2-4bit", "chatterbox"])
+
+    def test_a_phone_gets_the_model_chosen_on_the_mac(self):
+        self.choose("chatterbox")
+        server = share.QuickServer(("127.0.0.1", 0), service.make_handler(self.state, "phone", remote=True))
+        server.authenticated = lambda connection: None
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{server.server_address[1]}/speak",
+            data=json.dumps({"voice": self.voice, "text": "Hi.", "stream": True}).encode(),
+            headers={"Authorization": "Bearer phone"},
+        )
+        with urllib.request.urlopen(request) as response:
+            self.assertEqual(json.loads(response.read().split(b"\n")[0])["model"], "chatterbox")
+
+    def test_claude_code_gets_the_chosen_model(self):
+        self.choose("chatterbox")
+
+        def call(method, path, payload=None):
+            return service.route(self.state, method, path, {}, json.dumps(payload).encode())
+
+        with mock.patch("vocula.client.call", call):
+            self.assertEqual(anyio.run(mcp_server.speak, "Hi.", "Me")["model"], "chatterbox")
+            self.assertEqual(anyio.run(mcp_server.list_voices)[0]["model"], "chatterbox")
+
+    def test_a_voice_whose_model_is_gone_speaks_with_the_default_and_says_so(self):
+        self.state.library.set_model(self.voice, "withdrawn-model")
+        result = self.state.speak({"voice": self.voice, "text": "Hi."})
+        self.assertEqual(result["model"], "voxcpm2-8bit")
+        self.assertIn("not available any more, so VoxCPM2 8-bit is used", result["note"])
+        self.assertEqual(self.state.library.get("Me")["model"], "withdrawn-model")  # In case it comes back.
+
+    def test_a_voice_from_an_older_version_still_loads(self):
+        file = Path(os.environ["VOCULA_HOME"], "voices", self.voice, "voice.json")
+        self.assertNotIn("model", json.loads(file.read_text()))  # What those versions wrote.
+        self.assertIsNone(self.state.library.get("Me")["model"])
+        self.assertEqual(self.state.speak({"voice": self.voice, "text": "Hi."})["model"], "voxcpm2-8bit")
+
+    def test_only_a_known_model_can_be_chosen(self):
+        with self.assertRaisesRegex(VoiceError, "Unknown model"):
+            self.choose("../../other")
+        self.assertIsNone(self.state.library.get("Me")["model"])
+
+    def test_an_upload_is_limited_to_what_the_chosen_model_speaks(self):
+        self.choose("chatterbox")
+        with self.assertRaisesRegex(VoiceError, "Chatterbox cannot speak 'vi'"):
+            self.state.upload(self.voice, wav(), "vi", "talk.wav")
 
 
 class ServiceGuardTest(unittest.TestCase):

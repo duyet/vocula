@@ -124,6 +124,28 @@ final class ModelTests: XCTestCase {
         model.choose(language: "en")
     }
 
+    func testEachVoiceSpeaksWithItsOwnModel() {
+        func voice(_ id: String, _ model: String?) -> Voice {
+            Voice(id: id, name: id, takes: [], cleanSeconds: 0, ready: true, reference: [:], model: model)
+        }
+        func speaker(_ id: String, styles: Bool, standard: Bool) -> Model {
+            Model(id: id, label: id, languages: "", codes: ["en"], downloadGb: 1, tested: true, styles: styles, default: standard)
+        }
+        let model = AppModel()
+        model.models = [speaker("plain", styles: false, standard: false), speaker("standard", styles: true, standard: true)]
+        model.voices = [voice("new", nil), voice("own", "plain"), voice("gone", "withdrawn")]
+        model.selection = "new"
+        XCTAssertEqual(model.selectedModel?.id, "standard")
+        model.style = "Calm"
+        model.selection = "own"
+        XCTAssertEqual(model.selectedModel?.id, "plain")
+        XCTAssertEqual(model.style, "")  // This model would refuse it.
+        XCTAssertFalse(model.modelGone)
+        model.selection = "gone"
+        XCTAssertEqual(model.selectedModel?.id, "standard")
+        XCTAssertTrue(model.modelGone)
+    }
+
     func testHeardWordsLightUpInOrder() {
         let model = AppModel()
         model.heard = "the quiet river"

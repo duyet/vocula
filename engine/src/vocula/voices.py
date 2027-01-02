@@ -125,6 +125,8 @@ class Library:
             # What the apps mark on their meter: advice, not the test for "ready".
             "min_seconds": REFERENCE_MIN_SECONDS,
             "best_seconds": REFERENCE_TARGET_SECONDS,
+            # Nobody has chosen one for this voice: the default speaks.
+            "model": voice.get("model"),
             # "" is the choice for a language that has no take of its own.
             "reference": {
                 language: [t["id"] for t in pick_takes(takes, language)]
@@ -163,6 +165,13 @@ class Library:
                 "takes": [],
             }
             (self.root / voice["id"]).mkdir()
+            self._save(voice)
+            return self._view(voice)
+
+    def set_model(self, voice_id: str, model: str) -> dict:
+        with self._lock:
+            voice = self._load(voice_id)
+            voice["model"] = model
             self._save(voice)
             return self._view(voice)
 

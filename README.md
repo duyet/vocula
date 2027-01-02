@@ -129,6 +129,8 @@ Vocula does not train model weights. Each take is scored for level, clipping, no
 | `qwen3-tts` | 2.4 GB | Untested, no Vietnamese |
 | `chatterbox` | 2.6 GB | Untested, English |
 
+Each voice keeps the model you choose for it in the Mac's **Settings**, after a restart too. A paired iPhone and Claude Code use the same one. Claude Code can name another for one request. If a voice's model is not available any more, the default speaks and Vocula says so.
+
 To add a model, add a `Spec` to [`engine/src/vocula/models.py`](engine/src/vocula/models.py). Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) model that clones from reference audio fits.
 
 ## Speed

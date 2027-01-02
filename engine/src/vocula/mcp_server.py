@@ -19,10 +19,16 @@ async def _call(method: str, path: str, payload: dict | None = None):
 
 @mcp.tool()
 async def list_voices() -> list[dict]:
-    """List recorded voices and whether each is ready to speak."""
+    """List recorded voices, whether each is ready to speak, and the model chosen for it (none: the default)."""
     voices = await _call("GET", "/voices")
     return [
-        {"name": v["name"], "ready": v["ready"], "takes": len(v["takes"]), "clean_seconds": v["clean_seconds"]}
+        {
+            "name": v["name"],
+            "ready": v["ready"],
+            "takes": len(v["takes"]),
+            "clean_seconds": v["clean_seconds"],
+            "model": v["model"],
+        }
         for v in voices
     ]
 
@@ -45,8 +51,10 @@ async def speak(
     """Generate one WAV of `text` in a recorded voice.
 
     out_path must be an absolute .wav path; leave empty to use Vocula's output folder.
+    model is for this request only; leave empty for the model chosen for the voice.
     style is optional delivery direction such as "calm, slightly slower".
-    Returns the file path, its duration in seconds and per-sentence timings.
+    Returns the file path, its duration in seconds and per-sentence timings, and a note if
+    another model than the chosen one had to speak.
     """
     payload = {
         "text": text,
@@ -74,6 +82,7 @@ async def narrate(
 
     out_dir must be absolute. Files are 001.wav, 002.wav, ... and `start` is each line's
     offset on a timeline with gap_seconds between lines.
+    model is for this request only; leave empty for the model chosen for the voice.
     """
     folder = Path(out_dir).expanduser()
     if not folder.is_absolute():
@@ -81,7 +90,7 @@ async def narrate(
     manifest = folder / "manifest.json"
     if manifest.exists() and not overwrite:
         raise ValueError(f"{manifest} already exists. Pass overwrite to replace this narration.")
-    scenes, start = [], 0.0
+    scenes, start, note = [], 0.0, None
     for number, line in enumerate(lines, 1):
         # Progress keeps the client from timing out a long narration.
         await ctx.report_progress(number - 1, len(lines))
@@ -90,7 +99,10 @@ async def narrate(
             {"text": line, "path": result["path"], "start": round(start, 3), "duration": result["duration"]}
         )
         start += result["duration"] + gap_seconds
+        note = result.get("note")
     summary = {"total_seconds": round(max(start - gap_seconds, 0), 3), "scenes": scenes}
+    if note:
+        summary["note"] = note
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps(summary, ensure_ascii=False, indent=2))
     return {**summary, "manifest": str(manifest)}
