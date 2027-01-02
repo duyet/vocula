@@ -9,7 +9,7 @@ struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Connect to the engine").font(Theme.serif(32))
+                    Text("Connect to the engine").font(Theme.display(32))
                     Text("This version comes from TestFlight, so macOS does not let it start the speech engine or open your voices by itself.")
                         .foregroundStyle(Theme.muted)
                 }

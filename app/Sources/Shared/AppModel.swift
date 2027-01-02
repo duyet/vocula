@@ -38,6 +38,8 @@ struct Turn: Identifiable {
     let text: String
     var sentences: [String] = []
     var clips: [AVAudioPCMBuffer] = []
+    /// Where the words of each sentence start, if the voice tells.
+    var marks: [[Mark]] = []
     var peaks: [Float] = []
     var total = 0
     /// The sentence being heard; -1 while a clip with an effect plays.
@@ -47,6 +49,9 @@ struct Turn: Identifiable {
     var duration: Double?
     var error: String?
     var finished = false
+
+    /// The clip is being heard, not just made.
+    var sounding: Bool { playing.map { $0 < clips.count } ?? false }
 }
 
 /// A free-speech take, waiting for its words to be checked before it is saved.
@@ -59,7 +64,7 @@ struct UploadNote { let voice: String; let text: String; let takes: [String] }
 enum Use { case take, dictation }
 
 #if os(iOS)
-enum SettingsPage { case mac }
+enum MenuPage { case settings, mac }
 #endif
 
 @MainActor @Observable
@@ -111,7 +116,9 @@ final class AppModel {
     var recording = false
     var liveWords = true
     var heard = ""
+    /// The last 64 levels of the recording, and how many there were in all.
     var levels: [Float] = []
+    var levelCount = 0
     var micDenied = Recorder.permission == .denied
     /// Takes that have not reached the engine, kept so they are not lost with the connection.
     var unsent: [PendingTake] = []
@@ -145,8 +152,13 @@ final class AppModel {
     var pairing = Pairing.saved
     /// The first screen has been seen.
     var welcomed = UserDefaults.standard.bool(forKey: "welcomed") || Pairing.saved != nil
-    var showingSettings = false
-    var settingsPath: [SettingsPage] = []
+    /// The menu behind the voice's name: voices, and Settings as its last row.
+    var showingMenu = false
+    var menuPath: [MenuPage] = []
+    /// An iPad lists the voices beside the screen, so its menu is Settings alone.
+    var wide = false
+    /// The earlier clip that was brought back, if any.
+    private var shown: UUID?
     /// A scanned or pasted link, waiting for the owner to confirm the Mac it names.
     var offer: Pairing?
     var link = ""
@@ -166,7 +178,7 @@ final class AppModel {
     private var job: String?
     private var generation: Task<Void, Never>?
     private let recorder = Recorder()
-    private let player = Player()
+    let player = Player()
 
     var voice: Voice? { voices.first { $0.id == selection } }
     var selectedModel: Model? { models.first { $0.id == model } }
@@ -273,6 +285,9 @@ final class AppModel {
 
     func beginNewVoice() {
         newName = ""
+        #if os(iOS)
+        if voices.isEmpty { newName = "My voice" }
+        #endif
         consent = false
         error = nil
         creating = true
@@ -285,6 +300,9 @@ final class AppModel {
             selection = voice.id
             tab = .teach
             creating = false
+            #if os(iOS)
+            showingMenu = false
+            #endif
         }
     }
 
@@ -295,6 +313,9 @@ final class AppModel {
             voices.first { $0.id == id }?.takes.forEach { Engine.forget($0.path) }
             voices = try await engine.voices()
             selection = voices.first?.id
+            #if os(iOS)
+            tab = .speak  // The page of a voice that is gone.
+            #endif
         }
     }
 
@@ -332,10 +353,13 @@ final class AppModel {
         }
         switch Recorder.permission {
         case .notDetermined:
-            // Ask now; the next press records.
+            // Ask now. On the Mac the next press records, as nobody holds the button through a question.
             Task {
                 micDenied = !(await Recorder.requestPermission())
                 refreshListening()
+                #if os(iOS)
+                if !micDenied { startRecording(for: use) }
+                #endif
             }
             return
         case .denied, .restricted:
@@ -363,6 +387,7 @@ final class AppModel {
         locked = nil
         liveStatus = nil
         levels = []
+        levelCount = 0
         note = nil
         take += 1
         let current = take
@@ -373,6 +398,7 @@ final class AppModel {
                     MainActor.assumeIsolated {
                         guard let self, self.take == current else { return }
                         self.levels = Array((self.levels + new).suffix(64))
+                        self.levelCount += new.count
                         self.recorded = self.recorder.seconds
                     }
                 },
@@ -453,7 +479,11 @@ final class AppModel {
 
     private func finish(_ wav: Data, seconds: Double) async {
         if seconds < 0.8 {
+            #if os(macOS)
             note = use == .dictation ? "Hold the button while you talk." : "Hold the button for the whole line."
+            #else
+            note = use == .dictation ? "That was too short. Tap again and talk." : "That was too short. Read the whole line."
+            #endif
             return
         }
         if use == .take, !recordingLine.isEmpty, let voiceID = recordingVoice {
@@ -702,6 +732,9 @@ final class AppModel {
         player.stop()
         clearPlaying()
         guard let index = turns.firstIndex(where: { $0.id == turn.id }) else { return }
+        #if os(iOS)
+        shown = turn.id
+        #endif
         turns[index].playing = 0
         for (sentence, clip) in turns[index].clips.enumerated() {
             queue(clip, sentence: sentence, turn: turn.id)
@@ -748,6 +781,9 @@ final class AppModel {
         var turn = Turn(voiceID: speaker.id, voiceName: speaker.name, text: request)
         turn.playing = 0
         turns.append(turn)
+        #if os(iOS)
+        shown = nil
+        #endif
         job = turn.id.uuidString
         generation = Task { await generate(turn.id, voice: speaker.id, text: request, language: said) }
     }
@@ -796,6 +832,7 @@ final class AppModel {
             update(id) { turn in
                 turn.sentences.append(sentence)
                 turn.clips.append(clip)
+                turn.marks.append(event.marks ?? [])
                 turn.peaks += Player.peaks(clip, count: max(6, Int(Double(clip.frameLength) / clip.format.sampleRate * 12)))
                 turn.total = event.total ?? turn.total
             }
@@ -816,6 +853,20 @@ final class AppModel {
 
     private func update(_ id: UUID, _ change: (inout Turn) -> Void) {
         if let index = turns.firstIndex(where: { $0.id == id }) { change(&turns[index]) }
+    }
+
+    /// What the engine is doing, while a clip is being made.
+    var stage: String {
+        if standalone { return "Speaking…" }  // There is no engine to wait for.
+        switch progress?.stage {
+        case "downloading":
+            let size = progress?.gb ?? 0
+            guard let done = progress?.doneGb else { return String(format: "Downloading the model (%.1f GB). This happens once.", size) }
+            return String(format: "Downloading the model: %.1f of %.1f GB. This happens once.", min(done, size), size)
+        case "loading": return "Loading the model…"
+        case "speaking": return "Speaking sentence \((progress?.done ?? 0) + 1) of \(progress?.total ?? 1)…"
+        default: return "Waiting for the engine…"
+        }
     }
 
     func cancel() async {
@@ -863,10 +914,32 @@ final class AppModel {
         UserDefaults.standard.set(true, forKey: "welcomed")
     }
 
+    /// The clip on screen, and the others, newest first.
+    var onStage: Turn? { thread.first { $0.id == shown } ?? thread.last }
+    var earlier: [Turn] { thread.filter { $0.id != onStage?.id }.reversed() }
+
+    func showSettings() {
+        menuPath = wide ? [] : [.settings]
+        showingMenu = true
+    }
+
     /// Opens Settings at the page about the Mac.
     func showMac() {
-        settingsPath = [.mac]
-        showingSettings = true
+        menuPath = wide ? [.mac] : [.settings, .mac]
+        showingMenu = true
+    }
+
+    /// Put a clip's words back in the box, to change them and speak again.
+    func edit(_ turn: Turn) {
+        stopPlaying()
+        text = turn.text
+    }
+
+    /// Without a Mac a recorded voice cannot speak, so choosing one opens its recordings.
+    func open(_ voice: Voice) {
+        selection = voice.id
+        tab = standalone ? .teach : .speak
+        showingMenu = false
     }
 
     /// A link the Camera app handed over.
@@ -882,10 +955,11 @@ final class AppModel {
 
     func acceptPairing() {
         guard let offer else { return }
+        self.offer = nil  // Or the screen under the menu would ask again once the menu closes.
         switchMac(offer)
         link = ""
         finishWelcome()
-        showingSettings = false
+        showingMenu = false
         Task {
             await load()
             offersMove = takesHere > 0
@@ -1009,6 +1083,7 @@ final class AppModel {
 
     private func playEffect(_ id: UUID) async {
         stopPlaying()
+        shown = id
         let request = playRequest
         guard let url = await render(id, as: .wav), request == playRequest, let clip = try? Player.load(url)
         else { return }

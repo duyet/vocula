@@ -131,14 +131,14 @@ final class Standalone {
         var index = 0
         for sentence in sentences {
             if cancelled.contains(job) { throw CancellationError() }
-            let buffers = try await synthesize(sentence, voice: voice)
+            let (buffers, marks) = try await synthesize(sentence, voice: voice)
             if buffers.isEmpty { continue }  // Nothing the voice can say, such as punctuation only.
             let file = folder.appendingPathComponent("\(job)-\(index).wav")
             try write(buffers, to: file)
             all += buffers
             try await onEvent(SpeechEvent(
                 event: "audio", index: index, total: sentences.count, text: sentence, path: file.path,
-                duration: nil, error: nil))
+                duration: nil, error: nil, marks: marks))
             index += 1
         }
         let whole = folder.appendingPathComponent("\(job).wav")
@@ -149,21 +149,32 @@ final class Standalone {
             duration: frames / (all.first?.format.sampleRate ?? 1), error: nil))
     }
 
-    private func synthesize(_ text: String, voice: AVSpeechSynthesisVoice?) async throws -> [AVAudioPCMBuffer] {
+    private func synthesize(_ text: String, voice: AVSpeechSynthesisVoice?) async throws -> ([AVAudioPCMBuffer], [Mark]) {
         let utterance = AVSpeechUtterance(string: text)
         utterance.voice = voice
         let collected = Collected()
         synthesizer.write(utterance) { buffer in
             guard let buffer = buffer as? AVAudioPCMBuffer else { return }
             collected.add(buffer)
+        } toMarkerCallback: { markers in
+            collected.add(markers.filter { $0.mark == .word })
         }
         // An empty buffer marks the end. Give up if the system voice never sends one.
         for _ in 0..<600 {
-            let (buffers, finished) = collected.state
-            if finished { return buffers }
+            let (buffers, markers, finished) = collected.state
+            if finished { return (buffers, Self.marks(markers, in: buffers)) }
             try await Task.sleep(for: .milliseconds(50))
         }
         throw EngineError("The built-in voice is not available on this device.")
+    }
+
+    /// The synthesizer counts bytes of sound from the start of the sentence.
+    private static func marks(_ markers: [AVSpeechSynthesisMarker], in buffers: [AVAudioPCMBuffer]) -> [Mark] {
+        guard let format = buffers.first?.format else { return [] }
+        let second = format.sampleRate * Double(format.streamDescription.pointee.mBytesPerFrame)
+        return markers.map {
+            Mark(start: Double($0.byteSampleOffset) / second, from: $0.textRange.location, to: $0.textRange.upperBound)
+        }
     }
 
     private func write(_ buffers: [AVAudioPCMBuffer], to url: URL) throws {
@@ -180,6 +191,7 @@ final class Standalone {
     private final class Collected: @unchecked Sendable {
         private let lock = NSLock()
         private var buffers: [AVAudioPCMBuffer] = []
+        private var markers: [AVSpeechSynthesisMarker] = []
         private var finished = false
 
         func add(_ buffer: AVAudioPCMBuffer) {
@@ -188,7 +200,11 @@ final class Standalone {
             }
         }
 
-        var state: ([AVAudioPCMBuffer], Bool) { lock.withLock { (buffers, finished) } }
+        func add(_ new: [AVSpeechSynthesisMarker]) { lock.withLock { markers += new } }
+
+        var state: ([AVAudioPCMBuffer], [AVSpeechSynthesisMarker], Bool) {
+            lock.withLock { (buffers, markers, finished) }
+        }
     }
 }
 

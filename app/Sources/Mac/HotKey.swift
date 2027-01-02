@@ -60,7 +60,7 @@ private struct PanelView: View {
     var body: some View {
         VStack(spacing: 14) {
             Text(model.line.isEmpty ? (model.heard.isEmpty ? "Say anything" : model.heard) : model.line)
-                .font(Theme.serif(18))
+                .font(Theme.display(18))
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
                 .truncationMode(.head)  // The newest words matter.

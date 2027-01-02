@@ -48,6 +48,8 @@ struct SpeechEvent: Decodable {
     let path: String?
     let duration: Double?
     let error: String?
+    /// Where each word starts. Only the voice built into a device tells.
+    var marks: [Mark]?
 }
 
 struct EngineError: LocalizedError {

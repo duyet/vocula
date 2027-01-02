@@ -7,78 +7,24 @@ struct SpeakView: View {
     var body: some View {
         VStack(spacing: 0) {
             if model.thread.isEmpty {
-                #if os(iOS)
-                invitation
-                #else
                 Spacer()
                 question
                 Spacer()
-                #endif
             } else {
                 thread
             }
             composer.frame(maxWidth: 680)
-                #if os(macOS)
                 .padding(.horizontal, 24).padding(.bottom, 18)
-                #else
-                .padding(.horizontal, 16).padding(.bottom, 12)
-                #endif
         }
         .frame(maxWidth: .infinity)
     }
 
     private var question: some View {
-        Text(voice.ready ? "What should \(name) say?" : "Record one clean line in Teach first.")
-            .font(Theme.serif(30))
+        Text(voice.ready ? "What should \(voice.name) say?" : "Record one clean line in Teach first.")
+            .font(Theme.display(30))
             .multilineTextAlignment(.center)
             .padding(.horizontal, 30)
     }
-
-    private var name: String {
-        #if os(iOS)
-        if model.standalone { return "your \(UIDevice.current.model)" }
-        #endif
-        return voice.name
-    }
-
-    #if os(iOS)
-    /// The empty screen: one tap on a line is enough to hear something.
-    private var invitation: some View {
-        GeometryReader { space in
-            ScrollView {
-                VStack(spacing: 24) {
-                    question
-                    if voice.ready {
-                        VStack(spacing: 10) {
-                            ForEach(model.suggestions, id: \.self) { line in
-                                Button { model.say(line) } label: { suggestion(line) }.buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    if model.standalone {
-                        Text("Tap a line to hear it in the built-in voice.")
-                            .font(.caption).foregroundStyle(Theme.muted)
-                    }
-                }
-                .frame(maxWidth: 520)
-                .padding(16)
-                .frame(maxWidth: .infinity, minHeight: space.size.height)
-            }
-            .scrollDismissesKeyboard(.interactively)
-        }
-    }
-
-    private func suggestion(_ line: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(Theme.accent)
-            Text(line).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(14)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
-        .contentShape(Rectangle())
-    }
-    #endif
 
     private var thread: some View {
         ScrollViewReader { scroll in
@@ -90,16 +36,9 @@ struct SpeakView: View {
                     Color.clear.frame(height: 1).id("end")
                 }
                 .frame(maxWidth: 680)
-                #if os(macOS)
                 .padding(24)
-                #else
-                .padding(16)
-                #endif
                 .frame(maxWidth: .infinity)
             }
-            #if os(iOS)
-            .scrollDismissesKeyboard(.interactively)
-            #endif
             .onAppear { scroll.scrollTo("end") }
             .onChange(of: model.thread.count) { withAnimation { scroll.scrollTo("end") } }
             .onChange(of: model.thread.last?.sentences.count) { withAnimation { scroll.scrollTo("end") } }
@@ -108,14 +47,10 @@ struct SpeakView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(model.standalone ? "Type something…" : "Write what \(name) should say…", text: $model.text, axis: .vertical)
+            TextField("Write what \(voice.name) should say…", text: $model.text, axis: .vertical)
                 .textFieldStyle(.plain)
-                #if os(macOS)
                 .font(.system(size: 15))
                 .lineLimit(2...9)
-                #else
-                .lineLimit(1...6)
-                #endif
                 .onSubmit { model.send() }
             if !model.text.isEmpty {
                 LanguageMenu(
@@ -133,7 +68,6 @@ struct SpeakView: View {
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             HStack(spacing: 10) {
-                #if os(macOS)  // The iPhone uses the Mac's default model.
                 Menu {
                     ForEach(model.models) { item in
                         Button("\(item.label) · \(String(format: "%.1f", item.downloadGb)) GB\(item.tested ? "" : " · untested")") {
@@ -145,28 +79,15 @@ struct SpeakView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                #endif
-                if !model.standalone {  // The built-in voice takes no style direction.
-                    Button(model.showStyle ? "Remove style" : "Add style") {
-                        model.showStyle.toggle()
-                        if !model.showStyle { model.style = "" }
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Theme.muted)
-                    .disabled(model.selectedModel?.styles == false)
+                Button(model.showStyle ? "Remove style" : "Add style") {
+                    model.showStyle.toggle()
+                    if !model.showStyle { model.style = "" }
                 }
-                #if os(iOS)
-                if model.canSurprise {
-                    Button("Surprise me", systemImage: "sparkles") { model.surprise() }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(1)
-                }
-                #endif
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.muted)
+                .disabled(model.selectedModel?.styles == false)
                 Spacer()
-                #if os(macOS)
                 Text("⌥Return for a new line").font(.caption).foregroundStyle(Theme.muted)
-                #endif
                 micButton
                 sendButton
             }
@@ -178,21 +99,12 @@ struct SpeakView: View {
         .animation(.snappy(duration: 0.2), value: model.showStyle)
     }
 
-    /// The size of the round buttons: a pointer's on the Mac, a finger's on iOS.
-    private var button: CGFloat {
-        #if os(macOS)
-        30
-        #else
-        44
-        #endif
-    }
-
     /// Hold to dictate the script; the words land in the box as they are heard.
     private var micButton: some View {
         Image(systemName: model.dictating ? "mic.fill" : "mic")
             .font(.system(size: 15))
             .foregroundStyle(model.dictating ? Theme.accent : Theme.muted)
-            .frame(width: button, height: button)
+            .frame(width: 30, height: 30)
             .background(Theme.accent.opacity(model.dictating ? 0.18 : 0), in: Circle())
             .contentShape(Circle())
             .holdToRecord(start: { model.startRecording(for: .dictation) }, stop: model.stopRecording)
@@ -207,16 +119,13 @@ struct SpeakView: View {
             if model.generating {
                 Task { await model.cancel() }
             } else {
-                #if os(iOS)
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                #endif
                 model.send()
             }
         } label: {
             Image(systemName: model.generating ? "stop.fill" : "arrow.up")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: button, height: button)
+                .frame(width: 30, height: 30)
                 .background(Theme.accent.opacity(!model.generating && (empty || !voice.ready || model.finishingDictation) ? 0.35 : 1), in: Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -237,11 +146,7 @@ private struct TurnView: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Theme.bubble, in: RoundedRectangle(cornerRadius: 14))
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                #if os(macOS)
                 .padding(.leading, 80)
-                #else
-                .padding(.leading, 40)
-                #endif
             reply
         }
     }
@@ -250,14 +155,12 @@ private struct TurnView: View {
         VStack(alignment: .leading, spacing: 10) {
             if !turn.sentences.isEmpty {
                 sentences
-                #if os(macOS)
                 Waveform(levels: turn.peaks, slots: 96, fill: true)
-                #endif
             }
             if !turn.finished {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(status).shimmering()
+                    Text(model.stage).shimmering()
                 }
                 .foregroundStyle(Theme.muted)
             }
@@ -275,7 +178,7 @@ private struct TurnView: View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(turn.sentences.enumerated()), id: \.offset) { index, sentence in
                 Text(sentence)
-                    .font(Theme.serif(17))
+                    .font(Theme.display(17))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(
                         Theme.accent.opacity(turn.playing == index ? 0.18 : 0),
@@ -287,9 +190,6 @@ private struct TurnView: View {
     }
 
     @ViewBuilder private var actions: some View {
-        #if os(iOS)
-        if !turn.clips.isEmpty { ClipControls(model: model, turn: turn) }
-        #else
         if !turn.clips.isEmpty {
             HStack(spacing: 4) {
                 let playing = turn.playing.map { $0 < turn.clips.count } ?? false
@@ -309,22 +209,6 @@ private struct TurnView: View {
                     Text("\(turn.voiceName) · \(duration, specifier: "%.1f") s").font(.caption).foregroundStyle(Theme.muted)
                 }
             }
-        }
-        #endif
-    }
-
-    private var status: String {
-        #if os(iOS)
-        if model.standalone { return "Speaking…" }  // There is no engine to wait for.
-        #endif
-        switch model.progress?.stage {
-        case "downloading":
-            let size = model.progress?.gb ?? 0
-            guard let done = model.progress?.doneGb else { return String(format: "Downloading the model (%.1f GB). This happens once.", size) }
-            return String(format: "Downloading the model: %.1f of %.1f GB. This happens once.", min(done, size), size)
-        case "loading": return "Loading the model…"
-        case "speaking": return "Speaking sentence \((model.progress?.done ?? 0) + 1) of \(model.progress?.total ?? 1)…"
-        default: return "Waiting for the engine…"
         }
     }
 }

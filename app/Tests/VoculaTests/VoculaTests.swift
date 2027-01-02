@@ -148,4 +148,94 @@ final class StandaloneTests: XCTestCase {
         XCTAssertEqual(BuiltInVoice.voice("en")?.language.hasPrefix("en"), true)
         XCTAssertTrue(BuiltInVoice.languages.contains("en"))
     }
+
+    /// The app lights up words by these times, so they must run through the whole clip.
+    func testTheBuiltInVoiceTellsWhenEachWordStarts() async throws {
+        let text = "The quiet river runs past nine old houses before it reaches the sea."
+        var events: [SpeechEvent] = []
+        try await Standalone(folder: folder).speak(text: text, language: "en", job: "marks") { events.append($0) }
+        let audio = try XCTUnwrap(events.first { $0.event == "audio" })
+        let seconds = try XCTUnwrap(events.last?.duration)
+        let marks = audio.marks ?? []
+        print("MARKS \(seconds) s:", marks.map { String(format: "%.2f@%d", $0.start, $0.from) }.joined(separator: " "))
+        XCTAssertGreaterThanOrEqual(marks.count, 12)
+        XCTAssertEqual(marks.map(\.start), marks.map(\.start).sorted())
+        XCTAssertEqual(marks.map(\.from), marks.map(\.from).sorted())
+        XCTAssertLessThan(try XCTUnwrap(marks.first?.start), 1)
+        XCTAssertGreaterThan(try XCTUnwrap(marks.last?.start), seconds / 2)
+        XCTAssertLessThan(try XCTUnwrap(marks.last?.start), seconds)
+    }
+}
+
+final class ReadingTests: XCTestCase {
+    private let text = "Hi there.  How are you?"
+    private let sentences = ["Hi there.", "How are you?"]
+    private let marks = [[Mark(start: 0.1, from: 0, to: 2), Mark(start: 0.5, from: 3, to: 8)], []]
+
+    private func now(_ sentence: Int, _ elapsed: Double, in text: String? = nil) throws -> String {
+        let reading = try XCTUnwrap(Reading(
+            text: text ?? self.text, sentences: sentences, marks: marks, sentence: sentence, elapsed: elapsed))
+        return String(reading.text[reading.now])
+    }
+
+    func testTheWordBeingSaidIsLit() throws {
+        XCTAssertEqual(try now(0, 0), "")
+        XCTAssertEqual(try now(0, 0.2), "Hi")
+        XCTAssertEqual(try now(0, 2), "there")
+    }
+
+    func testASentenceWithoutTimesIsLitWhole() throws {
+        XCTAssertEqual(try now(1, 0), "How are you?")
+        XCTAssertEqual(try now(1, 0, in: "Words the engine changed"), "How are you?")
+    }
+
+    func testTimesCountInUTF16() throws {
+        let text = "👍 được rồi"
+        let reading = try XCTUnwrap(Reading(
+            text: text, sentences: [text], marks: [[Mark(start: 0, from: 3, to: 7)]], sentence: 0, elapsed: 1))
+        XCTAssertEqual(String(text[reading.now]), "được")
+    }
+}
+
+/// Motion is worked out again on every frame, at 120 a second, so it must stay in bounds and be cheap.
+final class MotionTests: XCTestCase {
+    func testTheDropStaysInOnePieceAndSettles() {
+        let drop = Drop()
+        for frame in 0..<1200 { drop.step(1.0 / 120, level: frame / 20 % 2 == 0 ? 1 : 0) }
+        XCTAssertLessThan(drop.edge.map(abs).max()!, 0.5)
+        XCTAssertLessThan(abs(drop.radius - 1), 0.3)
+        for _ in 0..<1200 { drop.step(1.0 / 120, level: 0) }
+        XCTAssertLessThan(drop.edge.map(abs).max()!, 0.03)
+        XCTAssertEqual(drop.radius, 1, accuracy: 0.01)
+    }
+
+    func testTheSecondForkAnswersAfterTheFirst() {
+        let forks = Forks()
+        forks.strike()
+        forks.step(0.1)
+        XCTAssertGreaterThan(forks.swing, 0.5)
+        XCTAssertEqual(forks.answer, 0)  // The sound has not reached it yet.
+        var answer = 0.0
+        for _ in 0..<240 {
+            forks.step(1.0 / 120)
+            answer = max(answer, abs(forks.answer))
+        }
+        XCTAssertGreaterThan(answer, 0.2)
+        for _ in 0..<1200 { forks.step(1.0 / 120) }
+        XCTAssertLessThan(forks.swing, 0.004)
+    }
+
+    func testAFrameCostsLittle() {
+        let drop = Drop(), forks = Forks(), frames = 12000
+        forks.strike()
+        let taken = ContinuousClock().measure {
+            for frame in 0..<frames {
+                drop.step(1.0 / 120, level: Double(frame % 40) / 40)
+                forks.step(1.0 / 120)
+            }
+        }
+        let each = Double(taken.components.attoseconds) / 1e18 + Double(taken.components.seconds)
+        print("MOTION \(each / Double(frames) * 1e6) µs a frame, of 8333")
+        XCTAssertLessThan(each / Double(frames), 0.0008)  // A tenth of a frame, even in this debug build.
+    }
 }

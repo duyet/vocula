@@ -21,7 +21,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         Standalone.clearClips()
         #if DEBUG
-        // Opens a given screen for CI screenshots: -show welcome, speak, clip, record, teach, settings or mac.
+        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, teach, read, menu, settings or mac.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
         return true
@@ -36,20 +36,26 @@ final class Delegate: NSObject, UIApplicationDelegate {
             switch screen {
             case "clip":
                 model.say("Good morning! This is Vocula. Try an effect, then export the clip.")
-            case "record":
-                model.tab = .teach
-            case "teach":
+            case "playing":
+                model.say("Each word lights up as it is said, and the voice above moves along with it. This goes on for a while, so that there is time to take a picture before the last word has been heard.")
+            case "teach", "read", "menu":
                 // Silence stands in for the takes: a simulator has nobody to read the lines.
                 model.tab = .teach
                 let store = Standalone()
-                guard let voice = try? store.createVoice(name: "My voice") else { return }
-                for (line, seconds) in zip(Lines.all["en"]!, [3.4, 4.1]) {
-                    let wav = wavData([Int16](repeating: 0, count: Int(24000 * seconds)), rate: 24000)
-                    _ = try? store.addTake(voice: voice.id, wav: wav, transcript: line, language: "en")
+                if (try? store.voices().isEmpty) == true, let voice = try? store.createVoice(name: "My voice") {
+                    for (line, seconds) in zip(Lines.all["en"]!, [3.4, 4.1]) {
+                        let wav = wavData([Int16](repeating: 0, count: Int(24000 * seconds)), rate: 24000)
+                        _ = try? store.addTake(voice: voice.id, wav: wav, transcript: line, language: "en")
+                    }
                 }
-                model.unpair()  // Reads the recordings again.
+                await model.load()
+                if screen == "read" { model.recorderFor = model.selection }
+                if screen == "menu" {
+                    model.tab = .speak
+                    model.showingMenu = true
+                }
             case "settings":
-                model.showingSettings = true
+                model.showSettings()
             case "mac":
                 model.showMac()
             default:

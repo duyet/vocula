@@ -21,9 +21,11 @@ final class PairingTests: XCTestCase {
         capture("0-welcome")
         app.buttons["Start"].tap()
 
-        // Without a Mac the app is ready to speak, and pairing is a page in Settings.
-        XCTAssert(app.buttons["Generate speech"].waitForExistence(timeout: 10))
-        app.buttons["Settings"].firstMatch.tap()
+        // Without a Mac the app is ready to speak. Pairing is a page deep in Settings.
+        XCTAssert(app.buttons["Dictate"].waitForExistence(timeout: 10))
+        if !app.buttons["Settings"].exists { voices.tap() }  // An iPad lists it beside the screen.
+        XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 10))
+        app.buttons["Settings"].tap()
         let mac = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Use with a Mac'")).firstMatch
         XCTAssert(mac.waitForExistence(timeout: 10))
         mac.tap()
@@ -44,44 +46,75 @@ final class PairingTests: XCTestCase {
         capture("2-confirm")
         alert.buttons["Connect"].tap()
 
-        app.buttons["Teach"].firstMatch.tap()
         // The take's words come from the Mac, so seeing them proves the pinned connection works.
-        XCTAssert(app.staticTexts[line].waitForExistence(timeout: 60), "Teach does not show the take")
-        let header = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", voice))
-        XCTAssert(header.firstMatch.exists, "The header does not name the voice")
-        capture("3-teach")
+        XCTAssert(app.staticTexts[line].waitForExistence(timeout: 60), "The take is not listed")
+        XCTAssert(app.navigationBars[voice].exists, "The page does not name the voice")
+        capture("3-recordings")
 
-        app.buttons["Speak"].firstMatch.tap()
+        showSpeak()
         XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 10))
         capture("4-speak")
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            voices.tap()
+            XCTAssert(app.buttons["Add audio to \(voice)"].waitForExistence(timeout: 10))
+            sleep(1)  // Let the sheet finish rising.
+            capture("5-menu")
+            app.buttons["Done"].tap()
+        }
 
         // The Mac takes the recordings over, and only then are they gone from the device.
         let move = app.buttons["Move"].firstMatch
-        XCTAssert(move.exists, "The app does not offer to move the recordings")
-        capture("5-offer")
+        XCTAssert(move.waitForExistence(timeout: 10), "The app does not offer to move the recordings")
         move.tap()
-        app.buttons["Teach"].firstMatch.tap()
+        XCTAssert(
+            app.staticTexts["What should My voice say?"].waitForExistence(timeout: 60)
+                || app.staticTexts["My voice needs one clean line"].exists, "The Mac does not have the voice")
+        showRecordings()
         XCTAssert(recorded.waitForExistence(timeout: 60), "The Mac does not have the recordings")
-        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'My voice'")).firstMatch.exists)
         XCTAssertFalse(move.exists, "The app still offers to move them")
         capture("6-moved")
 
         // The pairing is kept in the Keychain.
         app.terminate()
         app.launch()
-        XCTAssert(app.buttons["Teach"].firstMatch.waitForExistence(timeout: 60))
-        app.buttons["Teach"].firstMatch.tap()
-        XCTAssert(app.staticTexts[line].waitForExistence(timeout: 60), "The pairing was not remembered")
+        XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 60), "The pairing was not remembered")
+        showRecordings()
+        XCTAssert(app.staticTexts[line].waitForExistence(timeout: 60))
 
         if UIDevice.current.userInterfaceIdiom == .pad {
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssert(app.staticTexts[line].waitForExistence(timeout: 10))
             sleep(2)  // Let the rotation finish before the picture.
-            capture("7-teach-landscape")
-            app.buttons["Speak"].firstMatch.tap()
+            capture("7-recordings-landscape")
+            showSpeak()
             XCTAssert(app.staticTexts["What should \(voice) say?"].waitForExistence(timeout: 10))
             capture("8-speak-landscape")
             XCUIDevice.shared.orientation = .portrait
+        }
+    }
+
+    /// The voice's name at the top of an iPhone, which opens the menu.
+    private var voices: XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Voice: '")).firstMatch
+    }
+
+    /// From a voice's recordings: back on an iPhone, and the sidebar's first row on an iPad.
+    private func showSpeak() {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.buttons["Speak"].firstMatch.tap()
+        } else {
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+    }
+
+    private func showRecordings() {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            app.buttons["Add audio"].firstMatch.tap()
+        } else {
+            voices.tap()
+            let add = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add audio to'")).firstMatch
+            XCTAssert(add.waitForExistence(timeout: 10))
+            add.tap()
         }
     }
 

@@ -1,7 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-#if os(macOS)
 /// Where audio is added without the recorder: drop files on it, choose them, or start recording.
 struct DropArea: View {
     @Bindable var model: AppModel
@@ -11,10 +10,10 @@ struct DropArea: View {
         VStack(spacing: 10) {
             if let status = model.uploading {
                 ProgressView().controlSize(.small)
-                Text(status).font(Theme.serif(20)).multilineTextAlignment(.center)
+                Text(status).font(Theme.display(20)).multilineTextAlignment(.center)
             } else {
                 Text(model.dropTargeted ? "Drop to add" : "Add audio of one voice")
-                    .font(Theme.serif(22)).multilineTextAlignment(.center)
+                    .font(Theme.display(22)).multilineTextAlignment(.center)
                 Text("Drop files here, or record a few lines. WAV, MP3, M4A and more.")
                     .font(.callout).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 ViewThatFits(in: .horizontal) {
@@ -57,7 +56,6 @@ struct DropArea: View {
             .tint(Theme.accent)
     }
 }
-#endif
 
 /// A half circle that fills with clean speech, marked where the voice starts to sound close.
 struct VoiceMeter: View {
@@ -67,20 +65,12 @@ struct VoiceMeter: View {
     let minimum: Double
     let best: Double
     let level: Float
-    let compact: Bool
-    /// Without a Mac nothing checks the takes or learns from them, so only the amount is told.
-    var standalone = false
 
     private var full: Bool { seconds >= best }
     private var amount: String { full ? "Full" : "\(Int(seconds)) s" }
-    private var caption: String { full ? "\(Int(seconds)) s recorded" : standalone ? "recorded" : "of clean speech" }
+    private var caption: String { full ? "\(Int(seconds)) s recorded" : "of clean speech" }
 
     private var advice: String {
-        if standalone {
-            return full
-                ? "That is as much as a Mac needs to copy a voice."
-                : "A Mac copies a voice best from about \(Int(best)) s."
-        }
         if full { return "The model uses about \(Int(best)) s, picked from your best takes." }
         if seconds >= minimum { return "Sounds close already. \(Int((best - seconds).rounded(.up))) s more fills the meter." }
         if seconds > 0 { return "Ready to try. \(Int((minimum - seconds).rounded(.up))) s more will sound much closer." }
@@ -88,51 +78,34 @@ struct VoiceMeter: View {
     }
 
     var body: some View {
-        Group {
-            if compact {
-                HStack(spacing: 12) {
-                    gauge(width: 8).frame(width: 96, height: 52)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text(amount).font(Theme.serif(20)).monospacedDigit()
-                            Text(caption).font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        Text(advice).font(.caption)
-                    }
-                    Spacer(minLength: 0)
+        VStack(spacing: 8) {
+            ZStack(alignment: .bottom) {
+                orb
+                gauge(width: 12)
+                VStack(spacing: 0) {
+                    Text(amount).font(Theme.display(32)).monospacedDigit().contentTransition(.numericText())
+                    Text(caption).font(.caption).foregroundStyle(Theme.muted)
                 }
-                .padding(12)
-            } else {
-                VStack(spacing: 8) {
-                    ZStack(alignment: .bottom) {
-                        orb
-                        gauge(width: 12)
-                        VStack(spacing: 0) {
-                            Text(amount).font(Theme.serif(32)).monospacedDigit().contentTransition(.numericText())
-                            Text(caption).font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        .padding(.bottom, 8)
-                    }
-                    .frame(width: 200, height: 112)
-                    HStack {
-                        Text("good from \(Int(minimum)) s")
-                        Spacer()
-                        Text("best \(Int(best)) s")
-                    }
-                    .font(.caption).foregroundStyle(Theme.muted)
-                    Text(advice).font(.callout).multilineTextAlignment(.center).padding(.top, 4)
-                    Text("Best quality: one person, a quiet room, a natural pace.")
-                        .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
-                }
-                .padding(14)
-                .frame(maxHeight: .infinity)
+                .padding(.bottom, 8)
             }
+            .frame(width: 200, height: 112)
+            HStack {
+                Text("good from \(Int(minimum)) s")
+                Spacer()
+                Text("best \(Int(best)) s")
+            }
+            .font(.caption).foregroundStyle(Theme.muted)
+            Text(advice).font(.callout).multilineTextAlignment(.center).padding(.top, 4)
+            Text("Best quality: one person, a quiet room, a natural pace.")
+                .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
         }
+        .padding(14)
+        .frame(maxHeight: .infinity)
         .frame(maxWidth: .infinity)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(Int(seconds)) seconds \(standalone ? "recorded" : "of clean speech"). \(advice)")
+        .accessibilityLabel("\(Int(seconds)) seconds of clean speech. \(advice)")
     }
 
     private var orb: some View {
@@ -159,43 +132,6 @@ struct VoiceMeter: View {
         }
         .animation(.snappy, value: filled)
         .animation(.linear(duration: 0.1), value: coming)
-    }
-}
-
-/// The top half of a circle, from the left, as far as `fraction`.
-private struct Arc: Shape {
-    var fraction: Double
-    let inset: CGFloat
-    var animatableData: Double {
-        get { fraction }
-        set { fraction = newValue }
-    }
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addArc(
-            center: CGPoint(x: rect.midX, y: rect.maxY - inset), radius: min(rect.width / 2, rect.height) - inset,
-            startAngle: .degrees(180), endAngle: .degrees(180 + 180 * fraction), clockwise: false)
-        return path
-    }
-}
-
-/// A short line across the arc.
-private struct Tick: Shape {
-    let fraction: Double
-    let inset: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let center = CGPoint(x: rect.midX, y: rect.maxY - inset)
-        let radius = min(rect.width / 2, rect.height) - inset
-        let angle = Double.pi * (1 + fraction)
-        func point(_ distance: CGFloat) -> CGPoint {
-            CGPoint(x: center.x + distance * cos(angle), y: center.y + distance * sin(angle))
-        }
-        var path = Path()
-        path.move(to: point(radius - inset * 0.8))
-        path.addLine(to: point(radius + inset * 0.8))
-        return path
     }
 }
 

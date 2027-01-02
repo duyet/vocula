@@ -1,61 +1,71 @@
 import SwiftUI
 import UIKit
 
-/// Play, effect and export under a finished clip.
+/// Play, effects and export under a clip.
 struct ClipControls: View {
     let model: AppModel
     let turn: Turn
+    /// Called once the words are back in the box.
+    let edit: () -> Void
 
     var body: some View {
-        let playing = turn.playing.map { $0 < turn.clips.count } ?? false
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Button { playing ? model.stopPlaying() : model.play(turn) } label: {
-                    Image(systemName: playing ? "stop.fill" : "play.fill")
-                        .foregroundStyle(.white)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Button { turn.sounding ? model.stopPlaying() : model.play(turn) } label: {
+                    Image(systemName: turn.sounding ? "stop.fill" : "play.fill")
+                        .foregroundStyle(Theme.onAccent)
                         .frame(width: 44, height: 44)
                         .background(Theme.accent, in: Circle())
                         .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(playing ? "Stop" : "Play")
-                Waveform(levels: turn.peaks, slots: 32, fill: true)
-                Spacer(minLength: 0)
+                .buttonStyle(Press())
+                .accessibilityLabel(turn.sounding ? "Stop playing" : "Play")
+                ClipWave(model: model, turn: turn)
+                if let duration = turn.duration {
+                    Text(model.rendering == turn.id ? "…" : String(format: "%.1f s", duration))
+                        .font(.footnote).monospacedDigit().foregroundStyle(Theme.muted)
+                }
                 if turn.file != nil { export.disabled(model.rendering != nil) }
             }
+            .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 8)
+            .background(Theme.surface, in: Capsule())
+            .overlay(Capsule().stroke(Theme.line))
             if turn.file != nil { effects }
-            if let duration = turn.duration {
-                Text(model.rendering == turn.id
-                    ? "Preparing…" : "\(turn.voiceName) · \(String(format: "%.1f", duration)) s")
-                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+            if turn.finished, model.text.isEmpty {  // Never over what the person has typed since.
+                Button("Change the words", systemImage: "pencil") {
+                    model.edit(turn)
+                    edit()
+                }
+                .linkStyle().font(.subheadline)
             }
         }
-        .padding(14)
-        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.line))
     }
 
     private var effects: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 ForEach(VoiceEffect.allCases, id: \.self) { effect in
                     let chosen = effect == turn.effect
                     Button { model.choose(effect, for: turn.id) } label: {
                         Text(effect.rawValue)
-                            .font(.callout)
-                            .foregroundStyle(chosen ? .white : Theme.ink)
-                            .padding(.horizontal, 12).padding(.vertical, 7)
-                            .background(chosen ? Theme.accent : Theme.bubble, in: Capsule())
+                            .font(.subheadline.weight(chosen ? .semibold : .regular))
+                            .foregroundStyle(chosen ? Theme.background : Theme.ink)
+                            .padding(.horizontal, 12).padding(.vertical, 8)
+                            .background(chosen ? Theme.ink : .clear, in: Capsule())
                             .frame(minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(Press())
                     .accessibilityLabel("Effect: \(effect.rawValue)")
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
+            .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .defaultScrollAnchor(.center)
         .disabled(model.rendering != nil)
+        .animation(Theme.move, value: turn.effect)
     }
 
     /// The share sheet includes "Save to Files", so one list covers sharing and saving.
@@ -66,7 +76,7 @@ struct ClipControls: View {
                 Button("WAV, full quality") { share(.wav) }
             }
         } label: {
-            Image(systemName: "square.and.arrow.up").font(.title3).frame(width: 44, height: 44)
+            Image(systemName: "square.and.arrow.up").foregroundStyle(Theme.ink).frame(width: 44, height: 44)
         }
         .accessibilityLabel("Export")
     }

@@ -30,6 +30,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true  # Motion at 120 frames a second where the screen can.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         # iPad multitasking needs all four, and the App Store refuses the upload without them.
         UISupportedInterfaceOrientations~ipad:

@@ -16,7 +16,7 @@ struct MacView: View {
             }
             .listRowBackground(Theme.surface)
         }
-        .settingsPage("Use with a Mac", model: model)
+        .menuPage("Use with a Mac", model: model)
         .confirmationDialog("Stop using this Mac?", isPresented: $model.unpairing, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) { model.unpair() }
         } message: {
@@ -50,7 +50,7 @@ struct MacView: View {
         } header: {
             Text("Or paste the pairing link")
         } footer: {
-            if let problem = model.linkProblem { Text(problem).foregroundStyle(Theme.accent) }
+            if let problem = model.linkProblem { Text(problem).foregroundStyle(Theme.record) }
         }
     }
 
@@ -72,7 +72,7 @@ struct MacView: View {
             } footer: {
                 // The screen with the banners is behind this one.
                 if let error = model.error {
-                    Text(error).foregroundStyle(Theme.accent)
+                    Text(error).foregroundStyle(Theme.record)
                 } else {
                     Text("Made on this \(device) before pairing. The Mac needs them to copy your voice.")
                 }
@@ -84,10 +84,10 @@ struct MacView: View {
     }
 
     private func fact(_ symbol: String, _ text: String) -> some View {
-        Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(Theme.accent) }
+        Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(Theme.accentText) }
     }
 
     private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
-        Label { Text(text) } icon: { Text("\(number)").font(Theme.serif(20)).foregroundStyle(Theme.accent) }
+        Label { Text(text) } icon: { Text("\(number)").fontWeight(.semibold).foregroundStyle(Theme.accentText) }
     }
 }

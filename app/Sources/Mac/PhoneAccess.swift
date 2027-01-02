@@ -7,7 +7,7 @@ struct PhoneAccessSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("iPhone access").font(Theme.serif(20))
+            Text("iPhone access").font(Theme.display(20))
             Toggle("Allow my iPhone to connect", isOn: Binding(
                 get: { model.sharing?.enabled ?? false },
                 set: { enabled in Task { await model.setPhoneAccess(enabled) } }))

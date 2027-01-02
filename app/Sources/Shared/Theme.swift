@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// Warm neutrals with one clay accent, serif for the words that will be spoken.
+/// The Mac has warm neutrals with a clay accent and serif words; the iPhone and iPad have plain
+/// neutrals with the system's blue, which leave the colour to the voice itself.
 enum Theme {
+    #if os(macOS)
     static let background = color(0xFAF9F5, 0x262624)
     static let sidebar = color(0xF0EEE6, 0x1F1E1D)
     static let surface = color(0xFFFFFF, 0x30302E)
@@ -10,8 +12,27 @@ enum Theme {
     static let ink = color(0x1F1E1D, 0xF5F4EF)
     static let muted = color(0x73726C, 0xA6A49C)
     static let accent = color(0xB4532F, 0xD97757)  // Light: white text on it reads at 4.5:1 or better.
+    #else
+    static let background = color(0xF6F6F8, 0x111113)
+    static let surface = color(0xFFFFFF, 0x1C1C1F)
+    static let bubble = color(0xE9E9ED, 0x2C2C30)
+    static let line = color(0xE6E6EA, 0x303034)
+    static let ink = color(0x0C0C0E, 0xF5F5F7)
+    static let muted = color(0x63636A, 0xA3A3AB)
+    static let accent = color(0x0064D6, 0x2F8BFF)
+    /// Text and symbols on the accent, and the accent as text. Both read at 4.5:1 or better.
+    static let onAccent = color(0xFFFFFF, 0x00122B)
+    static let accentText = color(0x005BC4, 0x73B2FF)
+    static let record = color(0xD1281F, 0xD93A3F)
+    /// A voice that has no recordings yet.
+    static let orbGrey = color(0xD9D9DF, 0x4A4A52)
+    /// The one spring of screens, sheets and pages, and the looser one of the meter.
+    static let move = Animation.spring(response: 0.39, dampingFraction: 0.87)
+    static let fill = Animation.spring(response: 0.66, dampingFraction: 0.63)
+    #endif
 
-    static func serif(_ size: CGFloat) -> Font {
+    /// The type of titles and of words that will be spoken.
+    static func display(_ size: CGFloat) -> Font {
         #if os(iOS)
         // The text style of about this size, so the words grow with the person's text size.
         let style: Font.TextStyle = switch size {
@@ -22,7 +43,7 @@ enum Theme {
         case ..<32: .title
         default: .largeTitle
         }
-        return .system(style, design: .serif)
+        return .system(style, weight: .semibold)
         #else
         return .system(size: size, design: .serif)
         #endif
@@ -47,31 +68,6 @@ enum Theme {
     }
 }
 
-/// Bars for a live input level or a finished clip. Values run from 0 to 1.
-struct Waveform: View {
-    let levels: [Float]
-    var slots = 64
-    var color = Theme.accent
-    /// Stretch a finished clip across every slot; a live level scrolls in from the right.
-    var fill = false
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(0..<slots, id: \.self) { slot in
-                Capsule().fill(color).frame(width: 3, height: height(slot))
-            }
-        }
-        .frame(height: 36)
-        .animation(.easeOut(duration: 0.12), value: levels)
-        .accessibilityHidden(true)
-    }
-
-    private func height(_ slot: Int) -> CGFloat {
-        let index = fill && !levels.isEmpty ? slot * levels.count / slots : levels.count - slots + slot
-        return index >= 0 ? 3 + CGFloat(levels[index]) * 33 : 3
-    }
-}
-
 extension View {
     /// A text-only button that reads as a link.
     func linkStyle() -> some View {
@@ -90,7 +86,7 @@ private struct TouchLink: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(enabled ? Theme.accent : Theme.muted)
+            .foregroundStyle(enabled ? Theme.accentText : Theme.muted)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.5 : 1)

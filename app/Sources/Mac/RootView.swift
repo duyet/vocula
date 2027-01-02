@@ -32,7 +32,7 @@ struct RootView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Vocula").font(Theme.serif(20)).padding(.horizontal, 10).padding(.bottom, 8)
+            Text("Vocula").font(Theme.display(20)).padding(.horizontal, 10).padding(.bottom, 8)
             Button { model.beginNewVoice() } label: {
                 Label("New voice", systemImage: "plus.circle.fill").foregroundStyle(Theme.accent)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(8).contentShape(Rectangle())
@@ -122,7 +122,7 @@ struct RootView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             Spacer()
-            Text("Clone your voice locally").font(Theme.serif(32))
+            Text("Clone your voice locally").font(Theme.display(32))
             Text("Name it, then read a few lines aloud. One clean line is enough to try it.")
                 .foregroundStyle(Theme.muted)
             Button("New voice") { model.beginNewVoice() }.buttonStyle(.borderedProminent).controlSize(.large)

@@ -42,7 +42,7 @@ struct NewVoiceSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New voice").font(Theme.serif(20))
+            Text("New voice").font(Theme.display(20))
             TextField("Name, for example: My voice", text: $model.newName)
                 .textFieldStyle(.roundedBorder)
             Toggle("This is my voice, or the speaker agreed to have it cloned", isOn: $model.consent)
@@ -61,7 +61,11 @@ struct NewVoiceSheet: View {
         #else
         .presentationDetents([.medium])
         #endif
+        #if os(macOS)
         .tint(Theme.accent)
+        #else
+        .tint(Theme.accentText)
+        #endif
     }
 }
 
@@ -88,7 +92,7 @@ struct LanguageMenu: View {
                 Text(Language.name(selected) + suffix)
                 Image(systemName: "chevron.down").font(.caption.weight(.semibold))
             }
-            .foregroundStyle(Theme.accent)
+            .foregroundStyle(Theme.accentText)
             #endif
         }
         #if os(macOS)
