@@ -36,7 +36,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
                 model.say("Good morning! This is Vocula. Try an effect, then share the clip.")
                 await until { $0.finished && $0.playing == nil }
             case "playing":
-                model.say("Each word lights up as it is said, and the voice above moves along with it. This goes on for a while, so that there is time to take a picture before the last word has been heard.")
+                model.say("Welcome aboard! The sky is clear, the coffee is hot, and your captain has promised not to sing. Sit back, look out of the window, and enjoy the quiet while it lasts.")
                 await until { $0.sounding }
                 try? await Task.sleep(for: .seconds(2))  // Some way into the words.
             case "teach", "read", "menu":
