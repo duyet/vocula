@@ -9,7 +9,7 @@
   "supportUrl": "https://github.com/duyet/vocula/issues",
   "marketingUrl": "https://github.com/duyet/vocula",
   "keywords": "text to speech,tts,voice,speak,read aloud,narration,voiceover,effects,dictate,audio,offline",
-  "promotionalText": "Works on its own from the first start. No account, no ads, nothing to buy.",
+  "promotionalText": "Works on its own from the first start. No account and no ads.",
   "description": [
     "Type something and hear it. Each word lights up as it is said, and the voice on screen moves with the sound.",
     "",
@@ -27,10 +27,16 @@
     "An iPhone or iPad speaks with its built-in voice. To hear new words in your own voice, pair a Mac with Apple silicon and 16 GB of memory that runs the free Vocula app for Mac. The Mac makes the speech on your own network, over an encrypted connection.",
     "",
     "PRIVATE",
-    "No account, no ads, no tracking. Recordings stay on your device, or go to your own Mac if you pair one. Vocula is open source."
+    "No account, no ads, no tracking. Recordings stay on your device, or go to your own Mac if you pair one. Vocula is open source.",
+    "",
+    "FREE, OR UNLIMITED",
+    "Five new clips a day are free, and playing, effects, sharing and recording always are. To make as many clips as you like, unlock Vocula once for life, or by the week. The weekly plan renews until you cancel it in your App Store settings, at least a day before the next week.",
+    "",
+    "Terms of use: https://www.apple.com/legal/internet-services/itunes/dev/stdeula/",
+    "Privacy policy: https://github.com/duyet/vocula/blob/main/PRIVACY.md"
   ],
   "reviewNotes": [
-    "No account, sign-in or purchase is needed.",
+    "No account or sign-in is needed. Five new clips a day are free. The sixth opens the page with the two purchases, Lifetime and Weekly, which lift that limit. The same page is in Settings, Unlimited clips.",
     "",
     "The app works on its own. To try everything that needs no other device:",
     "1. On the first screen, tap any line to hear it in the built-in voice. Words light up as they are said.",

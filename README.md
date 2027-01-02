@@ -74,6 +74,8 @@ After pairing, the app offers to move your recordings to the Mac. When the Mac i
 
 Finished clips can play as **Chipmunk**, **Deep**, **Cave** or **Radio**, and export as M4A or WAV through the share sheet, or straight to Files. **Options, Surprise me** fills the box with a random line.
 
+In the app from the App Store, five new clips a day are free. A purchase lifts that limit, for life or by the week. Playing, effects, sharing and recording stay free, and so does everything on the Mac. The limit starts only when the App Store offers the purchases, so a copy you build yourself has none.
+
 The model that copies a voice does not run on the iPhone: it needs more memory and time than a phone can reasonably give.
 
 You need Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
