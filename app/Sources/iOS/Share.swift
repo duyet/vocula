@@ -44,6 +44,10 @@ extension AppModel {
             sheet.popoverPresentationController?.sourceView = window
             sheet.popoverPresentationController?.sourceRect =
                 place ?? CGRect(x: window.bounds.midX, y: window.bounds.midY, width: 0, height: 0)
+            sheet.completionWithItemsHandler = { activity, done, _, _ in
+                // Not after turning back from one app, as the sheet is then still open.
+                if done || activity == nil { try? FileManager.default.removeItem(at: file) }
+            }
             top.present(sheet, animated: true)
         }
     }

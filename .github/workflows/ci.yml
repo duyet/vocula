@@ -181,7 +181,7 @@ jobs:
             # So it is started once before, until it says that it has drawn.
             xcrun simctl install "$udid" app/build/sim/Build/Products/Debug-iphonesimulator/Vocula.app
             drawn="$(xcrun simctl get_app_container "$udid" net.duyet.vocula data)/tmp/drawn"
-            xcrun simctl launch "$udid" net.duyet.vocula -show speak
+            xcrun simctl launch "$udid" net.duyet.vocula -welcomed YES -show speak
             for _ in $(seq 180); do [ -e "$drawn" ] && break; sleep 1; done
             [ -e "$drawn" ] || echo "::warning::$kind: the app had not drawn after 3 minutes"
             xcrun simctl terminate "$udid" net.duyet.vocula || true

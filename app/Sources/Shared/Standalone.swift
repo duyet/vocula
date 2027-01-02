@@ -27,6 +27,13 @@ final class Standalone {
     /// Remove the speech made for an earlier screen or run. Recordings stay.
     static func clearClips() { try? FileManager.default.removeItem(at: clips) }
 
+    /// Remove the speech made for one clip, which has its own copy by now.
+    static func forget(job: String) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: clips.path)) ?? [] where name.hasPrefix(job) {
+            try? FileManager.default.removeItem(at: clips.appendingPathComponent(name))
+        }
+    }
+
     /// A list that cannot be read is an error, never an empty one: saving over it would lose the takes.
     func voices() throws -> [Voice] {
         guard FileManager.default.fileExists(atPath: index.path) else { return [] }

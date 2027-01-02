@@ -20,12 +20,13 @@ final class Delegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         Standalone.clearClips()
+        try? FileManager.default.removeItem(at: exportFolder)
         #if DEBUG
         if UserDefaults.standard.bool(forKey: "forgetClips") {
             model.unlock.forget()
             ClipStore().deleteAll()
         }
-        // Opens a given screen for CI screenshots: -show speak, playing, clip, new, teach, read, voices, settings or mac.
+        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, read, voices, settings or mac.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
         return true

@@ -47,6 +47,8 @@ struct LanguageMenu: View {
     let languages: [String]
     let selected: String
     var offersAuto = false
+    /// "EN" for "English".
+    var short = false
     let choose: (String) -> Void
 
     var body: some View {
@@ -56,7 +58,7 @@ struct LanguageMenu: View {
                 item($0)
             }
         } label: {
-            Tool(symbol: "globe", title: Language.name(selected), opens: true)
+            Tool(symbol: "globe", title: short ? selected.uppercased() : Language.name(selected), opens: true)
         }
         .toolMenu()
         .accessibilityLabel("Language: \(Language.name(selected))")
@@ -78,6 +80,8 @@ struct LanguageMenu: View {
 /// How the next clips should sound, for the voice models that take a direction.
 struct StyleMenu: View {
     @Bindable var model: AppModel
+    /// Only the symbol, in blue once there is a style.
+    let short: Bool
     private let styles = ["Calm", "Cheerful", "Serious", "Whispering", "A bit slower"]
 
     var body: some View {
@@ -87,7 +91,7 @@ struct StyleMenu: View {
             Divider()
             Button("In your own words…") { model.writingStyle = true }
         } label: {
-            Tool(symbol: "theatermasks", title: model.style.isEmpty || model.writingStyle ? "Style" : model.style,
+            Tool(symbol: "theatermasks", title: short ? nil : model.style.isEmpty || model.writingStyle ? "Style" : model.style,
                 opens: true, color: model.style.isEmpty ? Theme.ink : Theme.accentText)
         }
         .toolMenu()

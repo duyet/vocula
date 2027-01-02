@@ -49,9 +49,8 @@ struct ClipStore {
         try turn.sentences.indices.map { try Player.load(place(turn.id).appendingPathComponent("\($0).wav")) }
     }
 
-    /// Returns where the whole clip is now.
+    /// Returns where the whole clip is now. One that was stopped has no file, only what was said until then.
     func keep(_ turn: Turn) throws -> URL {
-        guard let file = turn.file else { throw EngineError("There is nothing to keep.") }
         let place = place(turn.id)
         if !FileManager.default.fileExists(atPath: place.path) {
             try makePrivateFolder(folder)
@@ -62,7 +61,12 @@ struct ClipStore {
             for (index, clip) in turn.clips.enumerated() {
                 try writeAudio([clip], to: draft.appendingPathComponent("\(index).wav"))
             }
-            try FileManager.default.copyItem(at: file, to: draft.appendingPathComponent("clip.wav"))
+            let whole = draft.appendingPathComponent("clip.wav")
+            if let file = turn.file {
+                try FileManager.default.copyItem(at: file, to: whole)
+            } else {
+                try writeAudio(turn.clips, to: whole)
+            }
             try FileManager.default.moveItem(at: draft, to: place)
         }
         let words = Words(

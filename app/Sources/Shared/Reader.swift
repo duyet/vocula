@@ -49,10 +49,8 @@ struct Reader: View {
                 Button("Skip") { model.skipLine() }.linkStyle().disabled(model.recording)
             }
             Spacer()
-            LanguageMenu(languages: model.languages, selected: model.language, offersAuto: model.offersAuto) {
-                model.choose(language: $0)
-            }
-            .disabled(model.recording || model.transcribing || model.pending != nil)
+            RecordingLanguage(model: model)
+                .disabled(model.recording || model.transcribing || model.pending != nil)
         }
         .font(.subheadline)
     }
@@ -131,6 +129,17 @@ struct Reader: View {
     }
 }
 
+/// What is spoken in the recordings that are added next, read aloud or uploaded.
+struct RecordingLanguage: View {
+    let model: AppModel
+
+    var body: some View {
+        LanguageMenu(languages: model.languages, selected: model.language, offersAuto: model.offersAuto) {
+            model.choose(language: $0)
+        }
+    }
+}
+
 /// A voice that does not exist yet: whose it is, its name, and one clear start.
 struct NewVoice: View {
     @Bindable var model: AppModel
@@ -178,6 +187,13 @@ struct NewVoice: View {
                 TextField("My voice", text: $model.newName).textFieldStyle(.plain).multilineTextAlignment(.trailing)
             }
             .padding(.horizontal, 16).frame(minHeight: 48)
+            Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 16)
+            HStack {
+                Text("Language").foregroundStyle(Theme.muted)
+                Spacer()
+                RecordingLanguage(model: model)
+            }
+            .padding(.leading, 16).padding(.trailing, 9).frame(minHeight: 48)
             Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 16)
             Button { model.consent.toggle() } label: {
                 HStack(spacing: 11) {

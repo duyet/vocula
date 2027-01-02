@@ -307,6 +307,12 @@ final class ClipStoreTests: XCTestCase {
 
         store.delete(turn.id)
         XCTAssert(store.turns().isEmpty)
+
+        // One that was stopped has no file yet, and is kept as far as it went.
+        var stopped = Turn(voiceID: "a", voiceName: "Mine", text: "One. Two. Three.")
+        stopped.sentences = turn.sentences
+        stopped.clips = clips
+        XCTAssertEqual(try Player.load(store.keep(stopped)).frameLength, 13230)
     }
 }
 
