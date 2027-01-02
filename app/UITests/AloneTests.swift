@@ -122,7 +122,8 @@ final class AloneTests: XCTestCase {
     func testOwnVoicePageWithoutAMac() {
         let text = "The quiet river carried every word back to us. We sat on the old wooden bridge, shared some warm bread, and watched seven small boats drift past the harbour. Nobody wanted to go home yet."
         start(["-language", "en", "-microphone", text, "-show", "teach"])
-        let record = app.buttons["Record audio"]
+        // 7.5 s of recordings are too little for a voice, so the button asks for one more line.
+        let record = app.buttons["Read one more line"]
         XCTAssert(record.waitForExistence(timeout: 90), "The voice's page did not open")
         XCTAssert(app.descendants(matching: .any)["needs-mac"].firstMatch.exists, "It does not say that a Mac is needed")
         XCTAssert(app.buttons["Use a Mac"].exists, "There is no way to pair a Mac")
