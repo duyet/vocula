@@ -9,14 +9,9 @@ final class AloneTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // Right after a simulator's first boot its store takes no settings, and says so only in the log.
-        for _ in 0..<6 {
-            store = try SKTestSession(configurationFileNamed: "Vocula")
-            store.resetToDefaultState()
-            store.disableDialogs = true
-            if store.disableDialogs { break }
-            Thread.sleep(forTimeInterval: 5)
-        }
+        store = try SKTestSession(configurationFileNamed: "Vocula")
+        store.resetToDefaultState()
+        store.disableDialogs = true
         store.clearTransactions()
     }
 

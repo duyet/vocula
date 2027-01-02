@@ -17,8 +17,8 @@ final class Unlock {
     private(set) var busy = false
     private(set) var loading = false
     private(set) var message: String?
-    /// Counts purchases, so that an answer asked for before one does not undo it.
-    private var bought = 0
+    /// Counts questions and purchases, so that an answer to an older question does not undo anything newer.
+    private var asked = 0
     /// Remembered, so that going offline does not lift the limit.
     private var offered = UserDefaults.standard.bool(forKey: Unlock.offeredKey)
 
@@ -60,14 +60,13 @@ final class Unlock {
     }
 
     func refresh() async {
-        let before = bought
+        asked += 1
+        let mine = asked
         var found: Set<String> = []
         for await entitlement in Transaction.currentEntitlements {
-            guard case .verified(let transaction) = entitlement else { continue }
-            if let end = transaction.expirationDate, end <= Date() { continue }
-            found.insert(transaction.productID)
+            if case .verified(let transaction) = entitlement { found.insert(transaction.productID) }
         }
-        guard bought == before else { return await refresh() }
+        guard mine == asked else { return }
         owned = found
         left = FreeClips().left()
     }
@@ -90,7 +89,7 @@ final class Unlock {
             if owned?.contains(Self.lifetime) == true || owned?.contains(product.id) == true { return }
             switch try await purchase(product, options: []) {
             case .success(.verified(let transaction)):
-                bought += 1
+                asked += 1
                 owned = (owned ?? []).union([transaction.productID])
                 await transaction.finish()
             case .success(.unverified):
