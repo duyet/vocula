@@ -31,7 +31,7 @@ jobs:
   # iPhone app on an iPhone and an iPad simulator. No speech model is downloaded.
   # The checks after it have `!cancelled()`, so one failure does not hide the result of the others.
   check:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 110
     env:
       # A release (a tag) calls this workflow and skips the device test.
@@ -43,6 +43,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - run: ./app/select-xcode.sh
       - run: mkdir -p shots
 
       # A first boot takes minutes, so it starts here and runs while the apps build.

@@ -12,7 +12,7 @@ As of 2027-01-02.
 | 0.1.3 | The Mac app in the same design: voices in a sidebar, one page to speak, one page to add audio, and Settings. |
 | 0.1.4 | Pairing no longer fails when a device is slow to judge the Mac's certificate. Texts and pictures for the App Store. |
 | 0.1.5 | Compact pages on iPhone, iPad and Mac, clips that stay, one flowing text to read. Five free clips a day on iPhone and iPad, with a purchase that lifts the limit once the App Store offers it. See the [changelog](../CHANGELOG.md). |
-| TestFlight | 0.1.3 build 3.1 for iPhone, iPad and Mac; recording tried by a tester on an iPhone. 0.1.4 follows. Nothing submitted for App Review. |
+| TestFlight | 0.1.4 build 4.1 for iPhone, iPad and Mac. A tester tried recording on an iPhone with build 3.1. Nothing submitted for App Review. |
 | Dependency updates | Renovate runs weekly and groups updates into one pull request. |
 
 ## Platforms
@@ -61,5 +61,4 @@ On a Mac (M2, 16 GB):
 - An MCP caller that names no language gets English reference takes for French and similar text.
 - An older engine that is still running is reported, not restarted.
 - The hot key panel does not highlight the words of a guided line.
-- From April 2027 App Store Connect needs the iOS 27 SDK (Xcode 27); CI builds with iOS 26.5.
 - `pillow` has a moderate security alert with no fixed version yet.
