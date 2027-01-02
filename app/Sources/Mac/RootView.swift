@@ -78,10 +78,10 @@ struct RootView: View {
         }
         .padding(8)
         .padding(.top, 36)  // Clear the window buttons.
-        .frame(width: 220)
+        .frame(width: 224)
         .background(Theme.sidebar, in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.line))
-        .padding([.leading, .vertical], 8)
+        .padding([.leading, .vertical], 4)  // The window buttons then sit evenly inside the corner.
         .animation(Theme.move, value: model.creating)
     }
 
