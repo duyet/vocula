@@ -136,6 +136,8 @@ extension AppModel {
             case "settings": await showSettings()
             case "compare", "compare-making", "compare-blind", "compare-names", "compare-few":
                 rehearseComparison(screen)
+            case "update": updates.rehearse(.app("0.2.1"))
+            case "update-model": updates.rehearse(.model(NewModel(id: "voxcpm2", name: "VoxCPM2", language: "vi")))
             case "models", "models-first", "models-states", "model", "model-unmeasured", "cleanup":
                 rehearseRecordings()
                 rehearse(screen == "models-states" ? .everyState : .usual(here: screen == "models-first" ? 0 : 2))

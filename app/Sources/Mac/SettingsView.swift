@@ -34,7 +34,7 @@ struct SettingsView: View {
             .animation(Theme.move, value: model.sharing?.link)
             if let error = model.error { Text(error).foregroundStyle(Theme.record) }
             HStack {
-                Text("Vocula \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                Text(model.updates.line)
                     .foregroundStyle(Theme.muted)
                 Link("Privacy policy", destination: privacyPolicy).foregroundStyle(Theme.accentText)
                 Spacer()

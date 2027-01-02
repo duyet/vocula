@@ -167,6 +167,7 @@ struct RootView: View {
         if !model.unsent.isEmpty && !model.sending {
             Banner(text: "Your last take was not saved.", action: "Save again", run: model.sendTake)
         }
+        UpdateBanner(model: model)
     }
 
     private var starting: some View {

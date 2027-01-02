@@ -26,7 +26,7 @@ final class Delegate: NSObject, UIApplicationDelegate {
             model.unlock.forget()
             ClipStore().deleteAll()
         }
-        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, recordings, read, voices, settings, mac,
+        // Opens a given screen for CI screenshots: -show welcome, speak, playing, clip, new, teach, recordings, read, voices, settings, mac, update,
         // models, models-coming, models-away, models-alone, model, downloads, compare, compare-blind or compare-names.
         if let screen = UserDefaults.standard.string(forKey: "show") { show(screen) }
         #endif
@@ -78,6 +78,8 @@ final class Delegate: NSObject, UIApplicationDelegate {
                 model.openModels()
             case "compare", "compare-blind", "compare-names":
                 model.rehearseComparison(screen)
+            case "update":
+                model.updates.rehearse(.app("0.2.1"))
             default:
                 break
             }

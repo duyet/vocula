@@ -24,6 +24,6 @@ shot() { # file name, screen, more launch arguments
 
 models="models models-first models-states model model-unmeasured cleanup"
 compare="compare compare-making compare-blind compare-names compare-few"
-for screen in welcome speak options playing clip teach recordings read new settings $models $compare; do shot $screen $screen; done
-for screen in welcome clip teach recordings settings models model compare-names; do shot $screen-dark $screen -dark YES; done
+for screen in welcome speak options playing clip teach recordings read new settings update update-model $models $compare; do shot $screen $screen; done
+for screen in welcome clip teach recordings settings update models model compare-names; do shot $screen-dark $screen -dark YES; done
 ls "$out"

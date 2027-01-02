@@ -84,7 +84,7 @@ private struct SettingsPage: View {
             .listRowBackground(Theme.surface)
             VStack(spacing: 8) {
                 ForkMark(size: 44).frame(width: 90, height: 60)
-                Text("Vocula \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                Text(model.updates.line)
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity)

@@ -324,6 +324,19 @@ final class AppModel {
     var dictating: Bool { recording && use == .dictation }
     /// Released, but the last words are still on their way into the text box.
     var finishingDictation: Bool { finishing && use == .dictation }
+
+    /// What a newer app or model is, and whether it is mentioned now. It waits while something is being made,
+    /// recorded, read, sent or downloaded.
+    let updates = UpdateWatch()
+    var notice: Update? {
+        var working = generating || recording || finishing || sending || pending != nil || transcribing || playing != nil || uploading != nil
+        #if os(macOS)
+        working = working || catalogue?.busy == true || speechModel?.state == "downloading"
+        #else
+        working = working || movingTakes
+        #endif
+        return updates.next(working: working, voiceLanguages: voices.compactMap(\.language))
+    }
     var textLanguage: String {
         if let spoken, languages.contains(spoken) { return spoken }
         return Language.detect(text, among: languages)
@@ -392,6 +405,7 @@ final class AppModel {
     func load() async {
         #if os(iOS)
         if turns.isEmpty { turns = store.turns() }
+        Task { await updates.check() }
         loadAgain = true
         guard !loading else { return }  // The one under way starts over, as the Mac may have changed.
         loading = true
@@ -1536,6 +1550,7 @@ final class AppModel {
         let coming = new.builds.first { $0.state == "downloading" }
         if coming?.id != pace?.build { pace = coming.map { ($0.id, Date(), $0.done) } }
         catalogue = new
+        updates.learn(new)
     }
 
     /// As the page opens. Only the Mac looks for a newer list, and a phone sees what the Mac has.
