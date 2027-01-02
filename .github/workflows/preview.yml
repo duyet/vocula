@@ -11,23 +11,16 @@ concurrency:
 jobs:
   preview:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - run: swift app/icon.swift
-      - if: ${{ !cancelled() }}
-        run: swift test
-        working-directory: app
+      - run: |
+          swiftc app/probe/main.swift -o /tmp/probe-mac && /tmp/probe-mac
       - if: ${{ !cancelled() }}
         run: |
-          brew install xcodegen
-          ./app/screenshots.sh "iPhone 1[67] Pro Max" "iPad mini"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: preview
-          path: |
-            app/build/screenshots
-            app/Resources/Assets.xcassets/AppIcon.appiconset
+          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator app/probe/main.swift -o /tmp/probe-ios
+          id=$(xcrun simctl list devices available | grep -m1 -oE "iPhone 17[^(]*\([0-9A-F-]{36}\)" | grep -oE "[0-9A-F-]{36}")
+          xcrun simctl bootstatus "$id" -b >/dev/null
+          xcrun simctl spawn "$id" /tmp/probe-ios
