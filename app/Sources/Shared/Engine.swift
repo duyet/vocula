@@ -71,9 +71,12 @@ struct SpeechEvent: Decodable {
 struct EngineError: LocalizedError {
     let errorDescription: String?
     let unpaired: Bool
-    init(_ message: String, unpaired: Bool = false) {
+    /// The engine has no such request yet.
+    let older: Bool
+    init(_ message: String, unpaired: Bool = false, older: Bool = false) {
         errorDescription = message
         self.unpaired = unpaired
+        self.older = older
     }
 }
 
@@ -425,7 +428,7 @@ struct Engine {
         if status == 401, pairing != nil { throw EngineError("This iPhone is no longer paired.", unpaired: true) }
         let message = (try? JSONDecoder().decode(Failure.self, from: data))?.error
         if message == "Unknown request." {  // The engine has no such path yet.
-            throw EngineError("The engine on the Mac is older than this app. Update it, then restart the Mac.")
+            throw EngineError("The engine on the Mac is older than this app. Update it, then restart the Mac.", older: true)
         }
         throw EngineError(message ?? "The engine refused the request.")
     }
