@@ -726,6 +726,11 @@ class SharingTest(unittest.TestCase):
             self.assertEqual(self.request("/stt", body={})[0], 403)
         download.assert_not_called()
 
+    def test_a_phone_cannot_change_which_model_speaks(self):
+        voice = self.state.library.create("Me", consent=True)["id"]
+        self.assertEqual(self.request(f"/voices/{voice}/model", body={"model": "chatterbox"})[0], 403)
+        self.assertIsNone(self.state.library.get("Me")["model"])
+
     def test_a_phone_cannot_stop_the_macs_own_work(self):
         self.assertEqual(self.request("/cancel", body={})[0], 403)
         self.assertFalse(self.state.engine.cancel.is_set())

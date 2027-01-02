@@ -466,6 +466,8 @@ def make_handler(state: State, secret: str, port: int = PORT, remote: bool = Fal
                     return self._reply(403, {"error": "A phone can only stop its own request."})
                 if remote and url.path == "/stt" and self.command != "GET":
                     return self._reply(403, {"error": "Download the speech model on the Mac."})
+                if remote and self.command == "POST" and re.fullmatch(r"/voices/[^/]+/model", url.path):
+                    return self._reply(403, {"error": "Choose the model of a voice on the Mac."})
                 if url.path == "/share":
                     if remote:
                         return self._reply(403, {"error": "Only the Mac can change iPhone access."})
