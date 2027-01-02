@@ -45,6 +45,8 @@ struct ModelFacts {
     let languages: [String]
     /// This device can run it.
     let runs: Bool
+    /// It is on this device already, so there is nothing to get.
+    let installed: Bool
 }
 
 extension Update {
@@ -58,11 +60,11 @@ extension Update {
         return facts.models.first { !facts.dismissed.contains(Update.model($0).key) }.map(Update.model)
     }
 
-    /// Models that run here and speak a language of the person's voices, which the person has not been told of.
+    /// Models that run here, are not here yet, and speak a language of the person's voices, which the person has not been told of.
     /// `languages` is in the order of preference: the first one that fits is named.
     static func newModels(_ models: [ModelFacts], languages: [String], dismissed: Set<String>) -> [NewModel] {
         models.compactMap { model in
-            guard model.runs, !dismissed.contains(key(model: model.id)),
+            guard model.runs, !model.installed, !dismissed.contains(key(model: model.id)),
                   let language = languages.first(where: model.languages.contains)
             else { return nil }
             return NewModel(id: model.id, name: model.name, language: language)

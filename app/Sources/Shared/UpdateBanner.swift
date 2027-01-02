@@ -76,7 +76,8 @@ final class UpdateWatch {
         models = catalogue.models.map { listing in
             // Not enough memory, or a newer Vocula, cannot be fixed here. Too little space can.
             let runs = listing.builds.contains { $0.runtime == "mlx" && ["space", nil].contains($0.lack?.what) }
-            return ModelFacts(id: listing.id, name: listing.name, languages: listing.languages, runs: runs)
+            let installed = listing.builds.contains(where: \.installed)
+            return ModelFacts(id: listing.id, name: listing.name, languages: listing.languages, runs: runs, installed: installed)
         }
         // Whatever was there from the start is not new.
         guard !defaults.bool(forKey: "updates.seeded") else { return }

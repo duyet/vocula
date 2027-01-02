@@ -68,10 +68,10 @@ final class UpdateTests: XCTestCase {
 
     func testAModelNeedsALanguageOfTheVoicesAndADeviceThatRunsIt() {
         let models = [
-            ModelFacts(id: "a", name: "A", languages: ["en", "vi"], runs: true),
-            ModelFacts(id: "b", name: "B", languages: ["ja"], runs: true),
-            ModelFacts(id: "c", name: "C", languages: ["vi"], runs: false),
-            ModelFacts(id: "d", name: "D", languages: ["vi", "th"], runs: true),
+            ModelFacts(id: "a", name: "A", languages: ["en", "vi"], runs: true, installed: false),
+            ModelFacts(id: "b", name: "B", languages: ["ja"], runs: true, installed: false),
+            ModelFacts(id: "c", name: "C", languages: ["vi"], runs: false, installed: false),
+            ModelFacts(id: "d", name: "D", languages: ["vi", "th"], runs: true, installed: false),
         ]
         XCTAssertEqual(
             Update.newModels(models, languages: ["vi"], dismissed: []),
@@ -80,6 +80,14 @@ final class UpdateTests: XCTestCase {
             Update.newModels(models, languages: ["th", "en"], dismissed: [Update.key(model: "a")]),
             [NewModel(id: "d", name: "D", language: "th")])
         XCTAssertEqual(Update.newModels(models, languages: [], dismissed: []), [])
+    }
+
+    func testAModelThatIsInstalledIsNotNew() {
+        let models = [
+            ModelFacts(id: "a", name: "A", languages: ["vi"], runs: true, installed: true),
+            ModelFacts(id: "b", name: "B", languages: ["vi"], runs: true, installed: false),
+        ]
+        XCTAssertEqual(Update.newModels(models, languages: ["vi"], dismissed: []), [NewModel(id: "b", name: "B", language: "vi")])
     }
 
     private func answer(_ text: String) -> StoreAnswer? { StoreAnswer.read(Data(text.utf8)) }
