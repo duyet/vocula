@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: check only reads, apply fills in the page, submit sends it to App Review
+        description: check only reads, apply fills in the page, submit sends it to App Review, feedback fetches what testers sent
         type: choice
-        options: [check, apply, submit]
+        options: [check, apply, submit, feedback]
         default: check
 
 permissions:
@@ -27,9 +27,22 @@ jobs:
         with:
           persist-credentials: false
       - run: node --test app/store/store.test.mjs
-      - run: node app/store/store.mjs "$MODE"
+      - if: inputs.mode != 'feedback'
+        run: node app/store/store.mjs "$MODE"
         env:
           MODE: ${{ inputs.mode }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      - if: inputs.mode == 'feedback'
+        run: node app/store/feedback.mjs fetch feedback.sealed
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      - if: inputs.mode == 'feedback'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: feedback
+          path: feedback.sealed
+          retention-days: 1

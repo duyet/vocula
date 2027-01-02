@@ -42,7 +42,7 @@ function token() {
 }
 
 /** One API call; null for a 404. Apple's own words are in the error. */
-async function api(method, path, data) {
+export async function api(method, path, data) {
   const response = await fetch(`https://api.appstoreconnect.apple.com/v1/${path}`, {
     method,
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json" },
