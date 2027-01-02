@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'self'; form-action 'none'">
+<title>Help with Vocula</title>
+<meta name="description" content="Install Vocula on a Mac, make your first voice, record well, pair an iPhone, and what to do about each message the app can show.">
+<link rel="canonical" href="https://duyet.github.io/vocula/help.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vocula">
+<meta property="og:title" content="Help with Vocula">
+<meta property="og:description" content="Install Vocula on a Mac, make your first voice, record well, pair an iPhone, and what to do about each message the app can show.">
+<meta property="og:url" content="https://duyet.github.io/vocula/help.html">
+<meta property="og:image" content="https://duyet.github.io/vocula/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Vocula: your Mac can speak in your voice">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="touch-icon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wide">
+    <a class="name" href="index.html"><svg class="mark" viewBox="172 154 680 720" aria-hidden="true"><path stroke-width="88" d="M402 232v220a110 110 0 0 0 220 0V232M512 562v234"/><path stroke-width="60" d="M262 290v110M762 290v110"/></svg>Vocula</a>
+    <nav aria-label="Pages">
+      <a class="extra" href="index.html#how">How it works</a>
+      <a href="help.html" aria-current="page">Help</a>
+      <a class="extra" href="changelog.html">Changelog</a>
+      <a class="extra" href="https://github.com/duyet/vocula">GitHub</a>
+      <a class="pill small blue" href="index.html#get">Get it</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page wide">
+  <h1>Help</h1>
+  <p class="lead">How to set up Vocula, make a voice that sounds like you, and what to do when the app shows a message.</p>
+  <div class="sides">
+  <nav class="toc" aria-label="On this page">
+    <ul>
+      <li><a href="#install">Install on a Mac</a></li>
+      <li><a href="#first-voice">Your first voice</a></li>
+      <li><a href="#recording">Recording well</a></li>
+      <li><a href="#pairing">Pair an iPhone</a></li>
+      <li><a href="#problems">Messages and problems</a></li>
+      <li><a href="#update">Update</a></li>
+      <li><a href="#remove">Remove everything</a></li>
+    </ul>
+  </nav>
+  <div class="prose">
+  <section id="install">
+    <h2>Install on a Mac</h2>
+    <p>You need a Mac with Apple silicon, 16 GB of memory, macOS 14 or later, and about 5 GB of free disk space.</p>
+    <ol class="list">
+      <li>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small tool that sets up the speech engine. Open Terminal and paste:
+        <div class="code"><pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre></div></li>
+      <li>Close that Terminal window, open a new one, and install the engine. Terminal may also ask you to install Apple’s command line tools. Say yes, or run <code class="whole">xcode-select --install</code>.
+        <div class="code"><pre><code>uv tool install <span class="whole">--python</span> 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"</code></pre></div></li>
+      <li>Download <code>Vocula-…-macos-arm64.zip</code> from <a href="https://github.com/duyet/vocula/releases/latest">the newest release</a>. Unzip it and move Vocula to Applications.</li>
+      <li>Open Vocula. macOS blocks the first start, because the app is not notarised by Apple. Open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and choose <strong>Open Anyway</strong>.</li>
+    </ol>
+    <p>The command installs the newest engine. To match an older app, add its version after the address, as in <code>vocula@v0.1.5#subdirectory=engine</code>.</p>
+  </section>
+
+  <section id="first-voice">
+    <h2>Your first voice</h2>
+    <ol class="list">
+      <li>Press <strong>+</strong> beside <strong>Voices</strong> on a Mac, or <strong>New voice</strong> on an iPhone or iPad.</li>
+      <li>Give it a name, and tick <strong>This is my voice, or the speaker agreed</strong>.</li>
+      <li>Press <strong>Record audio</strong> and read the text, or choose <strong>Or upload a recording</strong>.</li>
+      <li>On a Mac, open <strong>Speak</strong>, type something, and press Return. The first clip also downloads the voice model (3.2 GB), so give it some minutes.</li>
+    </ol>
+    <p>On an iPhone or iPad without a Mac, your recordings are kept, but the device goes on speaking in its built-in voice. <a href="#pairing">Pair a Mac</a> to hear your own.</p>
+  </section>
+
+  <section id="recording">
+    <h2>Recording well</h2>
+    <div class="pair">
+      <div>
+        <ul class="list">
+          <li><strong>Find a quiet, soft room.</strong> A bedroom is better than a kitchen. Turn off fans and music.</li>
+          <li><strong>Stay close.</strong> Near the microphone is good, as long as it does not get too loud.</li>
+          <li><strong>Speak as you want it to speak.</strong> The model copies what it hears, and your recording is its only example of you.</li>
+          <li><strong>Read to the end.</strong> One text is about 15 seconds. Vocula can work from 5 seconds of clean speech, and is best from about 12.</li>
+          <li><strong>Lost your place?</strong> Press <strong>Start over</strong>. Nothing of the first try is kept.</li>
+          <li><strong>Check the words.</strong> If you said something else than the text, correct it. A wrong word is copied into the voice.</li>
+          <li><strong>Use the language you need.</strong> A voice speaks other languages too, but a recording in the same language helps.</li>
+          <li><strong>One speaker in each file</strong> if you upload, without music behind it.</li>
+        </ul>
+        <p>On a Mac, each take has a score out of 100. Vocula uses the best ones in the language of your text. To hear the result, press <strong>Hear a test sentence</strong>.</p>
+      </div>
+      <figure class="phone">
+  <span class="screen"><img src="shots/iphone-read.webp" width="660" height="1434" alt="A text to read aloud on an iPhone, in large type, with the blue button to start below it" loading="lazy" decoding="async"></span>
+</figure>
+    </div>
+    <figure class="window"><picture><source srcset="shots/mac-teach-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/mac-teach.webp" width="1022" height="672" alt="The recordings of a voice on a Mac: how much clean speech there is, and the takes below it" loading="lazy" decoding="async"></picture></figure>
+  </section>
+
+  <section id="pairing">
+    <h2>Pair an iPhone or iPad</h2>
+    <div class="pair">
+      <div>
+        <p>The iPhone and iPad app is <a href="index.html#get">not in the App Store yet</a>. To pair it, both devices must be on the same network, and the Mac must be awake.</p>
+        <ol class="list">
+          <li>On the Mac, open Vocula’s <strong>Settings</strong> and turn on <strong>iPhone access</strong>. A code appears.</li>
+          <li>On the iPhone, open <strong>Settings</strong> in Vocula, then <strong>Advanced</strong>, <strong>Use a Mac</strong>, and scan the code. The Camera app can scan it too.</li>
+          <li>Check the Mac’s name and press <strong>Connect</strong>. Allow <strong>Local Network</strong> when iOS asks.</li>
+          <li>If you made recordings on the iPhone, Vocula offers to move them to the Mac.</li>
+        </ol>
+        <p>Treat the code like a password: anyone who has it can use your voices. Turning iPhone access off disconnects every device, and the old code stops working.</p>
+        <p>When the Mac is asleep or away, the iPhone works on its own. It uses the Mac again once it can reach it.</p>
+      </div>
+      <figure class="phone">
+  <span class="screen"><img src="shots/iphone-mac.webp" width="660" height="1434" alt="The page Use a Mac on an iPhone: a place to scan the code, and what a Mac adds" loading="lazy" decoding="async"></span>
+</figure>
+    </div>
+  </section>
+
+  <section id="problems">
+    <h2>Messages and problems</h2>
+    <p>Each message the app can show, and what to do about it. The app uses two models on the Mac: the <strong>voice model</strong> speaks, and the <strong>speech model</strong> writes down what you say.</p>
+    <label class="find" hidden>Find a message<input type="search" id="find" placeholder="For example: microphone" autocomplete="off"></label>
+    <p id="none" role="status" hidden>No message has these words. <a href="support.html">Ask us</a>, and say what you saw.</p>
+    <div class="problems">
+      <h3>Starting on a Mac</h3>
+      <dl>
+        <div class="problem"><dt class="plain">Vocula cannot be opened, or Apple could not check it</dt><dd>macOS says this about apps that are not notarised. Open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, scroll down, and choose <strong>Open Anyway</strong>. You do this once for each version.</dd></div>
+        <div class="problem"><dt>The engine is not installed. In Terminal, run: …</dt><dd>The app needs its speech engine beside it. Run the command it shows, the same as in <a href="#install">Install on a Mac</a>, then press <strong>Try again</strong>.</dd></div>
+        <div class="problem"><dt>The speech engine is not running.</dt><dd>Press <strong>Try again</strong>. If it does not help, quit Vocula from its menu bar icon and open it again.</dd></div>
+        <div class="problem"><dt>The engine did not start. See …/service.log.</dt><dd>The end of that file says why. Installing the engine again often helps: run the install command with <code class="whole">--reinstall</code> after <code>install</code>. If not, send us the last lines of the file.</dd></div>
+        <div class="problem"><dt>The engine on the Mac is older than this app. Update it, then restart the Mac.</dt><dd>An update of the app needs the engine of the same version. See <a href="#update">Update</a>.</dd></div>
+        <div class="problem"><dt>Missing or wrong token.</dt><dd>Another copy of the engine is running, with another data folder. Stop it in Terminal with <code>pkill -f 'vocula[-.]service'</code>, then open Vocula again.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>The voice model</h3>
+      <dl>
+        <div class="problem"><dt>Getting the voice model</dt><dd>Not a problem. The model comes with your first clip, and only once. Vocula shows its size and the time left. You can go on typing, and the clip follows by itself.</dd></div>
+        <div class="problem"><dt>Could not download VoxCPM2 8-bit. Check the internet connection and try again.</dt><dd>Check the connection and that a few gigabytes are free on the disk, then press <strong>Speak</strong> again. Files that were finished are not downloaded twice.</dd></div>
+        <div class="problem"><dt class="plain">VoxCPM2 is slow on my Mac</dt><dd>Close other heavy apps: the model wants memory. The smaller <strong>VoxCPM2 4-bit</strong> in Settings is there to try, but it has not been tested yet.</dd></div>
+        <div class="problem"><dt>… cannot speak ….</dt><dd>The voice model you chose does not know this language. Pick another language or, in Settings, a VoxCPM2 model.</dd></div>
+        <div class="problem"><dt>… does not support style direction.</dt><dd>Only the VoxCPM2 models follow a style. Choose <strong>No style</strong>, or another model in Settings.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>Recording</h3>
+      <dl>
+        <div class="problem"><dt>The microphone is off for Vocula. You can still upload files.</dt><dd>Press <strong>Open Settings</strong> and allow the microphone for Vocula.</dd></div>
+        <div class="problem"><dt>No microphone was found.</dt><dd>A Mac mini, Mac Studio or Mac Pro has none of its own. Connect one, or record on your iPhone and move the recordings to the Mac.</dd></div>
+        <div class="problem"><dt>That was too short. Read the whole text.</dt><dd>Press <strong>Start reading</strong>, wait for the words, and read to the end. Vocula stops by itself.</dd></div>
+        <div class="problem"><dt>Saved but not used. Too quiet. Move closer to the microphone.</dt><dd>Go nearer, or speak up, and read the text again.</dd></div>
+        <div class="problem"><dt>Saved but not used. Clipping. Move back or lower the input gain.</dt><dd>The sound was too loud and got distorted. Move back a little, or turn the input down in <strong>System Settings</strong>, <strong>Sound</strong>.</dd></div>
+        <div class="problem"><dt>Saved but not used. Background noise. Try a quieter spot.</dt><dd>Turn off fans and music, close the window, and stay away from a hard, empty room.</dd></div>
+        <div class="problem"><dt>Saved but not used. Too short. Read the whole line.</dt><dd>There were less than 2 seconds of speech in it.</dd></div>
+        <div class="problem"><dt>Kept as a spare. Your current reference scores higher.</dt><dd>Not a problem. You already have better takes, and Vocula uses those.</dd></div>
+        <div class="problem"><dt>No speech heard.</dt><dd>Check that the right microphone is chosen in <strong>System Settings</strong>, <strong>Sound</strong>, and that it is not muted.</dd></div>
+        <div class="problem"><dt>Still saving the last take. Try again in a moment.</dt><dd>Wait a second or two, then record again.</dd></div>
+        <div class="problem"><dt>Save or discard the take waiting on … first.</dt><dd>You have a recording whose words are not checked yet. Open that voice, then save it or discard it.</dd></div>
+        <div class="problem"><dt>Your last take was not saved.</dt><dd>Nothing is lost. Press <strong>Save again</strong>. On an iPhone with a Mac it says “was not sent”, and the button says <strong>Send again</strong>.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>Words and dictation</h3>
+      <dl>
+        <div class="problem"><dt>Live words for … need the speech model.</dt><dd>Apple cannot write down this language on your device. Press <strong>Download</strong> on the Mac (1.6 GB, once). From an iPhone you have to start it on the Mac.</dd></div>
+        <div class="problem"><dt>The download failed: ….</dt><dd>Check the connection and press <strong>Try again</strong>.</dd></div>
+        <div class="problem"><dt>Busy speaking, words follow</dt><dd>The Mac does one thing at a time. The words appear when it has finished speaking.</dd></div>
+        <div class="problem"><dt>No words in … yet. Type them, or choose the language again.</dt><dd>Vocula heard nothing it knows in that language. Type what you said, word for word.</dd></div>
+        <div class="problem"><dt>This device cannot write down … yet. Type the words instead.</dt><dd>An iPhone alone can only dictate languages that Apple recognises on the device.</dd></div>
+        <div class="problem"><dt>Dictation in … needs the speech model. Get it in Add audio.</dt><dd>Open the voice’s <strong>Recordings</strong>, press <strong>Record audio</strong>, and download the model there.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>Adding files</h3>
+      <dl>
+        <div class="problem"><dt>Vocula cannot read the audio in ….</dt><dd>The file may be damaged, protected, or not audio. Convert it to M4A or WAV and add it again.</dd></div>
+        <div class="problem"><dt>Only the first 5 minutes of … were used.</dt><dd>That is more than enough for a voice. To use a later part, cut it out and add it as its own file.</dd></div>
+        <div class="problem"><dt>Left out …: background noise.</dt><dd>Parts of the file were not clean enough. The rest was added. The same can happen for “too quiet”, “clipping” and “too short”.</dd></div>
+        <div class="problem"><dt>Their words were not written down; that needs the speech model on the Mac.</dt><dd>The takes are there, without their words. Type them: click a recording to correct it. Or download the speech model first.</dd></div>
+        <div class="problem"><dt>First say whose voice it is, then drop the files again.</dt><dd>Tick <strong>This is my voice, or the speaker agreed</strong>. Vocula takes nothing before that.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>Speaking and clips</h3>
+      <dl>
+        <div class="problem"><dt>… needs one clean reading</dt><dd>This voice has no take that is good enough. Press <strong>Add audio</strong> and read one text.</dd></div>
+        <div class="problem"><dt>With a style, cloning skips your transcripts and may sound less like you.</dt><dd>A style costs some likeness. Choose <strong>No style</strong> when it matters most that it sounds like you.</dd></div>
+        <div class="problem"><dt>Send at most 8000 characters at a time.</dt><dd>Cut the text into parts and make a clip of each.</dd></div>
+        <div class="problem"><dt>Generation failed.</dt><dd>Try again. If it keeps happening, restart Vocula, and send us the text and the end of the engine’s log.</dd></div>
+        <div class="problem"><dt>This clip could not be kept. Share it before you close Vocula.</dt><dd>The device is probably out of space. Share the clip now, then free some space.</dd></div>
+        <div class="problem"><dt>Couldn't apply Cave.</dt><dd>Choose the effect again. If “Couldn't export this clip” appears too, make the clip once more.</dd></div>
+        <div class="problem"><dt class="plain">It does not sound like me</dt><dd>Open <strong>Recordings</strong> and check the words under each take: a wrong word is copied into the voice. Delete noisy takes, and record a calm one in the language you want to hear.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>iPhone and Mac together</h3>
+      <dl>
+        <div class="problem"><dt>Your Mac is away, so this iPhone works on its own.</dt><dd>Wake the Mac and open Vocula. Both must be on the same Wi-Fi. On the iPhone, open <strong>Settings</strong>, <strong>Privacy &amp; Security</strong>, <strong>Local Network</strong> and allow Vocula. A VPN or a guest network can also be in the way.</dd></div>
+        <div class="problem"><dt>Can't reach your Mac.</dt><dd>The same as above. Then press <strong>Try again</strong>.</dd></div>
+        <div class="problem"><dt>Your Mac no longer accepts this iPhone.</dt><dd>iPhone access was turned off and on again on the Mac, which makes a new code. Press <strong>Pair again</strong> and scan it.</dd></div>
+        <div class="problem"><dt>That is not a Vocula pairing link.</dt><dd>Scan the code in Vocula’s own Settings on the Mac, or press <strong>Copy the link</strong> there and paste all of it.</dd></div>
+        <div class="problem"><dt>Scan the code with the Camera app</dt><dd>Vocula may not use the camera. Open the iPhone’s Camera and point it at the code, or allow the camera in Settings.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>Clips a day and purchases</h3>
+      <dl>
+        <div class="problem"><dt>Today's 5 free clips are used</dt><dd>You can make new ones tomorrow. Old clips still play, change and share. This limit starts only once the App Store offers the purchases, which it does not yet.</dd></div>
+        <div class="problem"><dt>The App Store can't be reached right now.</dt><dd>Check the connection and press <strong>Try again</strong>.</dd></div>
+        <div class="problem"><dt>Waiting for approval. Your clips unlock as soon as it is given.</dt><dd>Someone in your family has to approve the purchase on their device.</dd></div>
+        <div class="problem"><dt>No purchase was found for this Apple Account.</dt><dd>Check that you use the Apple Account you bought it with, then press <strong>Restore purchases</strong> again.</dd></div>
+        <div class="problem"><dt>The App Store could not confirm this purchase, so it is not unlocked.</dt><dd>Try again later. For a refund, ask Apple at reportaproblem.apple.com.</dd></div>
+      </dl>
+    </div>
+    <div class="problems">
+      <h3>Claude Code</h3>
+      <dl>
+        <div class="problem"><dt>No voice called “…”. Record one in the Vocula app first.</dt><dd>Use the name as it stands in the app. Ask Claude Code to list your voices.</dd></div>
+        <div class="problem"><dt>… already exists. Pass overwrite to replace it.</dt><dd>Vocula does not write over your files by itself. Tell Claude Code to overwrite them, or to use another folder.</dd></div>
+        <div class="problem"><dt>out_path must be an absolute path ending in .wav.</dt><dd>Give the whole path, such as <code>/Users/you/video/intro.wav</code>.</dd></div>
+        <div class="problem"><dt>The Vocula service did not start. See ….</dt><dd>Open the Mac app once. It shows what is wrong with the engine.</dd></div>
+      </dl>
+    </div>
+    <h3>In the TestFlight version for Mac</h3>
+    <p>This version is only for a few testers. Apple’s rules keep it from starting the engine, so it asks you to run <code>~/.local/bin/vocula-service</code> in Terminal and keep that window open, and then to choose the folder <code>~/Library/Application Support/Vocula</code>. If it says that the folder was moved, is empty, or belongs to another engine, choose that same folder again.</p>
+  </section>
+
+  <section id="update">
+    <h2>Update</h2>
+    <p>The app and its engine belong together. Update both:</p>
+    <ol class="list">
+      <li>Quit Vocula from its menu bar icon.</li>
+      <li>Install the newest engine, and stop the old one:
+        <div class="code"><pre><code>uv tool install <span class="whole">--reinstall</span> <span class="whole">--python</span> 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"</code></pre></div>
+        <div class="code"><pre><code>pkill -f 'vocula[-.]service'</code></pre></div></li>
+      <li>Download <a href="https://github.com/duyet/vocula/releases/latest">the newest app</a> and replace the old one in Applications.</li>
+    </ol>
+    <p>Your voices and the downloaded models stay.</p>
+  </section>
+
+  <section id="remove">
+    <h2>Remove everything</h2>
+    <h3>From an iPhone or iPad</h3>
+    <ol class="list">
+      <li>If you paired a Mac, open <strong>Settings</strong>, <strong>Advanced</strong>, <strong>Use a Mac</strong> and choose <strong>Unpair</strong>. Do this first, because iOS can keep the pairing after the app is gone.</li>
+      <li>Delete the app. Its recordings and clips go with it.</li>
+    </ol>
+    <h3>From a Mac</h3>
+    <ol class="list">
+      <li>Quit Vocula from its menu bar icon, and move it from Applications to the Trash.</li>
+      <li>Stop the engine and remove it:
+        <div class="code"><pre><code>pkill -f 'vocula[-.]service'</code></pre></div>
+        <div class="code"><pre><code>uv tool uninstall vocula-engine</code></pre></div></li>
+      <li>If you added it to Claude Code:
+        <div class="code"><pre><code>claude mcp remove <span class="whole">--scope</span> user vocula</code></pre></div></li>
+      <li>In Finder, choose <strong>Go</strong>, <strong>Go to Folder</strong>, and delete <code>~/Library/Application Support/Vocula</code>. <strong>This deletes your voices, recordings and clips for good.</strong></li>
+      <li>In <code>~/.cache/huggingface/hub</code>, delete the folders of the models: <code>models--mlx-community--VoxCPM2-8bit</code>, and <code>models--mlx-community--whisper-large-v3-turbo-asr-fp16</code> if you have it. Other apps can use this place too, so leave the folders you do not know.</li>
+    </ol>
+    <p>To remove only one voice, hold or right-click it and choose <strong>Delete voice…</strong></p>
+  </section>
+  </div>
+  </div>
+</div>
+</main>
+<footer class="foot">
+  <div class="wide">
+    <p>Vocula is Latin for a small voice. MIT license.</p>
+    <a href="help.html" aria-current="page">Help</a>
+    <a href="support.html">Support</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="https://github.com/duyet/vocula">Source code</a>
+  </div>
+</footer>
+</body>
+</html>

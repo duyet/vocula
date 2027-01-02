@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'self'; form-action 'none'">
+<title>Support for Vocula</title>
+<meta name="description" content="Where to ask about Vocula, and what to write so that we can help.">
+<link rel="canonical" href="https://duyet.github.io/vocula/support.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vocula">
+<meta property="og:title" content="Support for Vocula">
+<meta property="og:description" content="Where to ask about Vocula, and what to write so that we can help.">
+<meta property="og:url" content="https://duyet.github.io/vocula/support.html">
+<meta property="og:image" content="https://duyet.github.io/vocula/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Vocula: your Mac can speak in your voice">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="touch-icon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wide">
+    <a class="name" href="index.html"><svg class="mark" viewBox="172 154 680 720" aria-hidden="true"><path stroke-width="88" d="M402 232v220a110 110 0 0 0 220 0V232M512 562v234"/><path stroke-width="60" d="M262 290v110M762 290v110"/></svg>Vocula</a>
+    <nav aria-label="Pages">
+      <a class="extra" href="index.html#how">How it works</a>
+      <a href="help.html">Help</a>
+      <a class="extra" href="changelog.html">Changelog</a>
+      <a class="extra" href="https://github.com/duyet/vocula">GitHub</a>
+      <a class="pill small blue" href="index.html#get">Get it</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<div class="page wide">
+  <h1>Support</h1>
+  <p class="lead">Most messages the app shows are explained in <a href="help.html#problems">Help</a>. If yours is not there, or the advice does not work, ask on GitHub.</p>
+  <p class="lead"><a class="pill blue" href="https://github.com/duyet/vocula/issues/new">Ask on GitHub</a></p>
+  <div class="prose split">
+  <section>
+    <h2>What to write</h2>
+    <ul class="list">
+      <li><strong>What you did,</strong> step by step, and what you expected.</li>
+      <li><strong>What the app said,</strong> word for word, or a picture of it.</li>
+      <li><strong>The version of Vocula.</strong> It is at the bottom of Settings.</li>
+      <li><strong>Your devices:</strong> which Mac and how much memory, or which iPhone or iPad, and the version of macOS or iOS.</li>
+      <li><strong>The language</strong> you recorded in, and the one you typed.</li>
+      <li><strong>For problems on a Mac,</strong> the last lines of the engine’s log:
+        <div class="code"><pre><code>tail -n 40 ~/Library/"Application Support"/Vocula/service.log</code></pre></div></li>
+    </ul>
+  </section>
+  <section>
+    <h2>What to leave out</h2>
+    <p>Issues are public, so anyone can read them. Do not post your recordings, the pairing code or its link, or a picture of the Settings page while the code is on it. Read the log before you paste it: it can hold your user name and names of your files.</p>
+    <p>If a pairing code did get out, turn <strong>iPhone access</strong> off and on again on the Mac. The old code stops working at once.</p>
+  </section>
+  <section>
+    <h2>Ideas and fixes</h2>
+    <p>Ideas are welcome in <a href="https://github.com/duyet/vocula/issues">the same place</a>. To change the code yourself, start with <a href="https://github.com/duyet/vocula/blob/main/CONTRIBUTING.md">the guide for contributors</a>.</p>
+  </section>
+  </div>
+</div>
+</main>
+<footer class="foot">
+  <div class="wide">
+    <p>Vocula is Latin for a small voice. MIT license.</p>
+    <a href="help.html">Help</a>
+    <a href="support.html" aria-current="page">Support</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="https://github.com/duyet/vocula">Source code</a>
+  </div>
+</footer>
+</body>
+</html>

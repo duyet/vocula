@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'self'; form-action 'none'">
+<title>Vocula: your Mac can speak in your voice</title>
+<meta name="description" content="A free, open-source app that lets your Mac speak in your own voice, and turns typed text into clips on iPhone and iPad. Your recordings stay with you.">
+<link rel="canonical" href="https://duyet.github.io/vocula/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vocula">
+<meta property="og:title" content="Vocula: your Mac can speak in your voice">
+<meta property="og:description" content="A free, open-source app that lets your Mac speak in your own voice, and turns typed text into clips on iPhone and iPad. Your recordings stay with you.">
+<meta property="og:url" content="https://duyet.github.io/vocula/">
+<meta property="og:image" content="https://duyet.github.io/vocula/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Vocula: your Mac can speak in your voice">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f6f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="48x48">
+<link rel="apple-touch-icon" href="touch-icon.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js" defer></script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Vocula",
+  "description": "A free, open-source app that lets a Mac speak in its owner’s own voice. Recordings stay on the Mac.",
+  "url": "https://duyet.github.io/vocula/",
+  "image": "https://duyet.github.io/vocula/share.jpg",
+  "applicationCategory": "MultimediaApplication",
+  "operatingSystem": "macOS 14 or later",
+  "softwareRequirements": "Mac with Apple silicon, 16 GB of memory, uv",
+  "downloadUrl": "https://github.com/duyet/vocula/releases/latest",
+  "license": "https://github.com/duyet/vocula/blob/main/LICENSE",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <div class="wide">
+    <a class="name" href="index.html"><svg class="mark" viewBox="172 154 680 720" aria-hidden="true"><path stroke-width="88" d="M402 232v220a110 110 0 0 0 220 0V232M512 562v234"/><path stroke-width="60" d="M262 290v110M762 290v110"/></svg>Vocula</a>
+    <nav aria-label="Pages">
+      <a class="extra" href="index.html#how">How it works</a>
+      <a href="help.html">Help</a>
+      <a class="extra" href="changelog.html">Changelog</a>
+      <a class="extra" href="https://github.com/duyet/vocula">GitHub</a>
+      <a class="pill small blue" href="index.html#get">Get it</a>
+    </nav>
+  </div>
+</header>
+<main id="main">
+<section class="hero wide" aria-label="Try it">
+  <div class="over">
+    <div class="stage">
+      <div class="opening">
+        <h1>Your Mac can speak in your voice.</h1>
+        <p>Read one short text aloud, and Vocula says whatever you type in your own voice. It is free and open source. An app for iPhone and iPad is coming.</p>
+        <p class="links"><a class="pill blue" href="#get">Get Vocula</a><a href="https://github.com/duyet/vocula">See the code</a></p>
+        <p class="needs">Needs a Mac with Apple silicon and 16 GB, and two commands in Terminal.</p>
+      </div>
+      <p id="said" hidden></p>
+    </div>
+    <div class="orb"><canvas data-orb="blue" aria-hidden="true"></canvas></div>
+  </div>
+  <div class="box" id="try">
+    <label for="words">Try it: type something and press Speak</label>
+    <textarea id="words" rows="1" maxlength="400" placeholder="Type what you want to hear" autocomplete="off">Good morning! This is your future self. Go drink a glass of water.</textarea>
+    <div class="tools">
+      <fieldset class="effects">
+        <legend class="unseen">Effect</legend>
+        <label><input type="radio" name="effect" value="1" checked><span>Normal</span></label>
+        <label><input type="radio" name="effect" value="1.6"><span>Chipmunk</span></label>
+        <label><input type="radio" name="effect" value="0.6"><span>Deep</span></label>
+      </fieldset>
+      <span hidden><label class="unseen" for="language">Language</label><select id="language"><option value="auto">Any language</option></select></span>
+      <button class="tool" type="button" id="shuffle" aria-label="Surprise me" title="Surprise me"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.2c1.5 0 2.9.8 3.7 2l3.6 5.9a4.4 4.4 0 0 0 3.7 2.1H21M3 17h3.2c1.5 0 2.9-.8 3.7-2l.5-.8M13 9.8l.5-.8A4.4 4.4 0 0 1 17.2 7H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
+      <button class="pill blue" type="button" id="speak">Speak</button>
+    </div>
+  </div>
+  <p id="voice-note">This is your browser’s own voice, not a copied one. Vocula makes yours on your Mac.</p>
+  <script type="application/json" id="lines">["Good morning! This is your future self. Go drink a glass of water.", "Happy birthday! You are officially one year wiser, and only a little older.", "In a world where the coffee has run out, one hero must go to the shop.", "Attention please: the cat has taken over the meeting. Resistance is useless.", "Breaking news: a local sock has been found, and its partner is still missing.", "Six slippery snails slid slowly seaward on a Sunday."]</script>
+</section>
+
+<section class="part wide" id="how">
+  <div class="head" data-hear>
+    <h2>One reading is enough</h2>
+    <p>Vocula does not train a model for hours. It listens to your recordings, keeps the cleanest ones, and lets them show the voice model how you sound.</p>
+  </div>
+  <div class="steps">
+    <ol>
+      <li><div><h3>Read one text aloud</h3><p>It takes about 15 seconds. The words light up as you say them, and it stops by itself at the end. Or add a recording you already have.</p></div></li>
+      <li><div><h3>Vocula keeps your best takes</h3><p>Your Mac scores every take for loudness, noise and length. It leaves out what is not clean, and tells you why.</p></div></li>
+      <li><div><h3>Type, and hear yourself</h3><p>Each sentence plays as soon as it is ready. Change the words, add a style, try an effect, and save the clip.</p></div></li>
+    </ol>
+    <div class="meter">
+      <div class="gauge">
+        <svg viewBox="0 0 200 106" aria-hidden="true"><path d="M10 100a90 90 0 0 1 180 0"/><path class="filled" pathLength="100" d="M10 100a90 90 0 0 1 180 0"/></svg>
+        <div class="orb"><canvas data-orb="green" aria-hidden="true"></canvas></div>
+      </div>
+      <p id="advice"></p>
+      <p id="seconds"></p>
+      <input type="range" id="amount" min="0" max="18" step="1" value="7" aria-label="Seconds of clean speech">
+      <small>How much speech does a voice need? Drag to see. In <a href="https://github.com/duyet/vocula/blob/main/docs/reference-length.md">our small test</a> with four English speakers, 5 seconds already came close, and more than 12 added nothing.</small>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="mac">
+  <div class="wide">
+    <div class="head" data-hear>
+      <h2>On a Mac, it speaks as you</h2>
+      <p>The voice model runs on your own Mac. Your recordings and your words do not leave it.</p>
+    </div>
+    <figure class="window"><picture><source srcset="shots/mac-clip-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/mac-playing.webp" width="1022" height="672" alt="Vocula on a Mac: voices in a sidebar, a blue drop, a clip with its words, and a box to type in" loading="lazy" decoding="async"></picture></figure>
+<dl class="facts">
+  <div><dt>As many voices as you like</dt><dd>Yours in two moods, or a friend’s who agreed. Each has its own colours.</dd></div>
+  <div><dt>Say how it should sound</dt><dd>Calm, cheerful, serious, whispering, a bit slower, or in your own words.</dd></div>
+  <div><dt>See what each take is worth</dt><dd>A score out of 100, which takes are in use, and what went wrong with the others.</dd></div>
+  <div><dt>Record from any app</dt><dd>Hold Control, Option and R, and read. Let go when you are done.</dd></div>
+  <div><dt>Drop files in</dt><dd>WAV, MP3, M4A and more. Long ones are cut into takes, and a second model (1.6 GB, if you want it) writes down their words.</dd></div>
+  <div><dt>Effects and export</dt><dd>Chipmunk, Deep, Cave and Radio. Save as M4A or WAV, or show the file in Finder.</dd></div>
+  <div><dt>Choose the voice model</dt><dd>The default is a 3.2 GB download. Four others are there to try, and marked as untested.</dd></div>
+  <div><dt>Gives the memory back</dt><dd>The model is unloaded after 10 minutes without work.</dd></div>
+  <div><dt>Ready for your iPhone</dt><dd>Turn on iPhone access and scan the code. It is off until you do.</dd></div>
+</dl>
+  </div>
+</section>
+
+<section class="part wide" id="iphone">
+  <div class="head" data-hear>
+    <h2>On an iPhone or iPad, type it and share it</h2>
+    <p>The app works on its own from the first start, with the voice built into your device. Pair a Mac if you want to hear your own. It is <a href="#get">not in the App Store yet</a>.</p>
+  </div>
+  <!-- The pictures come from site/shots.sh, which also says which screen each one shows. -->
+  <div class="phones" tabindex="0" role="group" aria-label="Three screens of the iPhone app">
+<figure class="phone">
+  <span class="screen"><picture><source srcset="shots/iphone-speak-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/iphone-playing.webp" width="660" height="1434" alt="Vocula on an iPhone: the voice as a blue drop, words below it, and a box to type in" loading="lazy" decoding="async"></picture></span>
+  <figcaption><strong>Type, and hear it</strong> <span>The words light up as they are said, and the drop moves with the sound.</span></figcaption>
+</figure>
+<figure class="phone">
+  <span class="screen"><picture><source srcset="shots/iphone-clip-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/iphone-clip.webp" width="660" height="1434" alt="A finished clip on an iPhone, with a play button and a row of effects. Chipmunk is chosen" loading="lazy" decoding="async"></picture></span>
+  <figcaption><strong>Change how it sounds</strong> <span>Chipmunk, Deep, Cave or Radio. What you hear is what you share.</span></figcaption>
+</figure>
+<figure class="phone">
+  <span class="screen"><picture><source srcset="shots/iphone-teach-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/iphone-teach.webp" width="660" height="1434" alt="The recordings of a voice on an iPhone: a green drop under a half circle that shows how much speech there is" loading="lazy" decoding="async"></picture></span>
+  <figcaption><strong>Record your own voice</strong> <span>Recordings stay on the device. A paired Mac can copy your voice from them.</span></figcaption>
+</figure>
+  </div>
+  <div class="beside">
+    <figure class="tablet"><span class="screen"><picture><source srcset="shots/ipad-clip-dark.webp" media="(prefers-color-scheme: dark)"><img src="shots/ipad-playing.webp" width="1100" height="1467" alt="Vocula on an iPad: voices in a sidebar, and a clip in the middle with its words, a play button and effects" loading="lazy" decoding="async"></picture></span></figure>
+<dl class="facts">
+  <div><dt>Your clips stay</dt><dd>Play one again tomorrow, use its words for a new one, share it or delete it.</dd></div>
+  <div><dt>Share to any app</dt><dd>As M4A for a small file, or WAV for full quality. You choose once, in Settings.</dd></div>
+  <div><dt>Say it instead of typing</dt><dd>Dictate the words, in any language your device can write down by itself.</dd></div>
+  <div><dt>Nothing to say?</dt><dd>The shuffle button fills the box with a line of its own.</dd></div>
+  <div><dt>Made for iPad too</dt><dd>Your voices stand beside the page, and everything is in one place.</dd></div>
+  <div><dt>Your own voice, over your own network</dt><dd>Scan a code on the Mac once. From then on the Mac makes the speech, and the iPhone plays it.</dd></div>
+</dl>
+  </div>
+</section>
+
+<section class="part wide" id="with-a-mac">
+  <div class="head" data-hear>
+    <h2>What works without a Mac, and what needs one</h2>
+    <p>An iPhone or iPad does a lot alone. Your own voice is the part that needs a Mac.</p>
+  </div>
+  <table class="compare">
+    <thead><tr><td></td><th scope="col">iPhone or iPad alone</th><th scope="col">With a Mac</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">The voice you hear</th><td>The one built into the device</td><td>Your own, copied from your recordings</td></tr>
+    <tr><th scope="row">Effects and sharing</th><td>Yes</td><td>Yes</td></tr>
+    <tr><th scope="row">Recording, adding audio files</th><td>Kept on the device, not checked</td><td>Checked and scored, and the best are used</td></tr>
+    <tr><th scope="row">Words of your recordings, dictation</th><td>Languages Apple recognises on the device</td><td>All 30, with a second model on the Mac (1.6 GB)</td></tr>
+    <tr><th scope="row">Style, such as calm or cheerful</th><td>No</td><td>Yes</td></tr>
+    <tr><th scope="row">Network</th><td>Not used to make speech</td><td>The same network as the Mac, which must be awake</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="part wide" id="languages">
+  <div class="head" data-hear>
+    <h2>Your voice, in 30 languages</h2>
+    <p>That is what the default voice model speaks, in the voice you recorded. The first ten here have texts to read aloud. For the others, say anything for a few seconds and check the words.</p>
+  </div>
+  <p class="names">
+  <b lang="en" data-line="This is how I sound now. Does it feel like me?">English</b>
+  <b lang="vi" data-line="Đây là giọng của tôi lúc này. Nghe có giống tôi không?">Tiếng Việt</b>
+  <b lang="zh" data-line="这就是我现在的声音。听起来像我吗？">中文</b>
+  <b lang="ja" data-line="これが今の私の声です。私らしく聞こえますか。">日本語</b>
+  <b lang="ko" data-line="지금 제 목소리는 이렇습니다. 저처럼 들리나요?">한국어</b>
+  <b lang="fr" data-line="Voici ma voix aujourd&#x27;hui. Est-ce qu&#x27;elle me ressemble ?">Français</b>
+  <b lang="de" data-line="So klinge ich im Moment. Hört sich das nach mir an?">Deutsch</b>
+  <b lang="es" data-line="Así suena mi voz ahora. ¿Se parece a mí?">Español</b>
+  <b lang="pt" data-line="É assim que a minha voz soa agora. Parece comigo?">Português</b>
+  <b lang="it" data-line="Ecco come suona la mia voce adesso. Mi somiglia?">Italiano</b>
+  <span lang="ar">العربية</span>
+  <span lang="da">Dansk</span>
+  <span lang="el">Ελληνικά</span>
+  <span lang="fi">Suomi</span>
+  <span lang="he">עברית</span>
+  <span lang="hi">हिन्दी</span>
+  <span lang="id">Indonesia</span>
+  <span lang="km">ខ្មែរ</span>
+  <span lang="lo">ລາວ</span>
+  <span lang="ms">Melayu</span>
+  <span lang="my">မြန်မာ</span>
+  <span lang="nl">Nederlands</span>
+  <span lang="no">Norsk</span>
+  <span lang="pl">Polski</span>
+  <span lang="ru">Русский</span>
+  <span lang="sv">Svenska</span>
+  <span lang="sw">Kiswahili</span>
+  <span lang="th">ไทย</span>
+  <span lang="tl">Tagalog</span>
+  <span lang="tr">Türkçe</span>
+  </p>
+  <p id="sample" aria-live="polite"></p>
+  <p class="muted">Speech has been checked by ear in English, Vietnamese and French. An iPhone or iPad alone speaks every language it has a built-in voice for.</p>
+</section>
+
+<section class="part wide" id="privacy">
+  <div class="head" data-hear>
+    <h2>Your voice stays yours</h2>
+    <p>No account, no analytics, no ads. Nothing you record, type or make is sent to us or to anyone else.</p>
+  </div>
+  <div class="prices">
+    <div><h3>On a Mac</h3><p>Recordings, voices and speech stay in one folder on your Mac. The network is used only to download the engine and its models.</p></div>
+    <div><h3>On an iPhone or iPad</h3><p>Everything stays on the device. With a paired Mac, text and recordings go to that Mac alone, over an encrypted connection on your own network.</p></div>
+    <div><h3>On this page</h3><p>No cookies and no counting of visits. The box at the top uses only voices that are on your device. <a href="privacy.html">Read the whole policy</a></p></div>
+  </div>
+</section>
+
+<section class="part wide" id="price">
+  <div class="head">
+    <h2>What it costs</h2>
+    <p>Everything on the Mac is free, and stays free. Nothing is on sale yet.</p>
+  </div>
+  <div class="prices">
+    <div><h3>Mac</h3><p class="sum">Free</p><p class="muted">Every voice, every clip, and Claude Code.</p></div>
+    <div><h3>iPhone and iPad</h3><p class="sum">Free</p><p class="muted">No limit for now. Playing, effects, sharing and recording stay free later too.</p></div>
+    <div class="later"><h3>Coming with the App Store version</h3><p class="sum">$19 once, or $2 a week</p><p>Not on sale yet. In the App Store version, five new clips a day will be free. Either purchase will lift that limit.</p></div>
+  </div>
+</section>
+
+<section class="part wide" id="get">
+  <div class="head">
+    <h2>Get Vocula</h2>
+    <p>The Mac app is a download from GitHub. The iPhone and iPad app is not in the App Store yet. Vocula is young, and <a href="#finished">parts of it have had little testing</a> on real devices.</p>
+  </div>
+  <div class="get">
+    <div>
+      <h3>For a Mac</h3>
+      <p>You need Apple silicon, 16 GB of memory, macOS 14 or later, and about 5 GB of free disk space.</p>
+      <ol class="list">
+        <li>Install <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, a small tool that sets up the speech engine. Open Terminal and paste:
+          <div class="code"><pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre></div></li>
+        <li>Close that Terminal window, open a new one, and install the engine. Terminal may also ask you to install Apple’s command line tools. Say yes, or run <code class="whole">xcode-select --install</code>.
+          <div class="code"><pre><code>uv tool install <span class="whole">--python</span> 3.12 "git+https://github.com/duyet/vocula#subdirectory=engine"</code></pre></div></li>
+        <li>Download the file that ends in <code>macos-arm64.zip</code>, unzip it, and move Vocula to Applications.<br>
+          <a class="pill blue" href="https://github.com/duyet/vocula/releases/latest">Download from GitHub</a></li>
+        <li>Open it. macOS will block the first start, because Apple has not checked this app (it is not notarised). Open <strong>System Settings</strong>, <strong>Privacy &amp; Security</strong>, and choose <strong>Open Anyway</strong>.</li>
+      </ol>
+      <p class="after">Your first clip downloads the voice model, 3.2 GB, once. If the warning from macOS worries you, you can read <a href="https://github.com/duyet/vocula">the code</a> and build the app yourself. Something not working? See <a href="help.html">Help</a>.</p>
+    </div>
+    <div>
+      <h3>For an iPhone or iPad</h3>
+      <p>Not in the App Store yet. It is being prepared, and there is no date. It will need iOS 17 or later.</p>
+      <p>Until then, people who know their way around can:</p>
+      <ul class="list">
+        <li><a href="https://github.com/duyet/vocula#iphone">build it with Xcode</a>, with a free Apple ID</li>
+        <li>sign the <code>.ipa</code> file from the <a href="https://github.com/duyet/vocula/releases/latest">release</a> with their own tools</li>
+      </ul>
+      <p>To hear when it is out, choose <strong>Watch</strong>, <strong>Custom</strong>, <strong>Releases</strong> on <a href="https://github.com/duyet/vocula">GitHub</a>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="part wide" id="claude-code">
+  <div class="head" data-hear>
+    <h2>Let Claude Code narrate your videos</h2>
+    <p>For people who use Claude Code, Anthropic’s coding assistant. It can speak in your voice through MCP: give it the lines of a video, and it gets one sound file for each, with the times to place them.</p>
+  </div>
+  <div class="claude">
+    <div>
+      <p>Run this once in Terminal. <strong>Settings</strong> in the Mac app has the same command, ready to copy.</p>
+      <div class="code"><pre><code>claude mcp add <span class="whole">--scope</span> user vocula -- ~/.local/bin/vocula-mcp</code></pre></div>
+      <p class="then">Then ask, for example:</p>
+      <blockquote class="ask">“Narrate these five scenes in my voice, then time the captions from the manifest.”</blockquote>
+    </div>
+<dl class="facts">
+  <div><dt><code>narrate</code></dt><dd>One WAV for each line, and a <code>manifest.json</code> with start times and lengths.</dd></div>
+  <div><dt><code>speak</code></dt><dd>One WAV, with the time of every sentence.</dd></div>
+  <div><dt><code>list_voices</code></dt><dd>Your voices, and whether each is ready.</dd></div>
+  <div><dt><code>list_models</code></dt><dd>The voice models you can choose from.</dd></div>
+</dl>
+  </div>
+</section>
+
+<section class="part wide" id="questions">
+  <div class="head"><h2>Questions and answers</h2></div>
+  <div class="questions">
+  <details>
+    <summary>Does it really sound like me?</summary>
+    <p>It copies your voice from your own recordings, so it depends on them. Cleaner and longer recordings give it more to go on. The speech has been listened to in English, Vietnamese and French so far. Vocula does not train a model on you: it gives the voice model about 12 seconds of your best takes each time it speaks.</p>
+  </details>
+  <details>
+    <summary>Can I copy someone else’s voice?</summary>
+    <p>Only if they agreed. Vocula asks you to confirm this before you record or upload anything. When you share a clip, say that it was made, not recorded. Do not use it to pretend to be someone.</p>
+  </details>
+  <details>
+    <summary>Why does the iPhone need a Mac for my own voice?</summary>
+    <p>The model that copies a voice needs more memory and time than a phone can reasonably give. So the Mac makes the speech, and the iPhone plays and keeps the clip. Without a Mac the iPhone speaks in its built-in voice.</p>
+  </details>
+  <details>
+    <summary>Which Macs work?</summary>
+    <p>A Mac with Apple silicon, 16 GB of memory and macOS 14 or later. Intel Macs do not work. There is no version for Windows, Linux or Android.</p>
+  </details>
+  <details>
+    <summary>How fast is it?</summary>
+    <p>On an M2 with 16 GB, one second of speech takes about 1.5 to 2 seconds to make. The first sentence starts after 3 to 5 seconds, and you hear each sentence as soon as it is ready. Long texts may pause between sentences.</p>
+  </details>
+  <details>
+    <summary>Does it work offline?</summary>
+    <p>Yes, once the voice model is on your Mac. The download happens with your first clip, and only once. An iPhone or iPad alone needs no network to speak.</p>
+  </details>
+  <details>
+    <summary>Can I use audio I already have?</summary>
+    <p>Yes. Add WAV, MP3, M4A and other files, with one speaker in each. Vocula uses the first 5 minutes of a file and, on a Mac, cuts it into takes at the pauses.</p>
+  </details>
+  <details>
+    <summary>Why is the Mac app not in the App Store?</summary>
+    <p>The App Store’s rules keep an app from starting a separate program, and Vocula’s speech engine is one. So the Mac app comes from GitHub.</p>
+  </details>
+  <details>
+    <summary>May I use the speech in my work?</summary>
+    <p>Vocula’s code has the MIT license. Each voice model has its own license: the default one, VoxCPM2, is Apache-2.0. Check the license of any other model you choose.</p>
+  </details>
+  <details id="finished">
+    <summary>How finished is it?</summary>
+    <p>Vocula is young. Speech has been checked by hand on one kind of Mac, an M2 with 16 GB. Recording, uploading your own files, the keyboard shortcut and pairing have had little or no testing on real devices yet. The <a href="https://github.com/duyet/vocula/blob/main/docs/STATUS.md">status page</a> lists what has been checked and what has not. If something breaks, <a href="support.html">tell us</a>.</p>
+  </details>
+  </div>
+</section>
+
+<section class="close">
+  <button class="fork" type="button" data-size="150" aria-label="Strike the tuning fork"><svg class="mark" viewBox="103.5 105.5 817 817" aria-hidden="true"><path stroke-width="88" d="M402 232v220a110 110 0 0 0 220 0V232M512 562v234"/><path stroke-width="60" d="M262 290v110M762 290v110"/></svg><canvas aria-hidden="true"></canvas></button>
+  <p>Strike a tuning fork, and another of the same pitch answers. That is what Vocula does with a voice.</p>
+</section>
+</main>
+<footer class="foot">
+  <div class="wide">
+    <p>Vocula is Latin for a small voice. MIT license.</p>
+    <a href="help.html">Help</a>
+    <a href="support.html">Support</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="changelog.html">Changelog</a>
+    <a href="https://github.com/duyet/vocula">Source code</a>
+  </div>
+</footer>
+</body>
+</html>
